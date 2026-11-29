@@ -15,6 +15,7 @@ import 'package:ar_society_app/features/maintenance_billing/presentation/screens
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/flat_charges_tab.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/billing_sheet_frame.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/bill_actual_expenses_sheet.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/parking_billing_sheet.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 import 'package:ar_society_app/shared/widgets/confirm_remove.dart';
 import 'package:ar_society_app/core/layout/app_sheet.dart';
@@ -552,6 +553,12 @@ class _ChargeHeadsTab extends ConsumerWidget {
               onPressed: () => showBillActualExpensesSheet(context, societyId),
               icon: const Icon(Icons.fact_check_rounded, size: 18),
               label: const Text('Bill actual expenses'),
+            ),
+            OutlinedButton.icon(
+              key: const ValueKey('parking-billing-setup'),
+              onPressed: () => showParkingBillingSheet(context, societyId),
+              icon: const Icon(Icons.local_parking_rounded, size: 18),
+              label: const Text('Parking billing'),
             ),
             if (canManageElements)
               TextButton.icon(

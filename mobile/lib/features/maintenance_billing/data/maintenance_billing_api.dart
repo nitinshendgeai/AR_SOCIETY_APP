@@ -607,6 +607,58 @@ class TowerLine {
       );
 }
 
+/// The parking billing form: the Tower zone, the car and bike rates and each shared parking cost, saved in one step.
+class ParkingSetup {
+  final String? zoneId;
+  final List<ParkingZoneOption> zones;
+  final String? carRate;
+  final String? bikeRate;
+  final List<ParkingCostItem> items;
+
+  const ParkingSetup({this.zoneId, this.zones = const [], this.carRate, this.bikeRate, this.items = const []});
+
+  factory ParkingSetup.fromJson(Map<String, dynamic> j) => ParkingSetup(
+        zoneId: j['zone_id'] as String?,
+        zones: [for (final e in (j['zones'] as List? ?? const [])) ParkingZoneOption.fromJson(e as Map<String, dynamic>)],
+        carRate: j['car_rate'] as String?,
+        bikeRate: j['bike_rate'] as String?,
+        items: [for (final e in (j['items'] as List? ?? const [])) ParkingCostItem.fromJson(e as Map<String, dynamic>)],
+      );
+}
+
+class ParkingZoneOption {
+  final String id;
+  final String name;
+  const ParkingZoneOption({required this.id, required this.name});
+  factory ParkingZoneOption.fromJson(Map<String, dynamic> j) =>
+      ParkingZoneOption(id: j['id'] as String, name: j['name'] as String? ?? 'Zone');
+}
+
+/// One shared parking cost (Tower AMC, meter bill, wallet salary, fire AMC). [mode]: 'actual' (the cycle's approved
+/// expenses), 'monthly' (a fixed total per month shared over the slots) or 'per_slot' (a fixed amount per slot).
+class ParkingCostItem {
+  final String code;
+  final String label;
+  final String headName;
+  final bool enabled;
+  final String mode;
+  final String? amount;
+  final int ledgersLinked;
+
+  const ParkingCostItem({required this.code, required this.label, required this.headName, required this.enabled,
+      required this.mode, this.amount, this.ledgersLinked = 0});
+
+  factory ParkingCostItem.fromJson(Map<String, dynamic> j) => ParkingCostItem(
+        code: j['code'] as String,
+        label: j['label'] as String? ?? '',
+        headName: j['head_name'] as String? ?? '',
+        enabled: j['enabled'] as bool? ?? false,
+        mode: j['mode'] as String? ?? 'actual',
+        amount: j['amount'] as String?,
+        ledgersLinked: j['ledgers_linked'] as int? ?? 0,
+      );
+}
+
 class BillingCycle {
   final String id;
   final String name;
@@ -1595,6 +1647,12 @@ class MaintenanceBillingApi {
     final r = await _dio.get('/billing/cycles/$cycleId/preview');
     return CyclePreview.fromJson(r.data as Map<String, dynamic>);
   }
+
+  Future<ParkingSetup> getParkingSetup(String societyId) async =>
+      ParkingSetup.fromJson((await _dio.get('/billing/parking-setup/$societyId')).data as Map<String, dynamic>);
+
+  Future<ParkingSetup> saveParkingSetup(String societyId, Map<String, dynamic> body) async =>
+      ParkingSetup.fromJson((await _dio.put('/billing/parking-setup/$societyId', data: body)).data as Map<String, dynamic>);
 
   Future<TowerParkingPreview> towerParkingPreview(String cycleId) async {
     final r = await _dio.get('/billing/cycles/$cycleId/tower-parking-preview');

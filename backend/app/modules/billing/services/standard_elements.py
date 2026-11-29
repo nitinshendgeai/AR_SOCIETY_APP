@@ -86,7 +86,7 @@ STANDARD_ELEMENTS = [
      "holders pay, equally per slot."),
     ("tower_parking_wallet", "Tower Parking Wallet", ChargeType.PARKING, ChargeBasis.FIXED, None, False,
      None,
-     "The wallet / prepaid payment made for running the tower parking. Tie the head to the Tower parking zone so only "
+     "Salary of the one wallet (attendant) who runs the tower parking. Tie the head to the Tower parking zone so only "
      "its slot holders pay, equally per slot."),
     ("tower_parking_fire_amc", "Tower Parking Fire AMC", ChargeType.PARKING, ChargeBasis.FIXED, None, False,
      None,
