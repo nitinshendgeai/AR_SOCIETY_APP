@@ -338,9 +338,12 @@ class PreviewLine {
   /// How the amount is worked out from the charge head's settings (e.g. "₹2 per sq ft per month × 600 sq ft × 1 mo");
   /// empty for a line with nothing to explain.
   final String calc;
+  /// Where the head's amount comes from: 'actual' (the cycle's approved expenses), 'average' (recent spend, as a
+  /// yearly budget), 'typed' (the rate on the charge head) or '' for a line that is not a charge head (a fine, interest).
+  final String source;
 
   const PreviewLine({required this.description, required this.amount,
-      required this.taxAmount, required this.total, this.calc = ''});
+      required this.taxAmount, required this.total, this.calc = '', this.source = ''});
 
   factory PreviewLine.fromJson(Map<String, dynamic> j) => PreviewLine(
         description: j['description'] as String,
@@ -348,6 +351,27 @@ class PreviewLine {
         taxAmount: _str(j['tax_amount']),
         total: _str(j['total']),
         calc: j['calc'] as String? ?? '',
+        source: j['source'] as String? ?? '',
+      );
+}
+
+/// How one charge head bills in this preview (see [PreviewLine.source]). [billed] is false for a head set to bill actual
+/// expenses when nothing was spent in the period: it puts no line on any bill.
+class PreviewHead {
+  final String name;
+  final String source;
+  final String? elementName;
+  final bool billed;
+  final bool zone;
+
+  const PreviewHead({required this.name, required this.source, this.elementName, this.billed = true, this.zone = false});
+
+  factory PreviewHead.fromJson(Map<String, dynamic> j) => PreviewHead(
+        name: j['name'] as String? ?? '',
+        source: j['source'] as String? ?? 'typed',
+        elementName: j['element_name'] as String?,
+        billed: j['billed'] as bool? ?? true,
+        zone: j['zone'] as bool? ?? false,
       );
 }
 
@@ -550,10 +574,12 @@ class CyclePreview {
   final DateTime? cycleStart;
   final DateTime? cycleEnd;
   final List<FlatPreview> flats;
+  /// Every active charge head and how it bills, heads on actual expenses first.
+  final List<PreviewHead> heads;
 
   const CyclePreview({required this.months, required this.flatsCount, required this.total,
       required this.warnings, this.expenseAllocations = const [], this.readiness = const CycleReadiness(),
-      this.cycleStart, this.cycleEnd, required this.flats});
+      this.cycleStart, this.cycleEnd, required this.flats, this.heads = const []});
 
   factory CyclePreview.fromJson(Map<String, dynamic> j) => CyclePreview(
         months: j['months'] as int? ?? 1,
@@ -570,6 +596,7 @@ class CyclePreview {
             ? const CycleReadiness()
             : CycleReadiness.fromJson(j['readiness'] as Map<String, dynamic>),
         flats: [for (final e in (j['flats'] as List)) FlatPreview.fromJson(e as Map<String, dynamic>)],
+        heads: [for (final e in (j['heads'] as List? ?? const [])) PreviewHead.fromJson(e as Map<String, dynamic>)],
       );
 }
 
@@ -645,14 +672,18 @@ class TowerLine {
   final bool isZoneHead;
   /// How the amount is worked out from the charge head's settings.
   final String calc;
+  /// Where the head's amount comes from: 'actual', 'average' or 'typed' (see [PreviewLine.source]).
+  final String source;
 
-  const TowerLine({required this.description, required this.total, required this.isZoneHead, this.calc = ''});
+  const TowerLine({required this.description, required this.total, required this.isZoneHead, this.calc = '',
+      this.source = ''});
 
   factory TowerLine.fromJson(Map<String, dynamic> j) => TowerLine(
         description: j['description'] as String? ?? '',
         total: _str(j['total']),
         isZoneHead: j['is_zone_head'] as bool? ?? false,
         calc: j['calc'] as String? ?? '',
+        source: j['source'] as String? ?? '',
       );
 }
 

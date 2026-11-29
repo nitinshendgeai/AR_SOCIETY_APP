@@ -129,7 +129,10 @@ class _HolderCard extends StatelessWidget {
               child: Row(children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(l.description, style: const TextStyle(fontSize: 13)),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Flexible(child: Text(l.description, style: const TextStyle(fontSize: 13))),
+                      SourceTag(l.source),
+                    ]),
                     if (l.calc.isNotEmpty)
                       Text(l.calc, style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
                   ]),

@@ -119,6 +119,10 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
                   icon: const Icon(Icons.local_parking_rounded),
                   label: const Text('Tower parking bill preview'),
                 ),
+                if (p.heads.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  _HeadSourcesCard(heads: p.heads),
+                ],
                 const SizedBox(height: 10),
                 MonthEndChecklist(cycleId: widget.cycleId, preview: p),
                 for (final a in p.expenseAllocations) ...[
@@ -171,6 +175,67 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
   }
 }
 
+/// Which charge heads bill the cycle's actual expenses and which bill a typed rate, so it is clear where each line on
+/// the bills below comes from.
+class _HeadSourcesCard extends StatelessWidget {
+  final List<PreviewHead> heads;
+  const _HeadSourcesCard({required this.heads});
+
+  @override
+  Widget build(BuildContext context) {
+    final actual = heads.where((h) => h.source == 'actual').toList();
+    final average = heads.where((h) => h.source == 'average').toList();
+    final typed = heads.where((h) => h.source == 'typed').toList();
+    final idle = actual.where((h) => !h.billed).toList();
+    return Card(
+      margin: EdgeInsets.zero,
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          key: const ValueKey('head-sources'),
+          leading: const Icon(Icons.account_tree_rounded, color: AppTheme.primary),
+          title: Text('${actual.length} on actual expenses · ${typed.length} on typed rates'
+              '${average.isEmpty ? '' : ' · ${average.length} on recent average'}',
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+          subtitle: Text(
+              idle.isEmpty
+                  ? 'Tap to see which charge heads follow the books'
+                  : '${idle.length} actual-expense head(s) have no spend this cycle and put nothing on the bills',
+              style: TextStyle(fontSize: 12, color: idle.isEmpty ? AppTheme.textSecondary : AppTheme.warning)),
+          childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          expandedCrossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _group('Actual expenses of this cycle', actual, AppTheme.primary,
+                note: (h) => h.billed ? null : 'no approved expenses in this period: not billed'),
+            _group('Recent average of expenses', average, AppTheme.warning),
+            _group('Typed rate on the charge head', typed, AppTheme.textSecondary,
+                note: (h) => h.zone ? 'parking zone' : null),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _group(String title, List<PreviewHead> list, Color color, {String? Function(PreviewHead)? note}) {
+    if (list.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('$title (${list.length})', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: color)),
+        const SizedBox(height: 4),
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          for (final h in list)
+            Chip(
+              visualDensity: VisualDensity.compact,
+              label: Text(note?.call(h) == null ? h.name : '${h.name} · ${note!(h)}',
+                  style: const TextStyle(fontSize: 11.5)),
+            ),
+        ]),
+      ]),
+    );
+  }
+}
+
 class _FlatPreviewCard extends StatelessWidget {
   final FlatPreview flat;
   const _FlatPreviewCard({required this.flat});
@@ -200,12 +265,17 @@ class _FlatPreviewCard extends StatelessWidget {
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(
-                      amountOf(l.taxAmount) > 0
-                          ? '${l.description}\n+ ${formatRupees(l.taxAmount)} GST/tax'
-                          : l.description,
-                      style: const TextStyle(fontSize: 13),
-                    ),
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      Flexible(
+                        child: Text(
+                          amountOf(l.taxAmount) > 0
+                              ? '${l.description}\n+ ${formatRupees(l.taxAmount)} GST/tax'
+                              : l.description,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                      SourceTag(l.source),
+                    ]),
                     if (l.calc.isNotEmpty)
                       Text(l.calc, style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
                   ]),

@@ -155,6 +155,7 @@ class LineDraft:
     flat_charge_id: Optional[UUID] = None   # set when the line is a fine / additional charge on this flat
     allocation_charge_id: Optional[UUID] = None   # set when the line is a flat's share of a period-expense pool
     calc: str = ""                                # how the amount was worked out, from the charge head's configuration
+    source: str = ""                              # how the head bills: "actual" expenses, "average" spend, or "typed" rate
 
     @property
     def total(self) -> Decimal:
@@ -503,6 +504,14 @@ class MaintenanceCalculator:
             return rate * slots / total / 12 * months if total else ZERO
         return rate * slots * months
 
+    def source_of(self, charge: MaintenanceChargeConfig) -> str:
+        """Where a head's amount comes from: "actual" (the cycle's own approved expenses), "average" (the recent spend,
+        as a yearly budget) or "typed" (the rate stored on the head, which is also the fallback when a head set to
+        follow the books finds no spend)."""
+        if is_period_head(charge):
+            return "actual"
+        return "average" if charge.id in self._auto_rate else "typed"
+
     def _calc_note(self, charge: MaintenanceChargeConfig, flat: Flat, months: Decimal, description: str,
                    service_base: Optional[Decimal] = None) -> str:
         """One line saying how this charge head's amount for this flat is worked out, from the head's own settings
@@ -665,6 +674,7 @@ class MaintenanceCalculator:
                         gst_applicable=charge.gst_applicable, is_service=charge.is_service_charge,
                         allocation_charge_id=charge.id if charge.id in self.allocations else None,
                         calc=self._calc_note(charge, flat, months, description, service_base),
+                        source=self.source_of(charge),
                     )
                     if not s.gst_enabled and charge.tax_percent:
                         line.tax_percent = charge.tax_percent
