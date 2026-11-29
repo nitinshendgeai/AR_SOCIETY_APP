@@ -181,7 +181,7 @@ def test_the_printout_and_the_spreadsheet_carry_everything(client, rig):
     assert xlsx.status_code == 200 and "spreadsheetml" in xlsx.headers["content-type"]
     from openpyxl import load_workbook
     wb = load_workbook(io.BytesIO(xlsx.content))
-    assert wb.sheetnames == ["Summary", "Vehicles", "Parking", "Flats short of parking", "Violations", "Gate log", "Visitors inside"]
+    assert wb.sheetnames == ["Summary", "Vehicles", "Extra bikes", "Parking", "Flats short of parking", "Violations", "Gate log", "Visitors inside"]
     plates = {row[0].value for row in wb["Vehicles"].iter_rows(min_row=6)}
     assert plates == {"MH12AA1111", "MH12BB2222"}                            # the wing's, not B's
     assert client.get(f"{P}/report/{rig['sid']}/file", params={"format": "doc"}, headers=h).status_code == 422
@@ -251,3 +251,29 @@ def test_only_committee_or_admin_in_the_same_society_may_deregister_in_bulk(clie
     assert client.post("/api/v1/vehicles/deregister", headers=admin, json={"vehicle_ids": []}).status_code == 422
     too_many = {"vehicle_ids": ["00000000-0000-0000-0000-%012d" % i for i in range(501)]}
     assert client.post("/api/v1/vehicles/deregister", headers=admin, json=too_many).status_code == 422
+
+
+def test_flats_with_more_than_one_bike_are_listed_on_screen_pdf_and_excel(client, db, rig):
+    # Flat A/101 already has a motorcycle (MH12BB2222) from before the one-bike rule: add a scooter straight to the database
+    db.add(Vehicle(society_id=rig["society"].id, flat_id=rig["a101"].id, vehicle_number="MH12SC4444",
+                   vehicle_type=VehicleType.SCOOTER))
+    db.add(Vehicle(society_id=rig["society"].id, flat_id=rig["b201"].id, vehicle_number="MH12BK5555",
+                   vehicle_type=VehicleType.MOTORCYCLE))                    # a single bike on B/201 is fine
+    db.commit()
+    data = _get(client, rig)
+    extra = data["vehicles"]["flats_extra_bikes"]
+    assert data["vehicles"]["summary"]["flats_extra_bikes"] == 1 and len(extra) == 1
+    assert extra[0]["bikes"] == 2 and "MH12BB2222" in extra[0]["vehicles"] and "MH12SC4444" in extra[0]["vehicles"]
+    assert "MH12AA1111" not in extra[0]["vehicles"]                          # the car is not a bike
+    # narrowed to the other flat, none
+    assert _get(client, rig, flat_id=str(rig["b201"].id))["vehicles"]["flats_extra_bikes"] == []
+    pdf = client.get(f"{P}/report/{rig['sid']}/file", params={"format": "pdf"}, headers=rig["manager"]["headers"])
+    assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+    xlsx = client.get(f"{P}/report/{rig['sid']}/file", params={"format": "xlsx"}, headers=rig["manager"]["headers"])
+    assert xlsx.status_code == 200
+    import io
+    from openpyxl import load_workbook
+    wb = load_workbook(io.BytesIO(xlsx.content))
+    assert "Extra bikes" in wb.sheetnames
+    rows = [[c.value for c in r] for r in wb["Extra bikes"].iter_rows(min_row=6)]
+    assert rows and rows[0][1] == 2
