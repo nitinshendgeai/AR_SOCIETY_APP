@@ -72,3 +72,26 @@ def test_the_tower_preview_lines_carry_the_note_too(client, db):
     _charge(client, h, society.id, "Tower AMC", "fixed", "250", charge_type="parking", parking_zone_id=str(tower.id))
     p = client.get(f"{B}/cycles/{_cycle(client, h, society.id)}/tower-parking-preview", headers=h).json()
     assert p["flats"][0]["lines"][0]["calc"] == "₹250 per slot per month × 1 slot × 1 mo"
+
+
+def test_the_preview_says_which_heads_bill_actual_expenses(client, db):
+    society, admin, manager, _ = _expense_rig(db, "src1")
+    _charge_from_element(client, manager, society.id, "housekeeping", basis="per_sqft", default_amount="1",
+                         auto_from_expenses=True, expense_mode="period")
+    _charge_from_element(client, manager, society.id, "security", basis="per_sqft", default_amount="2")
+    _charge_from_element(client, manager, society.id, "lift_maintenance", basis="per_sqft", default_amount="1",
+                         auto_from_expenses=True, expense_mode="period")          # no lift spend this cycle
+    _charge_from_element(client, manager, society.id, "pest_control", basis="budget_equal", default_amount="1200",
+                         auto_from_expenses=True, expense_mode="trailing")        # no spend in the window: typed fallback
+    today = date.today()
+    cycle_id = _cycle_dates(client, manager, society.id, today - timedelta(days=10), today + timedelta(days=20), "SRC1")
+    _bill(client, admin, society.id, "housekeeping", "10000.00", today)
+    pv = client.get(f"{B}/cycles/{cycle_id}/preview", headers=manager).json()
+    heads = {h["name"]: h for h in pv["heads"]}
+    assert heads["Housekeeping"]["source"] == "actual" and heads["Housekeeping"]["billed"] is True
+    assert heads["Lift Maintenance"]["source"] == "actual" and heads["Lift Maintenance"]["billed"] is False
+    assert heads["Security Services"]["source"] == "typed"
+    assert [h["name"] for h in pv["heads"]][:2] == ["Housekeeping", "Lift Maintenance"]      # actual-expense heads first
+    sources = {l["description"]: l["source"] for f in pv["flats"] for l in f["lines"]}
+    assert sources["Housekeeping"] == "actual" and sources["Security Services"] == "typed"
+    assert "Lift Maintenance" not in sources                                                 # nothing spent: no line

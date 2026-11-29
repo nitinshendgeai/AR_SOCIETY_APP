@@ -31,3 +31,25 @@ class _HoverHighlightState extends State<HoverHighlight> {
     );
   }
 }
+
+/// A small label saying where a charge's amount comes from, next to its name on the preview.
+class SourceTag extends StatelessWidget {
+  final String source;
+  const SourceTag(this.source, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, color) = switch (source) {
+      'actual' => ('Actual expenses', AppTheme.primary),
+      'average' => ('Recent average', AppTheme.warning),
+      _ => ('', AppTheme.textSecondary),
+    };
+    if (label.isEmpty) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(left: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(4)),
+      child: Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: color)),
+    );
+  }
+}

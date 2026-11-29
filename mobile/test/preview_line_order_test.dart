@@ -9,6 +9,7 @@ Map<String, dynamic> _line(String name, String amount) =>
 
 void main() {
   _calcTests();
+  _sourceTests();
   test('a flat\'s preview lines come largest amount first, ties in the bill\'s own order', () {
     final f = FlatPreview.fromJson({
       'flat_id': 'f1', 'flat_label': 'A Wing / 1001', 'previous_dues': '0', 'tax': '0', 'total': '3980.47',
@@ -55,5 +56,25 @@ void _calcTests() {
     expect(l.calc, '₹2 per sq ft per month × 600 sq ft × 1 mo');
     expect(PreviewLine.fromJson({'description': 'x', 'amount': '1', 'tax_amount': '0', 'total': '1'}).calc, '');
     expect(TowerLine.fromJson({'description': 'AMC', 'total': '250', 'is_zone_head': true, 'calc': 'c'}).calc, 'c');
+  });
+}
+
+void _sourceTests() {
+  test('the preview says which heads bill actual expenses', () {
+    final p = CyclePreview.fromJson({
+      'months': 1, 'flats_count': 0, 'total': '0', 'flats': [],
+      'heads': [
+        {'name': 'Housekeeping', 'source': 'actual', 'element_name': 'Housekeeping', 'billed': true, 'zone': false},
+        {'name': 'Lift Maintenance', 'source': 'actual', 'element_name': 'Lift Maintenance', 'billed': false, 'zone': false},
+        {'name': 'Security Services', 'source': 'typed', 'element_name': 'Security Services', 'billed': true, 'zone': false},
+      ],
+    });
+    expect(p.heads.map((h) => h.source), ['actual', 'actual', 'typed']);
+    expect(p.heads[1].billed, isFalse);
+    // an older answer without heads or sources still reads
+    expect(CyclePreview.fromJson({'months': 1, 'flats_count': 0, 'total': '0', 'flats': []}).heads, isEmpty);
+    expect(PreviewLine.fromJson({'description': 'x', 'amount': '1', 'tax_amount': '0', 'total': '1', 'source': 'actual'}).source, 'actual');
+    expect(PreviewLine.fromJson({'description': 'x', 'amount': '1', 'tax_amount': '0', 'total': '1'}).source, '');
+    expect(TowerLine.fromJson({'description': 'AMC', 'total': '250', 'is_zone_head': true, 'source': 'actual'}).source, 'actual');
   });
 }

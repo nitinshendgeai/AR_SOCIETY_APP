@@ -647,7 +647,7 @@ def tower_parking_preview(cycle_id: UUID, db: Session = Depends(get_db), user: U
                 "slots": slots,
                 "lines": [{"description": l.description, "amount": str(l.amount),
                            "tax_amount": str(l.tax_amount), "total": str(l.total), "calc": l.calc,
-                           "is_zone_head": l.description in head_names} for l in lines],
+                           "source": l.source, "is_zone_head": l.description in head_names} for l in lines],
                 "total": str(money(total)),
             })
             zt = zone_totals.setdefault(zone_id, {"holders": 0, "slots": 0, "total": Decimal(0)})
@@ -756,6 +756,7 @@ def preview_cycle(cycle_id: UUID, db: Session = Depends(get_db), user: User = De
                 "tax_amount": str(l.tax_amount),
                 "total": str(l.total),
                 "calc": l.calc,
+                "source": l.source,
             } for l in d.lines],
             "subtotal": str(d.subtotal),
             "tax": str(d.tax),
@@ -775,6 +776,13 @@ def preview_cycle(cycle_id: UUID, db: Session = Depends(get_db), user: User = De
         "total": str(money(sum((d.total for d in calc.drafts), Decimal(0)))),
         "warnings": warnings,
         "readiness": readiness,
+        # How every active head bills, so the preview can say which follow the books (a head set to bill actual
+        # expenses that found no spend in the period puts no line on any bill: billed false)
+        "heads": sorted(({
+            "name": c.name, "source": calc.source_of(c), "element_name": c.element.name if c.element else None,
+            "billed": (c.id in calc.allocations) if calc.source_of(c) == "actual" else True,
+            "zone": bool(c.parking_zone_id),
+        } for c in calc.charges), key=lambda h: (h["source"] != "actual", h["name"].lower())),
         "expense_allocations": [{
             "charge_id": str(a.charge.id),
             "charge_name": a.charge.name,
