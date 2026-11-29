@@ -291,6 +291,16 @@ class MaintenanceRules {
       );
 }
 
+/// [items] largest [amount] first; equal amounts keep their original order.
+List<T> sortedByAmountDesc<T>(List<T> items, double Function(T) amount) {
+  final indexed = [for (var i = 0; i < items.length; i++) (i, items[i])];
+  indexed.sort((a, b) {
+    final c = amount(b.$2).compareTo(amount(a.$2));
+    return c != 0 ? c : a.$1.compareTo(b.$1);
+  });
+  return [for (final e in indexed) e.$2];
+}
+
 class PreviewLine {
   final String description;
   final String amount;
@@ -324,6 +334,9 @@ class FlatPreview {
   final DateTime? periodStart;
   final DateTime? periodEnd;
   final String? months;
+
+  /// The bill's lines, largest amount first (ties keep the bill's own order), so the heaviest charges read first.
+  List<PreviewLine> get linesByAmount => sortedByAmountDesc(lines, (l) => amountOf(l.total));
 
   const FlatPreview({required this.flatId, required this.flatLabel, this.areaSqft,
       this.occupancy, required this.previousDues, required this.lines,
