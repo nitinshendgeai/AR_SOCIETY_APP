@@ -293,6 +293,39 @@ def update_charge(config_id: UUID, data: ChargeConfigUpdate, db: Session = Depen
     return _charge_out(BillingService(db).update_charge_config(config_id, changes, user))
 
 
+# ── Parking billing set up in one form ───────────────────────────────────────
+class ParkingItemIn(OrmBase):
+    code: str
+    enabled: bool = True
+    mode: Literal["actual", "monthly", "per_slot"] = "actual"
+    amount: Optional[Decimal] = Field(default=None, ge=0)
+
+
+class ParkingSetupIn(OrmBase):
+    zone_id: UUID
+    car_rate: Optional[Decimal] = Field(default=None, ge=0)     # fixed car-parking charge per slot per month
+    bike_rate: Optional[Decimal] = Field(default=None, ge=0)    # once per flat (one bike per flat)
+    items: List[ParkingItemIn] = Field(default_factory=list, max_length=10)
+
+
+@router.get("/parking-setup/{society_id}", dependencies=[Depends(manager_above)])
+def get_parking_setup(society_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The parking billing form as it stands: the zone, the car and bike rates and each shared parking cost."""
+    assert_society_access(user, society_id)
+    from app.modules.billing.services.parking_setup import get_setup
+    return get_setup(db, society_id)
+
+
+@router.put("/parking-setup/{society_id}", dependencies=[Depends(manager_above)])
+def save_parking_setup(society_id: UUID, data: ParkingSetupIn, db: Session = Depends(get_db),
+                       user: User = Depends(get_current_user)):
+    """Save the whole parking billing form in one step. Writes the ordinary charge heads and the zone's car rate, so the
+    next billing cycle adds parking to the maintenance bill."""
+    assert_society_access(user, society_id)
+    from app.modules.billing.services.parking_setup import save_setup
+    return save_setup(db, society_id, data.model_dump(mode="python"), user)
+
+
 # ── Maintenance element master ────────────────────────────────────────────────
 class ElementCreate(OrmBase):
     society_id: UUID

@@ -18,6 +18,7 @@ from app.models.resident import Resident
 from app.models.tenant import Tenant
 from app.models.audit_log import AuditAction
 from app.services.audit_service import AuditService
+from app.services.vehicle_rules import assert_one_bike
 from app.schemas.common import OrmBase, TimestampSchema
 from app.core.tenant_scope import assert_society_access, resolve_create_society_id
 from app.utils.vehicle_number import normalize_vehicle_number
@@ -235,6 +236,7 @@ def register_vehicle(data: VehicleCreate, request: Request,
     if own is not None and data.flat_id not in own:
         raise HTTPException(status_code=403, detail="You can register vehicles only for your own flat")
     _assert_rfid_free(db, data.rfid_tag)
+    assert_one_bike(db, data.flat_id, data.vehicle_type)
 
     # Duplicate check
     existing = db.query(Vehicle).filter(
@@ -285,6 +287,10 @@ def update_vehicle(vehicle_id: UUID, data: VehicleUpdate,
     patch = {k: getattr(data, k) for k in data.model_fields_set
              if getattr(data, k) is not None or k not in _NOT_CLEARABLE}
     _assert_rfid_free(db, patch.get("rfid_tag"), exclude_id=v.id)
+    if "vehicle_type" in patch or patch.get("is_active"):
+        # becoming a bike, or a bike coming back into use: the flat must not already have one
+        if patch.get("is_active", v.is_active):
+            assert_one_bike(db, v.flat_id, patch.get("vehicle_type", v.vehicle_type), exclude_id=v.id)
     for k, value in patch.items():
         setattr(v, k, value)
     db.commit()

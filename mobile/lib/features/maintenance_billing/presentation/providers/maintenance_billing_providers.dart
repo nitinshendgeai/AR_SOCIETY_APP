@@ -24,6 +24,10 @@ final cyclePreviewProvider = FutureProvider.autoDispose.family<CyclePreview, Str
   (ref, cycleId) => ref.watch(maintenanceBillingApiProvider).previewCycle(cycleId),
 );
 
+final parkingSetupProvider = FutureProvider.autoDispose.family<ParkingSetup, String>(
+  (ref, societyId) => ref.watch(maintenanceBillingApiProvider).getParkingSetup(societyId),
+);
+
 final towerParkingPreviewProvider = FutureProvider.autoDispose.family<TowerParkingPreview, String>(
   (ref, cycleId) => ref.watch(maintenanceBillingApiProvider).towerParkingPreview(cycleId),
 );

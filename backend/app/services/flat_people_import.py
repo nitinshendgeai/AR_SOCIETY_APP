@@ -28,6 +28,7 @@ from app.models.tenant import Tenant
 from app.models.user import User
 from app.models.vehicle import Vehicle, VehicleType
 from app.repositories.resident_repo import ResidentRepository
+from app.services.vehicle_rules import BIKE_TYPES, assert_one_bike
 from app.schemas.resident import ResidentCreate
 from app.services.audit_service import AuditService
 from app.services.flat_lookup import FlatLookup, clean
@@ -159,6 +160,7 @@ def import_vehicles(db: Session, rows: List[VehicleImportRow], dry_run: bool, us
     on_file: Dict[str, Vehicle] = {normalize_vehicle_number(v.vehicle_number): v for v in db.query(Vehicle).filter(
         Vehicle.society_id == society_id, Vehicle.is_active == True).all()}               # noqa: E712
     in_file: Dict[str, int] = {}
+    planned_bikes: Dict[UUID, int] = {}     # a dry run writes nothing: bikes it has accepted so far, per flat
     out: List[ImportResult] = []
 
     for row in rows:
@@ -236,6 +238,9 @@ def import_vehicles(db: Session, rows: List[VehicleImportRow], dry_run: bool, us
             except ValidationError as exc:
                 raise ValueError(_first_error(exc))
 
+            assert_one_bike(db, flat.id, data.vehicle_type, extra=planned_bikes.get(flat.id, 0))
+            if dry_run and data.vehicle_type in BIKE_TYPES:
+                planned_bikes[flat.id] = planned_bikes.get(flat.id, 0) + 1
             notes = " · ".join(n for n in (type_note, owner_note) if n) or None
             if not dry_run:
                 vehicle = Vehicle(**data.model_dump(), registered_by=user.id)
