@@ -620,7 +620,7 @@ def tower_parking_preview(cycle_id: UUID, db: Session = Depends(get_db), user: U
                 "zone_id": str(zone_id), "zone_name": names.get(zone_id),
                 "slots": slots,
                 "lines": [{"description": l.description, "amount": str(l.amount),
-                           "tax_amount": str(l.tax_amount), "total": str(l.total),
+                           "tax_amount": str(l.tax_amount), "total": str(l.total), "calc": l.calc,
                            "is_zone_head": l.description in head_names} for l in lines],
                 "total": str(money(total)),
             })
@@ -729,6 +729,7 @@ def preview_cycle(cycle_id: UUID, db: Session = Depends(get_db), user: User = De
                 "tax_percent": str(l.tax_percent),
                 "tax_amount": str(l.tax_amount),
                 "total": str(l.total),
+                "calc": l.calc,
             } for l in d.lines],
             "subtotal": str(d.subtotal),
             "tax": str(d.tax),

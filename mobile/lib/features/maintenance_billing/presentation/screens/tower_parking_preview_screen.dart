@@ -127,7 +127,13 @@ class _HolderCard extends StatelessWidget {
           for (final l in sortedByAmountDesc(holder.lines, (l) => amountOf(l.total)))
             HoverHighlight(
               child: Row(children: [
-                Expanded(child: Text(l.description, style: const TextStyle(fontSize: 13))),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(l.description, style: const TextStyle(fontSize: 13)),
+                    if (l.calc.isNotEmpty)
+                      Text(l.calc, style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
+                  ]),
+                ),
                 Text(formatRupees(l.total), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
               ]),
             ),

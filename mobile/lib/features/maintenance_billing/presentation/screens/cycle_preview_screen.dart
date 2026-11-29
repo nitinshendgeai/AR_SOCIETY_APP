@@ -199,12 +199,16 @@ class _FlatPreviewCard extends StatelessWidget {
             HoverHighlight(
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
-                  child: Text(
-                    amountOf(l.taxAmount) > 0
-                        ? '${l.description}\n+ ${formatRupees(l.taxAmount)} GST/tax'
-                        : l.description,
-                    style: const TextStyle(fontSize: 13),
-                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(
+                      amountOf(l.taxAmount) > 0
+                          ? '${l.description}\n+ ${formatRupees(l.taxAmount)} GST/tax'
+                          : l.description,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    if (l.calc.isNotEmpty)
+                      Text(l.calc, style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
+                  ]),
                 ),
                 Text(formatRupees(l.total), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
               ]),

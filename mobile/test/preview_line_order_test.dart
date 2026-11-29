@@ -8,6 +8,7 @@ Map<String, dynamic> _line(String name, String amount) =>
     {'description': name, 'amount': amount, 'tax_amount': '0', 'total': amount};
 
 void main() {
+  _calcTests();
   test('a flat\'s preview lines come largest amount first, ties in the bill\'s own order', () {
     final f = FlatPreview.fromJson({
       'flat_id': 'f1', 'flat_label': 'A Wing / 1001', 'previous_dues': '0', 'tax': '0', 'total': '3980.47',
@@ -42,5 +43,17 @@ void main() {
     await mouse.moveTo(const Offset(700, 500));
     await tester.pump();
     expect(colour(), Colors.transparent);
+  });
+}
+
+void _calcTests() {
+  test('a preview line carries how it was worked out, and an older answer without it still reads', () {
+    final l = PreviewLine.fromJson({
+      'description': 'Property Tax', 'amount': '1200', 'tax_amount': '0', 'total': '1200',
+      'calc': '₹2 per sq ft per month × 600 sq ft × 1 mo',
+    });
+    expect(l.calc, '₹2 per sq ft per month × 600 sq ft × 1 mo');
+    expect(PreviewLine.fromJson({'description': 'x', 'amount': '1', 'tax_amount': '0', 'total': '1'}).calc, '');
+    expect(TowerLine.fromJson({'description': 'AMC', 'total': '250', 'is_zone_head': true, 'calc': 'c'}).calc, 'c');
   });
 }

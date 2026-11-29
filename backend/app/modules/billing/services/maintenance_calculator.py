@@ -67,6 +67,20 @@ def money(v) -> Decimal:
     return Decimal(v).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+def _n(value, places: int = 4) -> str:
+    """A number for a calculation note: thousands separated, up to `places` decimals, no trailing zeros (1,500 / 2.4907)."""
+    text = f"{Decimal(value):,.{places}f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def _rs(value) -> str:
+    return "₹" + _n(value)
+
+
+def _mo(months) -> str:
+    return f"{_n(months, 6)} mo"
+
+
 def round_to_rupee(amount) -> Decimal:
     """What to add to `amount` to make it a whole rupee: the nearest, half a rupee up (e.g. 1,234.50 -> +0.50,
     1,234.49 -> -0.49)."""
@@ -140,6 +154,7 @@ class LineDraft:
     tax_amount: Decimal = ZERO
     flat_charge_id: Optional[UUID] = None   # set when the line is a fine / additional charge on this flat
     allocation_charge_id: Optional[UUID] = None   # set when the line is a flat's share of a period-expense pool
+    calc: str = ""                                # how the amount was worked out, from the charge head's configuration
 
     @property
     def total(self) -> Decimal:
@@ -488,6 +503,61 @@ class MaintenanceCalculator:
             return rate * slots / total / 12 * months if total else ZERO
         return rate * slots * months
 
+    def _calc_note(self, charge: MaintenanceChargeConfig, flat: Flat, months: Decimal, description: str,
+                   service_base: Optional[Decimal] = None) -> str:
+        """One line saying how this charge head's amount for this flat is worked out, from the head's own settings
+        (basis, rate, element) and the flat's area / slots. It mirrors _charge_lines / _charge_amount."""
+        area = Decimal(str(flat.area_sqft)) if flat.area_sqft else ZERO
+        basis = charge.basis or ChargeBasis.FIXED
+        rate = self._auto_rate.get(charge.id, charge.default_amount or ZERO)
+        mo = _mo(months)
+        if is_period_head(charge):
+            alloc = self.allocations.get(charge.id)
+            if alloc is None:
+                return ""
+            span = f"{alloc.period_start:%d %b} – {alloc.period_end:%d %b %Y}"
+            if charge.parking_zone_id:
+                slots = self._slots_in_zone(charge, flat)
+                return (f"Actual expenses {_rs(alloc.pool)} ({span}) shared equally per slot: "
+                        f"{_rs(alloc.rate)} × {slots} slot{'s' if slots != 1 else ''}")
+            if alloc.method == "area":
+                return f"Actual expenses {_rs(alloc.pool)} ({span}) shared by area: {_n(area, 2)} sq ft × {_rs(alloc.rate)}/sq ft"
+            return f"Actual expenses {_rs(alloc.pool)} ({span}) shared equally: {_rs(alloc.rate)} per flat"
+        trailing = (f"Average spend of the last {charge.expense_months or 12} months, as a yearly budget {_rs(rate)}: "
+                    if charge.id in self._auto_rate else "")
+        if charge.parking_zone_id:
+            slots = self._slots_in_zone(charge, flat)
+            plural = f"{slots} slot{'s' if slots != 1 else ''}"
+            if basis == ChargeBasis.BUDGET_EQUAL:
+                total = sum(self.zone_slots.get(charge.parking_zone_id, {}).values())
+                return f"{trailing}Yearly budget {_rs(rate)} ÷ {total} slots ÷ 12 × {plural} × {mo}"
+            return f"{trailing}{_rs(rate)} per slot per month × {plural} × {mo}"
+        if basis == ChargeBasis.SERVICE_CHARGE_PCT:
+            return f"{_n(charge.default_amount or ZERO)}% of this flat's service charges {_rs(service_base or ZERO)}"
+        if basis == ChargeBasis.FIXED:
+            return f"{trailing}{_rs(rate)} per flat per month × {mo}"
+        if basis == ChargeBasis.PER_SQFT:
+            return f"{trailing}{_rs(rate)} per sq ft per month × {_n(area, 2)} sq ft × {mo}"
+        if basis == ChargeBasis.CONSTRUCTION_COST_PCT:
+            cost = self.settings.construction_cost_per_sqft
+            return (f"{_n(rate)}% a year of construction cost ({_n(area, 2)} sq ft × {_rs(cost or ZERO)}) ÷ 12 × {mo}")
+        if basis == ChargeBasis.BUDGET_EQUAL:
+            return f"{trailing}Yearly budget {_rs(rate)} ÷ {len(self.flats)} flats ÷ 12 × {mo}"
+        if basis == ChargeBasis.BUDGET_AREA:
+            return (f"{trailing}Yearly budget {_rs(rate)} × ({_n(area, 2)} of {_n(self.total_area, 2)} sq ft) ÷ 12 × {mo}")
+        if basis == ChargeBasis.PARKING:
+            tw_rate = charge.two_wheeler_rate if charge.two_wheeler_rate is not None else rate
+            slots = self.parking.get(flat.id, [])
+            if description.endswith("two-wheelers"):
+                bikes = [x for x in slots if x[1]]
+                if bikes:
+                    return f"{len(bikes)} bike slot{'s' if len(bikes) != 1 else ''} at {_rs(tw_rate)} (or the slot's own charge) × {mo}"
+                return f"Bike {_rs(tw_rate)} per month, once per flat (one bike allowed) × {mo}"
+            cars = [x for x in slots if not (x[1] and charge.two_wheeler_rate is not None)]
+            return (f"{len(cars)} slot{'s' if len(cars) != 1 else ''} at {_rs(rate)} per month "
+                    f"(a zone rate or the slot's own charge replaces it) × {mo}")
+        return ""
+
     def _charge_amount(self, charge: MaintenanceChargeConfig, flat: Flat, months: Decimal) -> Decimal:
         rate = self._auto_rate.get(charge.id, charge.default_amount or ZERO)
         area = Decimal(str(flat.area_sqft)) if flat.area_sqft else ZERO
@@ -594,6 +664,7 @@ class MaintenanceCalculator:
                         charge_type=charge.charge_type, description=description, amount=amount,
                         gst_applicable=charge.gst_applicable, is_service=charge.is_service_charge,
                         allocation_charge_id=charge.id if charge.id in self.allocations else None,
+                        calc=self._calc_note(charge, flat, months, description, service_base),
                     )
                     if not s.gst_enabled and charge.tax_percent:
                         line.tax_percent = charge.tax_percent
@@ -608,6 +679,7 @@ class MaintenanceCalculator:
                         charge_type=ChargeType.OTHER,
                         description=f"Non-occupancy charges ({s.non_occupancy_pct.normalize():f}% of service charges)",
                         amount=noc, gst_applicable=True,
+                        calc=f"{_n(s.non_occupancy_pct)}% of this flat's service charges {_rs(service_total)} (flat is let out)",
                     ))
 
             for fc in self.flat_charges.get(flat.id, []):

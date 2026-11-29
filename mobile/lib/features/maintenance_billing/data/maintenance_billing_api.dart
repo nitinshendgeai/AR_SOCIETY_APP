@@ -306,15 +306,19 @@ class PreviewLine {
   final String amount;
   final String taxAmount;
   final String total;
+  /// How the amount is worked out from the charge head's settings (e.g. "₹2 per sq ft per month × 600 sq ft × 1 mo");
+  /// empty for a line with nothing to explain.
+  final String calc;
 
   const PreviewLine({required this.description, required this.amount,
-      required this.taxAmount, required this.total});
+      required this.taxAmount, required this.total, this.calc = ''});
 
   factory PreviewLine.fromJson(Map<String, dynamic> j) => PreviewLine(
         description: j['description'] as String,
         amount: _str(j['amount']),
         taxAmount: _str(j['tax_amount']),
         total: _str(j['total']),
+        calc: j['calc'] as String? ?? '',
       );
 }
 
@@ -610,13 +614,16 @@ class TowerLine {
   final String total;
   /// True for a zone-only head (Tower Parking AMC...); false for the general car-parking charge.
   final bool isZoneHead;
+  /// How the amount is worked out from the charge head's settings.
+  final String calc;
 
-  const TowerLine({required this.description, required this.total, required this.isZoneHead});
+  const TowerLine({required this.description, required this.total, required this.isZoneHead, this.calc = ''});
 
   factory TowerLine.fromJson(Map<String, dynamic> j) => TowerLine(
         description: j['description'] as String? ?? '',
         total: _str(j['total']),
         isZoneHead: j['is_zone_head'] as bool? ?? false,
+        calc: j['calc'] as String? ?? '',
       );
 }
 
