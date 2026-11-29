@@ -102,3 +102,21 @@ Maintenance bill numbers (`INV-2026-00001`), receipts (`RCP-` / `OPS-`) and inve
 | Record payments | Admin, Committee |
 | View own bills | Any authenticated |
 | View outstanding/overdue reports | Admin, Committee |
+
+## Elements and charge heads: keeping them in step
+An element holds a *default* calculation (basis and amount). A charge head is a **copy** taken when it is created, and the
+bill uses the heads - so editing an element never changes a head already made. The Maintenance Elements page shows, per
+element, whether its head bills the default:
+
+| Marker | Meaning |
+|---|---|
+| Matches billing | the head bills the element's default |
+| Differs from billing | the head's basis or amount is different (the note says which) |
+| Actual expenses | the head bills each cycle's approved expenses, not a typed rate |
+| Parking form | a parking-zone head, set in the Parking billing form |
+| Own amount | the element has no default amount; the head's own amount is billed |
+| No charge head | nothing bills this element yet |
+
+**Update charge heads** (Elements page) lists the heads that differ - what each bills now and what the element says -
+and copies the element's default onto the ones you tick. Future bills only. Actual-expense heads, parking-zone heads
+and elements without a default amount are never changed by it. API: `GET/POST /billing/elements/{society}/head-sync`.

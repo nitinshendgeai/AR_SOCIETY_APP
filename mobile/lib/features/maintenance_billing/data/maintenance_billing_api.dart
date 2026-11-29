@@ -88,6 +88,10 @@ class MaintenanceElement {
   final bool gstApplicable;
   final bool isSystem;
   final bool isActive;
+  /// Whether this element's charge head bills what the element says: 'in_sync', 'differs', 'actual_expenses',
+  /// 'parking_form', 'no_default' or 'no_head'. [billingNote] says why in words.
+  final String billingStatus;
+  final String billingNote;
 
   const MaintenanceElement({
     required this.id,
@@ -102,6 +106,8 @@ class MaintenanceElement {
     this.gstApplicable = true,
     this.isSystem = false,
     this.isActive = true,
+    this.billingStatus = 'in_sync',
+    this.billingNote = '',
   });
 
   String get rateLabel => basisRateLabel(defaultBasis, defaultAmount);
@@ -119,6 +125,29 @@ class MaintenanceElement {
         gstApplicable: j['gst_applicable'] as bool? ?? true,
         isSystem: j['is_system'] as bool? ?? false,
         isActive: j['is_active'] as bool? ?? true,
+        billingStatus: j['billing_status'] as String? ?? 'in_sync',
+        billingNote: j['billing_note'] as String? ?? '',
+      );
+}
+
+/// A charge head whose basis or amount differs from the element it was made from: "Update charge heads" would copy
+/// the element's default onto it.
+class HeadSyncRow {
+  final String elementName;
+  final String headId;
+  final String headName;
+  final String fromLabel;
+  final String toLabel;
+
+  const HeadSyncRow({required this.elementName, required this.headId, required this.headName,
+      required this.fromLabel, required this.toLabel});
+
+  factory HeadSyncRow.fromJson(Map<String, dynamic> j) => HeadSyncRow(
+        elementName: j['element_name'] as String? ?? '',
+        headId: j['head_id'] as String,
+        headName: j['head_name'] as String? ?? '',
+        fromLabel: j['from_label'] as String? ?? '',
+        toLabel: j['to_label'] as String? ?? '',
       );
 }
 
@@ -1628,6 +1657,23 @@ class MaintenanceBillingApi {
         ((l as Map<String, dynamic>)['ledger'] as String, l['element'] as String),
     ];
     return (linked: linked, alreadyLinked: (j['already_linked'] as num?)?.toInt() ?? 0);
+  }
+
+  Future<List<HeadSyncRow>> headSyncPreview(String societyId) async {
+    final r = await _dio.get('/billing/elements/$societyId/head-sync');
+    return [for (final e in ((r.data as Map<String, dynamic>)['differences'] as List? ?? const []))
+      HeadSyncRow.fromJson(e as Map<String, dynamic>)];
+  }
+
+  /// Copy each element's default basis and amount onto the chosen charge heads (future bills only). Returns how many
+  /// were changed and the reasons for the ones left alone.
+  Future<({int changed, List<String> skipped})> applyHeadSync(String societyId, List<String> headIds) async {
+    final r = await _dio.post('/billing/elements/$societyId/head-sync', data: {'head_ids': headIds});
+    final j = r.data as Map<String, dynamic>;
+    return (
+      changed: (j['changed'] as List? ?? const []).length,
+      skipped: [for (final e in (j['skipped'] as List? ?? const [])) '${(e as Map)['name']}: ${e['reason']}'],
+    );
   }
 
   Future<MaintenanceElement> createElement(String societyId, Map<String, dynamic> fields) async {

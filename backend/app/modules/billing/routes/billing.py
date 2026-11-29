@@ -383,7 +383,33 @@ def _element_out(e) -> dict:
 @router.get("/elements/{society_id}", dependencies=[Depends(manager_above)])
 def list_elements(society_id: UUID, include_inactive: bool = False, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     assert_society_access(user, society_id)
-    return [_element_out(e) for e in BillingService(db).list_elements(society_id, include_inactive)]
+    from app.modules.billing.services.element_sync import marks
+    elements = BillingService(db).list_elements(society_id, include_inactive)
+    billing = marks(db, society_id, elements)
+    return [{**_element_out(e), **billing[e.id]} for e in elements]
+
+
+class HeadSyncIn(OrmBase):
+    head_ids: List[UUID] = Field(min_length=1, max_length=200)
+
+
+@router.get("/elements/{society_id}/head-sync", dependencies=[Depends(manager_above)])
+def head_sync_preview(society_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The charge heads whose basis or amount differs from their element's default (what "Update charge heads" would
+    change). Read-only."""
+    assert_society_access(user, society_id)
+    from app.modules.billing.services.element_sync import preview
+    return preview(db, society_id)
+
+
+@router.post("/elements/{society_id}/head-sync", dependencies=[Depends(manager_above)])
+def head_sync_apply(society_id: UUID, data: HeadSyncIn, db: Session = Depends(get_db),
+                    user: User = Depends(get_current_user)):
+    """Copy the element's default basis and amount onto the chosen charge heads. Future bills only: bills already
+    generated keep their lines. Heads billed from actual expenses or tied to a parking zone are skipped, with the reason."""
+    assert_society_access(user, society_id)
+    from app.modules.billing.services.element_sync import apply
+    return apply(db, society_id, data.head_ids, user)
 
 @router.post("/elements/{society_id}/apply-standard-links", dependencies=[Depends(manager_above)])
 def apply_standard_links(society_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
