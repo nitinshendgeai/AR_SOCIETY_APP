@@ -5,6 +5,7 @@ import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/providers/maintenance_billing_providers.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/hover_highlight.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 
@@ -121,21 +122,29 @@ class _HolderCard extends StatelessWidget {
         subtitle: Text('${holder.zoneName} · ${holder.slots} slot${holder.slots == 1 ? '' : 's'}',
             style: const TextStyle(fontSize: 12)),
         trailing: Text(formatRupees(holder.total), style: const TextStyle(fontWeight: FontWeight.w700)),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
         children: [
-          for (final l in holder.lines)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+          for (final l in sortedByAmountDesc(holder.lines, (l) => amountOf(l.total)))
+            HoverHighlight(
               child: Row(children: [
-                Expanded(child: Text(l.description, style: const TextStyle(fontSize: 13))),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(l.description, style: const TextStyle(fontSize: 13)),
+                    if (l.calc.isNotEmpty)
+                      Text(l.calc, style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
+                  ]),
+                ),
                 Text(formatRupees(l.total), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
               ]),
             ),
           const Divider(height: 16),
-          Row(children: [
-            const Expanded(child: Text('Parking on this bill', style: TextStyle(fontWeight: FontWeight.w700))),
-            Text(formatRupees(holder.total), style: const TextStyle(fontWeight: FontWeight.w700)),
-          ]),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(children: [
+              const Expanded(child: Text('Parking on this bill', style: TextStyle(fontWeight: FontWeight.w700))),
+              Text(formatRupees(holder.total), style: const TextStyle(fontWeight: FontWeight.w700)),
+            ]),
+          ),
         ],
       ),
     );

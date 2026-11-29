@@ -291,20 +291,34 @@ class MaintenanceRules {
       );
 }
 
+/// [items] largest [amount] first; equal amounts keep their original order.
+List<T> sortedByAmountDesc<T>(List<T> items, double Function(T) amount) {
+  final indexed = [for (var i = 0; i < items.length; i++) (i, items[i])];
+  indexed.sort((a, b) {
+    final c = amount(b.$2).compareTo(amount(a.$2));
+    return c != 0 ? c : a.$1.compareTo(b.$1);
+  });
+  return [for (final e in indexed) e.$2];
+}
+
 class PreviewLine {
   final String description;
   final String amount;
   final String taxAmount;
   final String total;
+  /// How the amount is worked out from the charge head's settings (e.g. "₹2 per sq ft per month × 600 sq ft × 1 mo");
+  /// empty for a line with nothing to explain.
+  final String calc;
 
   const PreviewLine({required this.description, required this.amount,
-      required this.taxAmount, required this.total});
+      required this.taxAmount, required this.total, this.calc = ''});
 
   factory PreviewLine.fromJson(Map<String, dynamic> j) => PreviewLine(
         description: j['description'] as String,
         amount: _str(j['amount']),
         taxAmount: _str(j['tax_amount']),
         total: _str(j['total']),
+        calc: j['calc'] as String? ?? '',
       );
 }
 
@@ -324,6 +338,9 @@ class FlatPreview {
   final DateTime? periodStart;
   final DateTime? periodEnd;
   final String? months;
+
+  /// The bill's lines, largest amount first (ties keep the bill's own order), so the heaviest charges read first.
+  List<PreviewLine> get linesByAmount => sortedByAmountDesc(lines, (l) => amountOf(l.total));
 
   const FlatPreview({required this.flatId, required this.flatLabel, this.areaSqft,
       this.occupancy, required this.previousDues, required this.lines,
@@ -597,13 +614,16 @@ class TowerLine {
   final String total;
   /// True for a zone-only head (Tower Parking AMC...); false for the general car-parking charge.
   final bool isZoneHead;
+  /// How the amount is worked out from the charge head's settings.
+  final String calc;
 
-  const TowerLine({required this.description, required this.total, required this.isZoneHead});
+  const TowerLine({required this.description, required this.total, required this.isZoneHead, this.calc = ''});
 
   factory TowerLine.fromJson(Map<String, dynamic> j) => TowerLine(
         description: j['description'] as String? ?? '',
         total: _str(j['total']),
         isZoneHead: j['is_zone_head'] as bool? ?? false,
+        calc: j['calc'] as String? ?? '',
       );
 }
 

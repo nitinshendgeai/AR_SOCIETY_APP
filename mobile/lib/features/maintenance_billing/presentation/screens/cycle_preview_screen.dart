@@ -6,6 +6,7 @@ import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/providers/maintenance_billing_providers.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/tower_parking_preview_screen.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/hover_highlight.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/month_end_checklist.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart';
@@ -192,28 +193,34 @@ class _FlatPreviewCard extends StatelessWidget {
         title: Text(flat.flatLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: meta.isEmpty ? null : Text(meta.join(' · '), style: const TextStyle(fontSize: 12)),
         trailing: Text(formatRupees(flat.total), style: const TextStyle(fontWeight: FontWeight.w700)),
-        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
         children: [
-          for (final l in flat.lines)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 4),
+          for (final l in flat.linesByAmount)
+            HoverHighlight(
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
-                  child: Text(
-                    amountOf(l.taxAmount) > 0
-                        ? '${l.description}\n+ ${formatRupees(l.taxAmount)} GST/tax'
-                        : l.description,
-                    style: const TextStyle(fontSize: 13),
-                  ),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(
+                      amountOf(l.taxAmount) > 0
+                          ? '${l.description}\n+ ${formatRupees(l.taxAmount)} GST/tax'
+                          : l.description,
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                    if (l.calc.isNotEmpty)
+                      Text(l.calc, style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
+                  ]),
                 ),
                 Text(formatRupees(l.total), style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)),
               ]),
             ),
           const Divider(height: 16),
-          Row(children: [
-            const Expanded(child: Text('This bill', style: TextStyle(fontWeight: FontWeight.w700))),
-            Text(formatRupees(flat.total), style: const TextStyle(fontWeight: FontWeight.w700)),
-          ]),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(children: [
+              const Expanded(child: Text('This bill', style: TextStyle(fontWeight: FontWeight.w700))),
+              Text(formatRupees(flat.total), style: const TextStyle(fontWeight: FontWeight.w700)),
+            ]),
+          ),
         ],
       ),
     );
