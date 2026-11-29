@@ -193,7 +193,7 @@ class _HeadSourcesCard extends StatelessWidget {
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
           key: const ValueKey('head-sources'),
-          leading: const Icon(Icons.account_tree_rounded, color: AppTheme.primary),
+          leading: Icon(Icons.account_tree_rounded, color: AppTheme.primary),
           title: Text('${actual.length} on actual expenses · ${typed.length} on typed rates'
               '${average.isEmpty ? '' : ' · ${average.length} on recent average'}',
               style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
