@@ -30,6 +30,7 @@ from app.modules.parking.services.parking_service import ParkingService
 from app.utils.local_time import iso_utc, local_to_utc_naive, local_today, to_local, zone
 
 INSURANCE_SOON_DAYS = 30
+BIKE_TYPE_VALUES = ("motorcycle", "scooter")      # one of these per flat (see services/vehicle_rules.py)
 ENDING_SOON_DAYS = 30
 VIOLATION_WORDS = {
     "unauthorized": "Unauthorised vehicle", "expired_permit": "Expired permit", "wrong_slot": "Wrong slot",
@@ -141,6 +142,7 @@ class VehicleReportService:
             rows.append({
                 "id": str(r["id"]),                                # lets the screen deregister a vehicle from its row
                 "vehicle_number": r["vehicle_number"], "type": VEHICLE_WORDS.get(r["vehicle_type"], r["vehicle_type"]),
+                "raw_type": r["vehicle_type"],
                 "make_model": " ".join(p for p in (r["make"], r["model"]) if p), "color": r["color"] or "",
                 "flat": flat_text(r["flat_id"]), "flat_id": str(r["flat_id"]) if r["flat_id"] else None,
                 "wing": r["wing_name"] or "", "owner": r["owner_name"] or "",
@@ -149,6 +151,15 @@ class VehicleReportService:
                 "insurance_expiry": r.get("insurance_expiry") or "", "insurance": _insurance(r.get("insurance_expiry"), today),
             })
         by_flat = Counter(r["flat_id"] for r in rows if r["flat_id"])
+        # Only one bike (motorcycle or scooter) is allowed per flat: the flats that still have more, from before the rule
+        bikes: Dict[str, List[dict]] = {}
+        for r in rows:
+            if r["flat_id"] and r["raw_type"] in BIKE_TYPE_VALUES:
+                bikes.setdefault(r["flat_id"], []).append(r)
+        extra_bikes = sorted(({"flat": v[0]["flat"], "flat_id": fid, "bikes": len(v),
+                               "vehicles": " · ".join(f"{b['vehicle_number']} ({b['type']}"
+                                                       f"{', ' + b['owner'] if b['owner'] else ''})" for b in v)}
+                              for fid, v in bikes.items() if len(v) > 1), key=lambda f: f["flat"])
         # Occupied flats in scope with no vehicle on record
         q = (self.db.query(Flat).join(Wing, Flat.wing_id == Wing.id)
              .filter(Wing.society_id == society_id, Flat.is_active == True,  # noqa: E712
@@ -164,10 +175,12 @@ class VehicleReportService:
             "by_wing": dict(sorted(Counter(r["wing"] or "-" for r in rows).items())),
             "insurance_expired": insurance["expired"], "insurance_soon": insurance["soon"],
             "insurance_missing": insurance["none"], "flats_without_vehicle": len(without),
+            "flats_extra_bikes": len(extra_bikes),
         }
         rows.sort(key=lambda r: (r["insurance"] not in ("expired", "soon"), r["flat"], r["vehicle_number"]))
         return {"summary": summary, "rows": _cap(rows, limit), "row_count": len(rows),
-                "flats_without_vehicle": without if limit is None else without[:limit], "_rows": rows}
+                "flats_without_vehicle": without if limit is None else without[:limit],
+                "flats_extra_bikes": _cap(extra_bikes, limit), "_rows": rows}
 
     # ── Parking ───────────────────────────────────────────────────────────────
 

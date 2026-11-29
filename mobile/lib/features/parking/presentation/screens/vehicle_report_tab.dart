@@ -311,6 +311,7 @@ class _VehicleReportTabState extends ConsumerState<VehicleReportTab> {
     final s = r.summaryOf(r.vehicles);
     final rows = r.rowsOf(r.vehicles);
     final without = ((r.vehicles['flats_without_vehicle'] as List?) ?? const []).cast<String>();
+    final extraBikes = r.rowsOf(r.vehicles, 'flats_extra_bikes');
     final trouble = (s['insurance_expired'] as int) + (s['insurance_soon'] as int);
     return [
       _tiles([
@@ -361,6 +362,15 @@ class _VehicleReportTabState extends ConsumerState<VehicleReportTab> {
         Text(without.join(', ') + ((s['flats_without_vehicle'] as int) > without.length ? ' …' : ''),
             style: const TextStyle(fontSize: 13)),
       ],
+      _heading('Flats with more than one bike (${s['flats_extra_bikes'] ?? 0}): only one is allowed'),
+      if (extraBikes.isEmpty) _empty('No flat has more than one bike.'),
+      for (final f in extraBikes)
+        _RowCard(
+          title: '${f['flat']}',
+          subtitle: '${f['vehicles']}',
+          tag: ('${f['bikes']} bikes', AppTheme.warning),
+        ),
+      _more(extraBikes.length, (s['flats_extra_bikes'] as int?) ?? extraBikes.length),
     ];
   }
 
