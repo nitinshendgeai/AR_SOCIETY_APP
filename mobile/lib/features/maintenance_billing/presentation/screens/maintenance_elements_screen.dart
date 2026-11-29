@@ -9,6 +9,7 @@ import 'package:ar_society_app/features/auth/presentation/providers/auth_provide
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/providers/maintenance_billing_providers.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/billing_sheet_frame.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/head_sync_sheet.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 import 'package:ar_society_app/core/layout/app_sheet.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart';
@@ -74,6 +75,11 @@ class MaintenanceElementsScreen extends ConsumerWidget {
       title: 'Maintenance Elements',
       actions: [
         AppBarTextAction(
+          onPressed: () => showHeadSyncSheet(context, societyId),
+          icon: Icons.sync_rounded,
+          label: 'Update charge heads',
+        ),
+        AppBarTextAction(
           onPressed: applyLinks,
           icon: Icons.link_rounded,
           label: 'Apply standard links',
@@ -135,6 +141,12 @@ class MaintenanceElementsScreen extends ConsumerWidget {
                         ]),
                       ),
                       AppDataColumn.text('Default calculation', (e) => e.rateLabel, flex: 4),
+                      AppDataColumn(
+                        label: 'Billing',
+                        flex: 4,
+                        sortKey: (e) => e.billingStatus,
+                        cell: (e) => _BillingMark(element: e),
+                      ),
                       AppDataColumn.text('Bye-law', (e) => e.byeLawRef ?? '—', flex: 2),
                       AppDataColumn(
                         label: 'Type',
@@ -197,9 +209,44 @@ class _ElementTile extends StatelessWidget {
             style: const TextStyle(fontSize: 12),
           ),
           isThreeLine: e.byeLawRef != null,
-          trailing: const Icon(Icons.chevron_right_rounded),
+          trailing: _BillingMark(element: e, compact: true),
         ),
       ),
+    );
+  }
+}
+
+/// Marks whether this element's charge head bills what the element says. Hover (or long-press) for the reason.
+class _BillingMark extends StatelessWidget {
+  final MaintenanceElement element;
+  final bool compact;
+  const _BillingMark({required this.element, this.compact = false});
+
+  (String, Color) get _look => switch (element.billingStatus) {
+        'differs' => ('Differs from billing', AppTheme.warning),
+        'actual_expenses' => ('Actual expenses', AppTheme.primary),
+        'parking_form' => ('Parking form', AppTheme.primary),
+        'no_default' => ('Own amount', AppTheme.textSecondary),
+        'no_head' => ('No charge head', AppTheme.textSecondary),
+        _ => ('Matches billing', AppTheme.success),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final (label, color) = _look;
+    final differs = element.billingStatus == 'differs';
+    final pill = StatusPill(label, color);
+    return Tooltip(
+      message: element.billingNote,
+      child: compact || !differs
+          ? pill
+          : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              pill,
+              const SizedBox(height: 2),
+              Text(element.billingNote,
+                  maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+            ]),
     );
   }
 }
