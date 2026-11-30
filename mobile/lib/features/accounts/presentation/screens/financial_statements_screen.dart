@@ -9,6 +9,7 @@ import 'package:ar_society_app/core/router/app_router.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/accounts_api.dart';
 import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart';
+import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/billing_sheet_frame.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart';
@@ -29,8 +30,6 @@ class FinancialStatementsScreen extends ConsumerStatefulWidget {
 }
 
 class _FinancialStatementsScreenState extends ConsumerState<FinancialStatementsScreen> {
-  String? _fy;
-
   /// The last completed year with entries — what the audit and AGM are
   /// about — else the current one.
   String _defaultYear(List<FinancialYear> years) =>
@@ -52,7 +51,9 @@ class _FinancialStatementsScreenState extends ConsumerState<FinancialStatementsS
           loading: () => const AppLoader(),
           error: (e, _) => AppErrorState(message: friendlyErrorMessage(e), onRetry: () => ref.invalidate(financialYearsProvider(societyId))),
           data: (years) {
-            final fy = _fy != null && years.any((y) => y.fy == _fy) ? _fy! : _defaultYear(years);
+            // The year picked anywhere in the accounts (shared); until one is picked, the last completed year.
+            final picked = ref.watch(registerPeriodProvider).fy;
+            final fy = picked != null && years.any((y) => y.fy == picked) ? picked : _defaultYear(years);
             final year = years.firstWhere((y) => y.fy == fy);
             return ResponsiveBody(
               maxWidth: 1000,
@@ -67,7 +68,8 @@ class _FinancialStatementsScreenState extends ConsumerState<FinancialStatementsS
                         avatar: y.isClosed ? const Icon(Icons.lock_rounded, size: 15) : null,
                         label: Text(y.label),
                         selected: y.fy == fy,
-                        onSelected: (_) => setState(() => _fy = y.fy),
+                        onSelected: (_) =>
+                            ref.read(registerPeriodProvider.notifier).state = RegisterPeriod.financialYear(y.fy),
                       ),
                   ]),
                   const SizedBox(height: 14),

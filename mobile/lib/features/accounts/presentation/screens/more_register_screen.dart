@@ -30,16 +30,7 @@ class _MoreRegisterScreenState extends ConsumerState<MoreRegisterScreen> {
   String _search = '';
   String? _scope; // the expenses register only: null all, members the residents', society the operations
 
-  /// The attendance month: the one chosen, kept inside the selected financial year (a finished year opens on its last
-  /// month, the year in progress on this month).
-  DateTime _monthFor(RegisterPeriod p) {
-    final (from, to) = p.range;
-    if (from == null || to == null) return _month;
-    final first = DateTime(from.year, from.month), last = DateTime(to.year, to.month);
-    if (!_month.isBefore(first) && !_month.isAfter(last)) return _month;
-    final now = DateTime(DateTime.now().year, DateTime.now().month);
-    return now.isBefore(first) || now.isAfter(last) ? last : now;
-  }
+  DateTime _monthFor(RegisterPeriod p) => monthWithinPeriod(p, _month);
 
   MoreRegisterKey _key(String societyId, MoreRegister? reg) {
     final period = ref.watch(registerPeriodProvider);

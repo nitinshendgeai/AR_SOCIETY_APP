@@ -56,7 +56,13 @@ final registerPeriodProvider = StateProvider<RegisterPeriod>((_) => RegisterPeri
 /// The financial-year picker at the top of a report or register: choose the year and the screen shows that year's
 /// figures. "Dates…" is there for the odd range that is not a whole year.
 class RegisterPeriodBar extends ConsumerWidget {
-  const RegisterPeriodBar({super.key});
+  /// Shown instead of the shared choice (a screen opened on a given range, e.g. from a statement); null: the shared one.
+  final RegisterPeriod? value;
+  /// Called after the user picks a year or dates, so a screen can drop such a range and follow the shared choice.
+  final ValueChanged<RegisterPeriod>? onChanged;
+  /// false for the statements, which are always a whole financial year.
+  final bool allowDates;
+  const RegisterPeriodBar({super.key, this.value, this.onChanged, this.allowDates = true});
 
   Future<void> _pickCustom(BuildContext context, WidgetRef ref, RegisterPeriod value) async {
     final today = DateTime.now();
@@ -67,12 +73,17 @@ class RegisterPeriodBar extends ConsumerWidget {
       lastDate: DateTime(today.year + 1, 12, 31),
       initialDateRange: value.custom ?? DateTimeRange(start: start ?? financialYearStart(today), end: end ?? today),
     );
-    if (picked != null) ref.read(registerPeriodProvider.notifier).state = RegisterPeriod.dates(picked);
+    if (picked != null) _set(ref, RegisterPeriod.dates(picked));
+  }
+
+  void _set(WidgetRef ref, RegisterPeriod p) {
+    ref.read(registerPeriodProvider.notifier).state = p;
+    onChanged?.call(p);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final value = ref.watch(registerPeriodProvider);
+    final value = this.value ?? ref.watch(registerPeriodProvider);
     final societyId = ref.watch(currentUserProvider)?.societyId;
     final years = societyId == null ? null : ref.watch(financialYearsProvider(societyId)).valueOrNull;
     final current = financialYearOf(DateTime.now());
@@ -99,19 +110,20 @@ class RegisterPeriodBar extends ConsumerWidget {
         underline: const SizedBox.shrink(),
         items: [for (final (fy, label) in options) DropdownMenuItem(value: fy, child: Text(label))],
         onChanged: (fy) {
-          if (fy != null) ref.read(registerPeriodProvider.notifier).state = RegisterPeriod.financialYear(fy);
+          if (fy != null) _set(ref, RegisterPeriod.financialYear(fy));
         },
       ),
       if (from != null && to != null)
         Text('${formatAccountsDate(from)} – ${formatAccountsDate(to)}',
             style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
-      ChoiceChip(
-        key: const ValueKey('financial-year-dates'),
-        avatar: const Icon(Icons.date_range_rounded, size: 16),
-        label: const Text('Dates…'),
-        selected: value.isCustom,
-        onSelected: (_) => _pickCustom(context, ref, value),
-      ),
+      if (allowDates)
+        ChoiceChip(
+          key: const ValueKey('financial-year-dates'),
+          avatar: const Icon(Icons.date_range_rounded, size: 16),
+          label: const Text('Dates…'),
+          selected: value.isCustom,
+          onSelected: (_) => _pickCustom(context, ref, value),
+        ),
     ]);
   }
 
@@ -119,6 +131,17 @@ class RegisterPeriodBar extends ConsumerWidget {
     final start = int.parse(fy.substring(0, 4)) - 1;
     return '$start-${((start + 1) % 100).toString().padLeft(2, '0')}';
   }
+}
+
+/// [wanted] (the first of a month) kept inside the months the period covers: a finished year opens on its last
+/// month, the year in progress on this month, and a month already inside is left alone.
+DateTime monthWithinPeriod(RegisterPeriod p, DateTime wanted) {
+  final (from, to) = p.range;
+  if (from == null || to == null) return wanted;
+  final first = DateTime(from.year, from.month), last = DateTime(to.year, to.month);
+  if (!wanted.isBefore(first) && !wanted.isAfter(last)) return wanted;
+  final now = DateTime(DateTime.now().year, DateTime.now().month);
+  return now.isBefore(first) || now.isAfter(last) ? last : now;
 }
 
 /// A row of labelled figures in a white card: a register's totals.

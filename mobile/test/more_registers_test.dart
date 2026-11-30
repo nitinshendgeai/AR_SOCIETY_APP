@@ -3,9 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ar_society_app/features/accounts/data/accounts_api.dart' show Voucher;
 import 'package:ar_society_app/features/accounts/data/more_registers_api.dart';
-import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart' show voucherProvider;
+import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart' show voucherProvider, financialYearsProvider;
 import 'package:ar_society_app/features/accounts/presentation/screens/more_register_screen.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/registers_hub_screen.dart';
+import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart' show RegisterPeriod, registerPeriodProvider;
 import 'package:ar_society_app/features/auth/domain/entities/user_entity.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 
@@ -86,8 +87,12 @@ MoreRegister _rental() => MoreRegister.fromJson({
       'uses_month': false,
     });
 
-Widget _app(String kind, MoreRegister Function() build, List<MoreRegisterKey> asked) => ProviderScope(
+Widget _app(String kind, MoreRegister Function() build, List<MoreRegisterKey> asked,
+        {List<Override> extra = const []}) =>
+    ProviderScope(
       overrides: [
+        financialYearsProvider.overrideWith((ref, id) async => []),
+        ...extra,
         currentUserProvider.overrideWithValue(
             const UserEntity(id: 'u', email: 'u@t.com', fullName: 'U', roles: ['Society Admin'], societyId: 's1')),
         moreRegisterProvider.overrideWith((ref, key) async {
@@ -103,6 +108,7 @@ void main() {
     final asked = <MoreRegisterKey>[];
     await tester.pumpWidget(ProviderScope(
       overrides: [
+        financialYearsProvider.overrideWith((ref, id) async => []),
         currentUserProvider.overrideWithValue(
             const UserEntity(id: 'u', email: 'u@t.com', fullName: 'U', roles: ['Society Admin'], societyId: 's1')),
         moreRegisterProvider.overrideWith((ref, key) async {
@@ -158,7 +164,10 @@ void main() {
 
   testWidgets('the month arrows move to the month before and after, and ask the server for it', (tester) async {
     final asked = <MoreRegisterKey>[];
-    await tester.pumpWidget(_app('attendance', _attendance, asked));
+    // A wide range of dates, so stepping back is never stopped by the edge of a financial year (April's first month).
+    await tester.pumpWidget(_app('attendance', _attendance, asked, extra: [
+      registerPeriodProvider.overrideWith((_) => RegisterPeriod.dates(DateTimeRange(start: DateTime(2020), end: DateTime(2040)))),
+    ]));
     await tester.pumpAndSettle();
     String shown() => tester.widget<Text>(find.byKey(const ValueKey('register-month'))).data!;
     final first = shown();
@@ -170,6 +179,25 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('register-month-next')));
     await tester.pumpAndSettle();
     expect(shown(), first);
+  });
+
+  testWidgets('the attendance month stays inside the chosen financial year', (tester) async {
+    final asked = <MoreRegisterKey>[];
+    await tester.pumpWidget(_app('attendance', _attendance, asked, extra: [
+      registerPeriodProvider.overrideWith((_) => const RegisterPeriod.financialYear('2024-25')),
+    ]));
+    await tester.pumpAndSettle();
+    expect(asked.last.month, '2025-03');                               // a finished year opens on its last month
+    expect(tester.widget<IconButton>(find.byKey(const ValueKey('register-month-next'))).onPressed, isNull);
+    await tester.tap(find.byKey(const ValueKey('register-month-prev')));
+    await tester.pumpAndSettle();
+    expect(asked.last.month, '2025-02');
+    for (var i = 0; i < 10; i++) {
+      await tester.tap(find.byKey(const ValueKey('register-month-prev')));
+      await tester.pumpAndSettle();
+    }
+    expect(asked.last.month, '2024-04');                                // April is the first month of the year
+    expect(tester.widget<IconButton>(find.byKey(const ValueKey('register-month-prev'))).onPressed, isNull);
   });
 
   testWidgets('a status chip asks the server for that status, and a search narrows it', (tester) async {

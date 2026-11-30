@@ -72,6 +72,13 @@ class _OutstandingScreenState extends ConsumerState<OutstandingScreen> {
                 }),
               ),
             ]),
+            const SizedBox(height: 6),
+            // Outstanding is the live position of every unpaid bill, whatever year it was raised in: a past year-end
+            // cannot be rebuilt from it, so there is no year picker here.
+            Text(
+                'As on today, across all financial years. For balances at the end of a year, '
+                "open the Members' Ledger and pick that year.",
+                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
             const SizedBox(height: 12),
             ...async.when(
               loading: () => [const AppLoader()],

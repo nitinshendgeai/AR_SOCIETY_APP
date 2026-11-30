@@ -6,6 +6,7 @@ import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/element_monthly_api.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/element_months_screen.dart';
+import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
@@ -36,21 +37,20 @@ class _ElementMonthlyScreenState extends ConsumerState<ElementMonthlyScreen> {
     return DateTime(n.year, n.month, n.day);
   }
 
-  static int _fyOf(DateTime d) => d.month >= 4 ? d.year : d.year - 1;
-  late int _fy = _fyOf(_today);
   ElementView _view = ElementView.spent;
 
-  DateTime get _from => DateTime(_fy, 4, 1);
-  DateTime get _to {
-    final end = DateTime(_fy + 1, 3, 31);
-    return end.isAfter(_today) ? _today : end;
+  /// The financial year chosen at the top (shared with the other accounts screens), up to today for a year in progress.
+  (DateTime, DateTime) _span(RegisterPeriod p) {
+    final end = p.range.$2 ?? _today;
+    return (p.range.$1 ?? DateTime(_today.year, 4, 1), end.isAfter(_today) ? _today : end);
   }
 
   @override
   Widget build(BuildContext context) {
     final sid = ref.watch(currentUserProvider)?.societyId;
     if (sid == null) return const Scaffold(body: Center(child: Text('No society context')));
-    final key = (societyId: sid, from: _from, to: _to);
+    final (from, to) = _span(ref.watch(registerPeriodProvider));
+    final key = (societyId: sid, from: from, to: to);
     final async = ref.watch(elementMonthlyProvider(key));
     return AppPage(
       title: 'Element-wise expenses',
@@ -59,17 +59,7 @@ class _ElementMonthlyScreenState extends ConsumerState<ElementMonthlyScreen> {
         onRefresh: () async => ref.invalidate(elementMonthlyProvider(key)),
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 60), children: [
           Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              IconButton(
-                  tooltip: 'Previous year',
-                  icon: const Icon(Icons.chevron_left_rounded),
-                  onPressed: () => setState(() => _fy--)),
-              Text('FY $_fy-${(_fy + 1) % 100}', style: const TextStyle(fontWeight: FontWeight.w700)),
-              IconButton(
-                  tooltip: 'Next year',
-                  icon: const Icon(Icons.chevron_right_rounded),
-                  onPressed: _fy < _fyOf(_today) ? () => setState(() => _fy++) : null),
-            ]),
+            const RegisterPeriodBar(),
             SegmentedButton<ElementView>(
               segments: const [
                 ButtonSegment(value: ElementView.spent, label: Text('Spent')),

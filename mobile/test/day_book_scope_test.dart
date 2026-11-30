@@ -38,6 +38,7 @@ void main() {
     final asked = <String?>[];
     await t.pumpWidget(ProviderScope(
       overrides: [
+        financialYearsProvider.overrideWith((ref, id) async => []),
         currentUserProvider.overrideWithValue(const UserEntity(
             id: 'u', email: 'a@t.com', fullName: 'Asha', roles: ['Manager'], societyId: 's1', termsAccepted: true)),
         vouchersProvider.overrideWith((ref, k) async {

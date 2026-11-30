@@ -10,7 +10,8 @@ import 'package:ar_society_app/core/layout/app_shell.dart' show isDesktopLayout;
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/accounts_api.dart';
 import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart';
-import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart' show ScopePills;
+import 'package:ar_society_app/features/accounts/presentation/screens/financial_statements_screen.dart' show reportRoute;
+import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart' show RegisterPeriod, RegisterPeriodBar, ScopePills;
 import 'package:ar_society_app/features/accounts/presentation/screens/accounts_screen.dart' show ledgerRoute;
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/shared/utils/file_saver.dart';
@@ -108,6 +109,17 @@ class _FinancialReportScreenState extends ConsumerState<FinancialReportScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
               children: [
+                // The statement is for one financial year: pick another and this opens that year's statement.
+                Center(
+                  child: RegisterPeriodBar(
+                    value: RegisterPeriod.financialYear(widget.fy),
+                    allowDates: false,
+                    onChanged: (p) {
+                      if (!p.isCustom && p.fyLabel != widget.fy) context.pushReplacement(reportRoute(widget.report, p.fyLabel));
+                    },
+                  ),
+                ),
+                const SizedBox(height: 12),
                 if (_canSplit) ...[
                   Center(child: ScopePills(value: _scope, allLabel: 'Whole society', onChanged: (v) => setState(() => _scope = v))),
                   const SizedBox(height: 12),

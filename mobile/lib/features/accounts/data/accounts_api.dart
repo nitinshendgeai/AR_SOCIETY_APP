@@ -1066,8 +1066,10 @@ class AccountsApi {
     return LedgerStatement.fromJson(r.data as Map<String, dynamic>);
   }
 
-  Future<MembersLedger> members(String societyId) async =>
-      MembersLedger.fromJson((await _dio.get('/accounts/members/$societyId')).data as Map<String, dynamic>);
+  /// [asOf]: every flat's balance as on that day (the end of a past financial year); null: today.
+  Future<MembersLedger> members(String societyId, {DateTime? asOf}) async => MembersLedger.fromJson(
+      (await _dio.get('/accounts/members/$societyId', queryParameters: {if (asOf != null) 'as_of': apiDate(asOf)}))
+          .data as Map<String, dynamic>);
 
   /// [scope]: `members` for only the residents' vouchers, `society` for only the society's own; null for all.
   Future<List<Voucher>> vouchers(String societyId,
@@ -1180,7 +1182,8 @@ class AccountsApi {
         if (to != null) 'date_to': apiDate(to),
       });
 
-  Future<Uint8List> membersLedgerPdf(String societyId) => _pdf('/accounts/members/$societyId', {'format': 'pdf'});
+  Future<Uint8List> membersLedgerPdf(String societyId, {DateTime? asOf}) =>
+      _pdf('/accounts/members/$societyId', {'format': 'pdf', if (asOf != null) 'as_of': apiDate(asOf)});
 
   /// Vouchers waiting for approval, oldest first.
   Future<List<Voucher>> pendingApprovals(String societyId) async =>

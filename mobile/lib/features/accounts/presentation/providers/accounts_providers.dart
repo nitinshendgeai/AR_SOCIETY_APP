@@ -23,6 +23,13 @@ final membersLedgerProvider = FutureProvider.autoDispose.family<MembersLedger, S
   (ref, societyId) => ref.watch(accountsApiProvider).members(societyId),
 );
 
+typedef MembersAsOfKey = ({String societyId, DateTime? asOf});
+
+/// Every flat's account as on a day (the end of a financial year); asOf null is today.
+final membersLedgerAsOfProvider = FutureProvider.autoDispose.family<MembersLedger, MembersAsOfKey>(
+  (ref, k) => ref.watch(accountsApiProvider).members(k.societyId, asOf: k.asOf),
+);
+
 typedef StatementKey = ({String accountId, DateTime? from, DateTime? to, String? flatId, String? vendorId});
 
 final ledgerStatementProvider = FutureProvider.autoDispose.family<LedgerStatement, StatementKey>(
@@ -98,6 +105,7 @@ void invalidateBooks(WidgetRef ref) {
   ref.invalidate(accountsSummaryProvider);
   ref.invalidate(chartOfAccountsProvider);
   ref.invalidate(membersLedgerProvider);
+  ref.invalidate(membersLedgerAsOfProvider);
   ref.invalidate(ledgerStatementProvider);
   ref.invalidate(vouchersProvider);
   ref.invalidate(voucherProvider);

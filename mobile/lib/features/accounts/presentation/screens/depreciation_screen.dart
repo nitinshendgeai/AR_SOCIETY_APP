@@ -32,11 +32,18 @@ class DepreciationScreen extends ConsumerStatefulWidget {
 
 class _DepreciationScreenState extends ConsumerState<DepreciationScreen> {
   late final DateTime _today = widget.today ?? DateTime.now();
-  late int _year = _today.month >= 4 ? _today.year : _today.year - 1;
+  // The year picked anywhere in the accounts (shared); until one is picked, the year in progress.
+  late int _year = _yearOf(ref.read(registerPeriodProvider).fy) ?? (_today.month >= 4 ? _today.year : _today.year - 1);
   bool _setup = false;
+
+  static int? _yearOf(String? fy) => fy == null ? null : int.tryParse(fy.substring(0, 4));
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<RegisterPeriod>(registerPeriodProvider, (_, next) {
+      final y = _yearOf(next.fy);
+      if (y != null && y != _year) setState(() => _year = y);
+    });
     final user = ref.watch(currentUserProvider);
     final societyId = user?.societyId;
     if (societyId == null) return const Scaffold(body: Center(child: Text('No society context')));
@@ -80,7 +87,10 @@ class _DepreciationScreenState extends ConsumerState<DepreciationScreen> {
                       key: Key('dep-fy-$y'),
                       label: Text(financialYearLabel(y)),
                       selected: _year == y,
-                      onSelected: (_) => setState(() => _year = y)),
+                      onSelected: (_) {
+                        setState(() => _year = y);
+                        ref.read(registerPeriodProvider.notifier).state = RegisterPeriod.financialYear(financialYearLabel(y));
+                      }),
               ]),
               const SizedBox(height: 14),
               ...schedule.when(
