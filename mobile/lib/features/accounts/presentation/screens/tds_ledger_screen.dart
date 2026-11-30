@@ -22,12 +22,11 @@ class TdsLedgerScreen extends ConsumerStatefulWidget {
 }
 
 class _TdsLedgerScreenState extends ConsumerState<TdsLedgerScreen> {
-  RegisterPeriod _period = RegisterPeriod.thisYear;
 
   @override
   Widget build(BuildContext context) {
     final societyId = ref.watch(currentUserProvider)?.societyId ?? '';
-    final (from, to) = _period.range;
+    final (from, to) = ref.watch(registerPeriodProvider).range;
     final key = (societyId: societyId, from: from, to: to);
     final async = ref.watch(tdsLedgerProvider(key));
     return AppPage(
@@ -45,7 +44,7 @@ class _TdsLedgerScreenState extends ConsumerState<TdsLedgerScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
           children: [
-            RegisterPeriodBar(value: _period, onChanged: (p) => setState(() => _period = p)),
+            const RegisterPeriodBar(),
             const SizedBox(height: 14),
             ...async.when(
               loading: () => [const AppLoader()],

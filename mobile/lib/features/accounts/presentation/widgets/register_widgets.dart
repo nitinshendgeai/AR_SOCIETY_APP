@@ -1,75 +1,123 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/accounts_api.dart'
-    show financialYearStart, formatAccountsDate, formatInr, kVoucherScopes;
+    show financialYearBounds, financialYearOf, financialYearStart, formatAccountsDate, formatInr, kVoucherScopes;
+import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart' show financialYearsProvider;
+import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart' show currentUserProvider;
 import 'package:ar_society_app/shared/widgets/app_widgets.dart' show AppFilterPill;
 
-enum RegisterPeriodKind { thisMonth, thisYear, lastYear, all, custom }
-
-/// The period a register shows: this month, this financial year, last year, everything, or chosen dates.
+/// The period every report and register shows: one financial year (1 April to 31 March), or - when the accountant
+/// needs it - chosen dates. The choice is shared by all of them (see [registerPeriodProvider]), so picking
+/// FY 2025-26 on one screen shows FY 2025-26 on the next.
 class RegisterPeriod {
-  final RegisterPeriodKind kind;
+  /// '2026-27'; null means the current financial year.
+  final String? fy;
   final DateTimeRange? custom;
-  const RegisterPeriod(this.kind, [this.custom]);
+  const RegisterPeriod.financialYear([this.fy]) : custom = null;
+  const RegisterPeriod.dates(DateTimeRange this.custom) : fy = null;
 
-  static const thisYear = RegisterPeriod(RegisterPeriodKind.thisYear);
+  static const currentYear = RegisterPeriod.financialYear();
 
-  /// (from, to); null: no limit on that side.
+  bool get isCustom => custom != null;
+
+  /// The financial year this period is, as '2026-27'.
+  String get fyLabel => fy ?? financialYearOf(DateTime.now());
+
+  /// Whether this is the financial year we are in now (its end is still ahead).
+  bool get isCurrentYear => !isCustom && fyLabel == financialYearOf(DateTime.now());
+
+  /// (from, to): the whole financial year, or the chosen dates.
   (DateTime?, DateTime?) get range {
+    final c = custom;
+    if (c != null) return (c.start, c.end);
+    final (start, end) = financialYearBounds(fyLabel);
+    return (start, end);
+  }
+
+  /// The day a point-in-time report (balances, outstanding) is taken as on: the end of a finished year, today for
+  /// the year in progress, the last chosen day for custom dates.
+  DateTime get asOf {
     final today = DateTime.now();
-    final fy = financialYearStart(today);
-    return switch (kind) {
-      RegisterPeriodKind.thisMonth => (DateTime(today.year, today.month, 1), null),
-      RegisterPeriodKind.thisYear => (fy, null),
-      RegisterPeriodKind.lastYear => (DateTime(fy.year - 1, 4, 1), DateTime(fy.year, 3, 31)),
-      RegisterPeriodKind.all => (null, null),
-      RegisterPeriodKind.custom => (custom?.start, custom?.end),
-    };
+    final end = range.$2 ?? today;
+    return end.isAfter(today) ? DateTime(today.year, today.month, today.day) : end;
   }
 
   @override
-  bool operator ==(Object other) => other is RegisterPeriod && other.kind == kind && other.custom == custom;
+  bool operator ==(Object other) => other is RegisterPeriod && other.fy == fy && other.custom == custom;
 
   @override
-  int get hashCode => Object.hash(kind, custom);
+  int get hashCode => Object.hash(fy, custom);
 }
 
-/// The period chips at the top of a register.
-class RegisterPeriodBar extends StatelessWidget {
-  final RegisterPeriod value;
-  final ValueChanged<RegisterPeriod> onChanged;
-  const RegisterPeriodBar({super.key, required this.value, required this.onChanged});
+/// The financial year (or dates) every report and register is showing, shared across the accounts screens.
+final registerPeriodProvider = StateProvider<RegisterPeriod>((_) => RegisterPeriod.currentYear);
 
-  Future<void> _pickCustom(BuildContext context) async {
+/// The financial-year picker at the top of a report or register: choose the year and the screen shows that year's
+/// figures. "Dates…" is there for the odd range that is not a whole year.
+class RegisterPeriodBar extends ConsumerWidget {
+  const RegisterPeriodBar({super.key});
+
+  Future<void> _pickCustom(BuildContext context, WidgetRef ref, RegisterPeriod value) async {
     final today = DateTime.now();
+    final (start, end) = value.range;
     final picked = await showDateRangePicker(
       context: context,
       firstDate: DateTime(2000),
       lastDate: DateTime(today.year + 1, 12, 31),
-      initialDateRange: value.custom ?? DateTimeRange(start: financialYearStart(today), end: today),
+      initialDateRange: value.custom ?? DateTimeRange(start: start ?? financialYearStart(today), end: end ?? today),
     );
-    if (picked != null) onChanged(RegisterPeriod(RegisterPeriodKind.custom, picked));
+    if (picked != null) ref.read(registerPeriodProvider.notifier).state = RegisterPeriod.dates(picked);
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Wrap(spacing: 8, runSpacing: 8, children: [
-      for (final (k, label) in [
-        (RegisterPeriodKind.thisMonth, 'This month'),
-        (RegisterPeriodKind.thisYear, 'This year'),
-        (RegisterPeriodKind.lastYear, 'Last year'),
-        (RegisterPeriodKind.all, 'All'),
-      ])
-        ChoiceChip(label: Text(label), selected: value.kind == k, onSelected: (_) => onChanged(RegisterPeriod(k))),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final value = ref.watch(registerPeriodProvider);
+    final societyId = ref.watch(currentUserProvider)?.societyId;
+    final years = societyId == null ? null : ref.watch(financialYearsProvider(societyId)).valueOrNull;
+    final current = financialYearOf(DateTime.now());
+    // Every year the books cover, newest first; before they load, this year and the one before.
+    final options = <(String, String)>[
+      if (years != null && years.isNotEmpty)
+        for (final y in years)
+          (y.fy, 'FY ${y.fy}${y.isCurrent ? ' · current' : y.isClosed ? ' · closed' : ''}')
+      else ...[
+        (current, 'FY $current · current'),
+        (_previous(current), 'FY ${_previous(current)}'),
+      ],
+    ];
+    if (!value.isCustom && !options.any((o) => o.$1 == value.fyLabel)) {
+      options.add((value.fyLabel, 'FY ${value.fyLabel}'));
+    }
+    final (from, to) = value.range;
+    return Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      const Icon(Icons.calendar_month_rounded, size: 18),
+      DropdownButton<String>(
+        key: const ValueKey('financial-year-picker'),
+        value: value.isCustom ? null : value.fyLabel,
+        hint: const Text('Financial year'),
+        underline: const SizedBox.shrink(),
+        items: [for (final (fy, label) in options) DropdownMenuItem(value: fy, child: Text(label))],
+        onChanged: (fy) {
+          if (fy != null) ref.read(registerPeriodProvider.notifier).state = RegisterPeriod.financialYear(fy);
+        },
+      ),
+      if (from != null && to != null)
+        Text('${formatAccountsDate(from)} – ${formatAccountsDate(to)}',
+            style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
       ChoiceChip(
+        key: const ValueKey('financial-year-dates'),
         avatar: const Icon(Icons.date_range_rounded, size: 16),
-        label: Text(value.kind == RegisterPeriodKind.custom && value.custom != null
-            ? '${formatAccountsDate(value.custom!.start)} – ${formatAccountsDate(value.custom!.end)}'
-            : 'Dates…'),
-        selected: value.kind == RegisterPeriodKind.custom,
-        onSelected: (_) => _pickCustom(context),
+        label: const Text('Dates…'),
+        selected: value.isCustom,
+        onSelected: (_) => _pickCustom(context, ref, value),
       ),
     ]);
+  }
+
+  static String _previous(String fy) {
+    final start = int.parse(fy.substring(0, 4)) - 1;
+    return '$start-${((start + 1) % 100).toString().padLeft(2, '0')}';
   }
 }
 

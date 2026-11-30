@@ -33,6 +33,18 @@ String formatAccountsDate(DateTime d) => DateFormat('d MMM yyyy').format(d);
 /// Start of the Indian financial year (1 April) a date falls in.
 DateTime financialYearStart(DateTime d) => DateTime(d.month >= 4 ? d.year : d.year - 1, 4, 1);
 
+/// '2026-27' for the Indian financial year (1 April to 31 March) a date falls in.
+String financialYearOf(DateTime d) {
+  final start = financialYearStart(d).year;
+  return '$start-${((start + 1) % 100).toString().padLeft(2, '0')}';
+}
+
+/// (1 April, 31 March) of a financial year written '2026-27'.
+(DateTime, DateTime) financialYearBounds(String fy) {
+  final start = int.parse(fy.substring(0, 4));
+  return (DateTime(start, 4, 1), DateTime(start + 1, 3, 31));
+}
+
 /// A balance as the books show it: an amount and which side it's on.
 class DrCr {
   final double amount;

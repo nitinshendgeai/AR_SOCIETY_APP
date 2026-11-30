@@ -55,14 +55,13 @@ class _RegisterPage<T> extends ConsumerStatefulWidget {
 }
 
 class _RegisterPageState<T> extends ConsumerState<_RegisterPage<T>> {
-  RegisterPeriod _period = RegisterPeriod.thisYear;
   String? _status;
   String _search = '';
 
   @override
   Widget build(BuildContext context) {
     final societyId = ref.watch(currentUserProvider)?.societyId ?? '';
-    final (from, to) = _period.range;
+    final (from, to) = ref.watch(registerPeriodProvider).range;
     final async = ref.watch(widget.provider((societyId: societyId, from: from, to: to, status: _status, search: _search)));
     final desktop = isDesktopLayout(context);
 
@@ -83,7 +82,7 @@ class _RegisterPageState<T> extends ConsumerState<_RegisterPage<T>> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
           children: [
-            RegisterPeriodBar(value: _period, onChanged: (p) => setState(() => _period = p)),
+            const RegisterPeriodBar(),
             const SizedBox(height: 10),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final (value, label) in widget.statuses)
