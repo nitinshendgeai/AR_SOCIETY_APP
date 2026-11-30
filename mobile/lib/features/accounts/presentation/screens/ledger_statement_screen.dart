@@ -42,7 +42,8 @@ class _LedgerStatementScreenState extends ConsumerState<LedgerStatementScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final period = _opened ?? ref.watch(registerPeriodProvider);
+    final RegisterPeriod shared = ref.watch(registerPeriodProvider);
+    final RegisterPeriod period = _opened ?? shared;
     final (from, to) = period.range;
     final key = (accountId: widget.accountId, from: from, to: to, flatId: widget.flatId, vendorId: widget.vendorId);
     final async = ref.watch(ledgerStatementProvider(key));

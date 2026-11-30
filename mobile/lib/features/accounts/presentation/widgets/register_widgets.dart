@@ -83,7 +83,9 @@ class RegisterPeriodBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final value = this.value ?? ref.watch(registerPeriodProvider);
+    // Read the shared year first: inside `??` the nullable left side would make `watch` return a nullable value.
+    final RegisterPeriod shared = ref.watch(registerPeriodProvider);
+    final RegisterPeriod value = this.value ?? shared;
     final societyId = ref.watch(currentUserProvider)?.societyId;
     final years = societyId == null ? null : ref.watch(financialYearsProvider(societyId)).valueOrNull;
     final current = financialYearOf(DateTime.now());
