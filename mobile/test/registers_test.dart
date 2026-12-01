@@ -14,7 +14,11 @@ import 'package:ar_society_app/features/auth/presentation/providers/auth_provide
 UserEntity _user(String role) => UserEntity(id: 'u', email: 'u@t.com', fullName: 'U', roles: [role], societyId: 's1');
 
 Widget _wrap(Widget screen, String role, List<Override> overrides) => ProviderScope(
-      overrides: [currentUserProvider.overrideWithValue(_user(role)), ...overrides],
+      overrides: [
+        currentUserProvider.overrideWithValue(_user(role)),
+        financialYearsProvider.overrideWith((ref, id) async => []),
+        ...overrides,
+      ],
       child: MaterialApp(theme: AppTheme.lightTheme, home: screen),
     );
 

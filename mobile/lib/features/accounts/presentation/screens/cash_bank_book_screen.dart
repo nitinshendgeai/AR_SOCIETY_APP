@@ -25,14 +25,13 @@ class CashBankBookScreen extends ConsumerStatefulWidget {
 }
 
 class _CashBankBookScreenState extends ConsumerState<CashBankBookScreen> {
-  RegisterPeriod _period = RegisterPeriod.thisYear;
   String? _accountId;
   String? _scope; // null: all vouchers; members: the residents'; society: the operations
 
   @override
   Widget build(BuildContext context) {
     final societyId = ref.watch(currentUserProvider)?.societyId ?? '';
-    final (from, to) = _period.range;
+    final (from, to) = ref.watch(registerPeriodProvider).range;
     final key = (societyId: societyId, from: from, to: to, accountId: _accountId, scope: _scope);
     final async = ref.watch(cashBankBookProvider(key));
     // The account chips come from the unfiltered book so they stay put while one is chosen.
@@ -56,7 +55,7 @@ class _CashBankBookScreenState extends ConsumerState<CashBankBookScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
           children: [
-            RegisterPeriodBar(value: _period, onChanged: (p) => setState(() => _period = p)),
+            const RegisterPeriodBar(),
             const SizedBox(height: 10),
             ScopePills(value: _scope, allLabel: 'All', onChanged: (v) => setState(() => _scope = v)),
             if (_scope != null)

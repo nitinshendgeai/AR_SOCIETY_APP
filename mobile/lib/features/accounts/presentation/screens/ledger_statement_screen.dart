@@ -7,12 +7,11 @@ import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/accounts_api.dart';
 import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart';
 import 'package:ar_society_app/features/accounts/presentation/widgets/accounts_widgets.dart';
+import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart';
 import 'package:ar_society_app/features/accounts/presentation/widgets/voucher_hotkeys.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart';
-
-enum _Period { thisYear, lastYear, all, custom }
 
 /// A ledger account for a period: opening balance, every posting with the
 /// ledgers on the other side and the running balance, and the closing
@@ -36,40 +35,16 @@ class LedgerStatementScreen extends ConsumerStatefulWidget {
 }
 
 class _LedgerStatementScreenState extends ConsumerState<LedgerStatementScreen> {
-  late _Period _period = widget.from != null && widget.to != null ? _Period.custom : _Period.thisYear;
-  late DateTimeRange? _custom =
-      widget.from != null && widget.to != null ? DateTimeRange(start: widget.from!, end: widget.to!) : null;
-
-  (DateTime?, DateTime?) get _range {
-    final today = DateTime.now();
-    final fy = financialYearStart(today);
-    return switch (_period) {
-      _Period.thisYear => (fy, null),
-      _Period.lastYear => (DateTime(fy.year - 1, 4, 1), DateTime(fy.year, 3, 31)),
-      _Period.all => (null, null),
-      _Period.custom => (_custom?.start, _custom?.end),
-    };
-  }
-
-  Future<void> _pickCustom() async {
-    final today = DateTime.now();
-    final picked = await showDateRangePicker(
-      context: context,
-      firstDate: DateTime(2000),
-      lastDate: DateTime(today.year + 1, 12, 31),
-      initialDateRange: _custom ?? DateTimeRange(start: financialYearStart(today), end: today),
-    );
-    if (picked != null) {
-      setState(() {
-        _custom = picked;
-        _period = _Period.custom;
-      });
-    }
-  }
+  /// A range the screen was opened on (e.g. from a statement); the shared financial year takes over once one is picked.
+  late RegisterPeriod? _opened = widget.from != null && widget.to != null
+      ? RegisterPeriod.dates(DateTimeRange(start: widget.from!, end: widget.to!))
+      : null;
 
   @override
   Widget build(BuildContext context) {
-    final (from, to) = _range;
+    final RegisterPeriod shared = ref.watch(registerPeriodProvider);
+    final RegisterPeriod period = _opened ?? shared;
+    final (from, to) = period.range;
     final key = (accountId: widget.accountId, from: from, to: to, flatId: widget.flatId, vendorId: widget.vendorId);
     final async = ref.watch(ledgerStatementProvider(key));
     final desktop = isDesktopLayout(context);
@@ -97,26 +72,7 @@ class _LedgerStatementScreenState extends ConsumerState<LedgerStatementScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
             children: [
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final (p, label) in [
-                  (_Period.thisYear, 'This year'),
-                  (_Period.lastYear, 'Last year'),
-                  (_Period.all, 'All'),
-                ])
-                  ChoiceChip(
-                    label: Text(label),
-                    selected: _period == p,
-                    onSelected: (_) => setState(() => _period = p),
-                  ),
-                ChoiceChip(
-                  avatar: const Icon(Icons.date_range_rounded, size: 16),
-                  label: Text(_period == _Period.custom && _custom != null
-                      ? '${formatAccountsDate(_custom!.start)} – ${formatAccountsDate(_custom!.end)}'
-                      : 'Dates…'),
-                  selected: _period == _Period.custom,
-                  onSelected: (_) => _pickCustom(),
-                ),
-              ]),
+              RegisterPeriodBar(value: _opened, onChanged: (_) => setState(() => _opened = null)),
               const SizedBox(height: 14),
               ...async.when(
                 loading: () => [const AppLoader()],

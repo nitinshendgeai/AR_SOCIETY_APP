@@ -147,3 +147,19 @@ The running year is shown "as on" today and marked provisional. Statements of a 
 
 ## RBAC
 All endpoints: `manager_above` (Society Admin, committee, Manager); closing and reopening a year: `admin_committee`. Screen: `accounts` form, granted to the same roles.
+
+## Financial year on every report and register
+Every accounts report and register is shown for **one financial year** (1 April - 31 March), picked from a dropdown at
+the top ("Financial year": every year the books cover, newest first, marked current / closed). The choice is shared,
+so picking FY 2025-26 on one screen shows FY 2025-26 on the next. **Dates...** is there for an odd range.
+
+| Screen | What the year does |
+|---|---|
+| Cash & Bank Book, Invoice / Bills / Receipts / Rental / Expenses / Petty cash registers, TDS ledger | the year's first to last day |
+| Attendance register | the month stays inside the year (a finished year opens on March) |
+| Ledger statement, Day Book | the year (Day Book: a month of it, or the whole year) |
+| Element-wise expenses, Spend by element | the year (Spend by element: a month, or the whole year) |
+| Trial Balance, Income & Expenditure, Balance Sheet, Receipts & Payments, Funds, Depreciation | that year's statement (the picker on a statement opens another year's) |
+| Members' Ledger | every flat's balance **as on the year's end** (today for the year in progress) |
+| Accounts home | Income / Expenditure and the statement links for that year; cash, bank and dues are today's position |
+| Outstanding (receivable / payable) | stays **as on today**: it is the live unpaid position of every bill, so a past year-end cannot be rebuilt from it |

@@ -10,6 +10,7 @@ import 'package:ar_society_app/features/accounts/data/accounts_api.dart';
 import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/accounts_screen.dart' show ledgerRoute;
 import 'package:ar_society_app/features/accounts/presentation/screens/element_months_screen.dart';
+import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/providers/maintenance_billing_providers.dart';
@@ -40,23 +41,41 @@ class _ExpensesByElementScreenState extends ConsumerState<ExpensesByElementScree
     return DateTime(n.year, n.month, n.day);
   }
 
-  DateTime get _from => _yearToDate ? _fyStart(_today) : _month;
-  DateTime get _to {
-    if (_yearToDate) return _today;
-    final end = DateTime(_month.year, _month.month + 1, 0);
+  // The report follows the financial year chosen at the top (shared with the other accounts screens); within it, one
+  // month or the whole year (the year so far, when it is still running).
+  DateTime _shown(RegisterPeriod p) => monthWithinPeriod(p, _month);
+
+  /// The last day the year's figures can cover: the year's end, or today for a year still running.
+  DateTime _cap(RegisterPeriod p) {
+    final end = p.range.$2 ?? _today;
     return end.isAfter(_today) ? _today : end;
+  }
+
+  DateTime _from(RegisterPeriod p) => _yearToDate ? (p.range.$1 ?? _fyStart(_today)) : _shown(p);
+
+  DateTime _to(RegisterPeriod p) {
+    final cap = _cap(p);
+    if (_yearToDate) return cap;
+    final m = _shown(p);
+    final end = DateTime(m.year, m.month + 1, 0);
+    return end.isAfter(cap) ? cap : end;
   }
 
   static DateTime _fyStart(DateTime d) => DateTime(d.month >= 4 ? d.year : d.year - 1, 4, 1);
 
-  bool get _canGoNext {
-    final now = DateTime.now();
-    return _month.year < now.year || (_month.year == now.year && _month.month < now.month);
+  bool _canGoPrev(RegisterPeriod p) {
+    final from = p.range.$1;
+    return from == null || _shown(p).isAfter(DateTime(from.year, from.month));
   }
 
-  String get _label => _yearToDate
-      ? 'Financial year ${_fyStart(_today).year}-${(_fyStart(_today).year + 1) % 100}'
-      : '${_months[_month.month - 1]} ${_month.year}';
+  bool _canGoNext(RegisterPeriod p) {
+    final cap = _cap(p);
+    return _shown(p).isBefore(DateTime(cap.year, cap.month));
+  }
+
+  String _label(RegisterPeriod p) => _yearToDate
+      ? (p.isCustom ? 'Selected dates' : 'Financial year ${p.fyLabel}')
+      : '${_months[_shown(p).month - 1]} ${_shown(p).year}';
 
   Future<void> _link(LedgerSpend ledger, List<MaintenanceElement> elements) async {
     final choice = await showDialog<MaintenanceElement>(
@@ -83,7 +102,8 @@ class _ExpensesByElementScreenState extends ConsumerState<ExpensesByElementScree
   Widget build(BuildContext context) {
     final societyId = ref.watch(currentUserProvider)?.societyId;
     if (societyId == null) return const Scaffold(body: Center(child: Text('No society context')));
-    final key = (societyId: societyId, from: _from, to: _to);
+    final period = ref.watch(registerPeriodProvider);
+    final key = (societyId: societyId, from: _from(period), to: _to(period));
     final async = ref.watch(expensesByElementProvider(key));
     final elements = ref.watch(maintenanceElementsProvider((societyId: societyId, includeInactive: false))).valueOrNull ??
         const <MaintenanceElement>[];
@@ -109,11 +129,13 @@ class _ExpensesByElementScreenState extends ConsumerState<ExpensesByElementScree
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 60),
             children: [
+              const RegisterPeriodBar(),
+              const SizedBox(height: 10),
               Row(children: [
                 SegmentedButton<bool>(
-                  segments: const [
-                    ButtonSegment(value: false, label: Text('Month')),
-                    ButtonSegment(value: true, label: Text('Year so far')),
+                  segments: [
+                    const ButtonSegment(value: false, label: Text('Month')),
+                    ButtonSegment(value: true, label: Text(period.isCurrentYear ? 'Year so far' : 'Whole year')),
                   ],
                   selected: {_yearToDate},
                   showSelectedIcon: false,
@@ -124,16 +146,20 @@ class _ExpensesByElementScreenState extends ConsumerState<ExpensesByElementScree
                   IconButton(
                     tooltip: 'Previous month',
                     icon: const Icon(Icons.chevron_left_rounded),
-                    onPressed: () => setState(() => _month = DateTime(_month.year, _month.month - 1)),
+                    onPressed: _canGoPrev(period)
+                        ? () => setState(() => _month = DateTime(_shown(period).year, _shown(period).month - 1))
+                        : null,
                   ),
-                  Text(_label, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(_label(period), style: const TextStyle(fontWeight: FontWeight.w600)),
                   IconButton(
                     tooltip: 'Next month',
                     icon: const Icon(Icons.chevron_right_rounded),
-                    onPressed: _canGoNext ? () => setState(() => _month = DateTime(_month.year, _month.month + 1)) : null,
+                    onPressed: _canGoNext(period)
+                        ? () => setState(() => _month = DateTime(_shown(period).year, _shown(period).month + 1))
+                        : null,
                   ),
                 ] else
-                  Text(_label, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(_label(period), style: const TextStyle(fontWeight: FontWeight.w600)),
               ]),
               const SizedBox(height: 10),
               async.when(

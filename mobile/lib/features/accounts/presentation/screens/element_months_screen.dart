@@ -7,6 +7,7 @@ import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/accounts_api.dart';
 import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/accounts_screen.dart' show ledgerRoute;
+import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/staff/presentation/widgets/staff_widgets.dart' show AppCard, EmptyState;
 import 'package:ar_society_app/shared/widgets/app_form.dart';
@@ -15,8 +16,8 @@ import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 const _mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 String _dmy(DateTime d) => '${d.day.toString().padLeft(2, '0')} ${_mon[d.month - 1]} ${d.year}';
 
-/// One maintenance element's spend month by month: every month of the chosen dates (the financial year so far to begin
-/// with), its total and the expense ledgers behind it. A ledger opens its statement.
+/// One maintenance element's spend month by month: every month of the chosen financial year (or dates), its total and
+/// the expense ledgers behind it. A ledger opens its statement.
 class ElementMonthsScreen extends ConsumerStatefulWidget {
   /// The element's id, or "none" for the expense heads no element covers.
   final String elementId;
@@ -34,48 +35,18 @@ class _ElementMonthsScreenState extends ConsumerState<ElementMonthsScreen> {
     return DateTime(n.year, n.month, n.day);
   }
 
-  static DateTime _fyStart(DateTime d) => DateTime(d.month >= 4 ? d.year : d.year - 1, 4, 1);
-
-  late DateTime _from = _fyStart(_today);
-  DateTime _to = _today;
-
-  Future<void> _pick({required bool from}) async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: from ? _from : _to,
-      firstDate: DateTime(2000),
-      lastDate: _today,
-      helpText: from ? 'From date' : 'To date',
-    );
-    if (picked == null || !mounted) return;
-    final day = DateTime(picked.year, picked.month, picked.day);
-    setState(() {
-      if (from) {
-        _from = day;
-        if (_to.isBefore(day)) _to = day;
-      } else {
-        _to = day;
-        if (_from.isAfter(day)) _from = day;
-      }
-    });
+  /// The financial year chosen at the top (shared with the other accounts screens), up to today for a year in progress.
+  (DateTime, DateTime) _span(RegisterPeriod p) {
+    final end = p.range.$2 ?? _today;
+    return (p.range.$1 ?? DateTime(2000), end.isAfter(_today) ? _today : end);
   }
-
-  void _thisYear() => setState(() {
-        _from = _fyStart(_today);
-        _to = _today;
-      });
-
-  void _lastYear() => setState(() {
-        final start = _fyStart(_today);
-        _from = DateTime(start.year - 1, 4, 1);
-        _to = DateTime(start.year, 3, 31);
-      });
 
   @override
   Widget build(BuildContext context) {
     final societyId = ref.watch(currentUserProvider)?.societyId;
     if (societyId == null) return const Scaffold(body: Center(child: Text('No society context')));
-    final key = (societyId: societyId, elementId: widget.elementId, from: _from, to: _to);
+    final (from, to) = _span(ref.watch(registerPeriodProvider));
+    final key = (societyId: societyId, elementId: widget.elementId, from: from, to: to);
     final async = ref.watch(elementMonthsProvider(key));
     return AppPage(
       title: widget.name,
@@ -87,30 +58,7 @@ class _ElementMonthsScreenState extends ConsumerState<ElementMonthsScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 60),
             children: [
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                ActionChip(key: const ValueKey('months-this-year'), label: const Text('This financial year'), onPressed: _thisYear),
-                ActionChip(key: const ValueKey('months-last-year'), label: const Text('Last financial year'), onPressed: _lastYear),
-              ]),
-              const SizedBox(height: 10),
-              Row(children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const ValueKey('months-from'),
-                    onPressed: () => _pick(from: true),
-                    icon: const Icon(Icons.calendar_today_rounded, size: 16),
-                    label: Text('From ${_dmy(_from)}'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    key: const ValueKey('months-to'),
-                    onPressed: () => _pick(from: false),
-                    icon: const Icon(Icons.event_rounded, size: 16),
-                    label: Text('To ${_dmy(_to)}'),
-                  ),
-                ),
-              ]),
+              const RegisterPeriodBar(),
               const SizedBox(height: 12),
               async.when(
                 loading: () => const Padding(padding: EdgeInsets.only(top: 60), child: AppLoader()),

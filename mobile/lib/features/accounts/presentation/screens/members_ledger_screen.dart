@@ -10,6 +10,7 @@ import 'package:ar_society_app/features/accounts/data/accounts_api.dart';
 import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/accounts_screen.dart' show ledgerRoute;
 import 'package:ar_society_app/features/accounts/presentation/widgets/accounts_widgets.dart';
+import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
@@ -34,7 +35,11 @@ class _MembersLedgerScreenState extends ConsumerState<MembersLedgerScreen> {
   Widget build(BuildContext context) {
     final societyId = ref.watch(currentUserProvider)?.societyId;
     if (societyId == null) return const Scaffold(body: Center(child: Text('No society context')));
-    final async = ref.watch(membersLedgerProvider(societyId));
+    // Balances as on the end of the chosen financial year; the year in progress is live, as on today.
+    final period = ref.watch(registerPeriodProvider);
+    final asOf = period.isCurrentYear ? null : period.asOf;
+    final key = (societyId: societyId, asOf: asOf);
+    final async = ref.watch(membersLedgerAsOfProvider(key));
     final desktop = isDesktopLayout(context);
 
     return AppPage(
@@ -46,17 +51,33 @@ class _MembersLedgerScreenState extends ConsumerState<MembersLedgerScreen> {
           label: 'Defaulters',
         ),
         PdfActions(
-          load: async.valueOrNull == null ? null : () => ref.read(accountsApiProvider).membersLedgerPdf(societyId),
-          fileName: 'Members-Ledger-${apiDate(DateTime.now())}.pdf',
+          load: async.valueOrNull == null ? null : () => ref.read(accountsApiProvider).membersLedgerPdf(societyId, asOf: asOf),
+          fileName: 'Members-Ledger-${apiDate(asOf ?? DateTime.now())}.pdf',
           subject: "Members' Ledger",
         ),
         const SizedBox(width: 8),
       ],
-      body: RefreshIndicator(
-        onRefresh: () async => ref.invalidate(membersLedgerProvider(societyId)),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const RegisterPeriodBar(),
+              const SizedBox(height: 4),
+              Text(
+                  period.isCurrentYear
+                      ? 'Balances as on today (FY ${period.fyLabel} in progress)'
+                      : 'Balances as on ${formatAccountsDate(period.asOf)}',
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+            ]),
+          ),
+        ),
+        Expanded(child: RefreshIndicator(
+        onRefresh: () async => ref.invalidate(membersLedgerAsOfProvider(key)),
         child: async.when(
           loading: () => const AppLoader(),
-          error: (e, _) => AppErrorState(message: friendlyErrorMessage(e), onRetry: () => ref.invalidate(membersLedgerProvider(societyId))),
+          error: (e, _) => AppErrorState(message: friendlyErrorMessage(e), onRetry: () => ref.invalidate(membersLedgerAsOfProvider(key))),
           data: (ledger) {
             final q = _q.toLowerCase();
             final rows = ledger.members.where((m) {
@@ -171,7 +192,8 @@ class _MembersLedgerScreenState extends ConsumerState<MembersLedgerScreen> {
             );
           },
         ),
-      ),
+      )),
+      ]),
     );
   }
 }

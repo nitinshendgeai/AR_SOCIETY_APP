@@ -42,6 +42,7 @@ void main() {
     final asked = <BookKey>[];
     await t.pumpWidget(ProviderScope(
       overrides: [
+        financialYearsProvider.overrideWith((ref, id) async => []),
         currentUserProvider.overrideWithValue(_admin),
         cashBankBookProvider.overrideWith((ref, key) async {
           asked.add(key);
@@ -76,6 +77,7 @@ void main() {
     Widget app(String kind) => ProviderScope(
           key: UniqueKey(),
           overrides: [
+        financialYearsProvider.overrideWith((ref, id) async => []),
             currentUserProvider.overrideWithValue(_admin),
             moreRegisterProvider.overrideWith((ref, key) async {
               asked.add(key);
@@ -102,6 +104,7 @@ void main() {
     Widget app(String report) => ProviderScope(
           key: UniqueKey(),
           overrides: [
+        financialYearsProvider.overrideWith((ref, id) async => []),
             currentUserProvider.overrideWithValue(_admin),
             financialReportProvider.overrideWith((ref, key) async {
               asked.add(key);

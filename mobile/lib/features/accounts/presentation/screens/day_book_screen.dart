@@ -8,6 +8,7 @@ import 'package:ar_society_app/features/accounts/data/accounts_api.dart';
 import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/accounts_screen.dart' show chooseNewVoucher;
 import 'package:ar_society_app/features/accounts/presentation/widgets/accounts_widgets.dart';
+import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart';
 import 'package:ar_society_app/features/accounts/presentation/widgets/voucher_hotkeys.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart';
@@ -28,15 +29,20 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
   String? _type;
   String? _scope; // null: every voucher; members: the residents'; society: the society's own (operations)
   late DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
-  bool _allDates = false;
+  bool _allDates = false; // the whole financial year, not one month of it
   String _q = '';
 
   @override
   Widget build(BuildContext context) {
     final societyId = ref.watch(currentUserProvider)?.societyId;
     if (societyId == null) return const Scaffold(body: Center(child: Text('No society context')));
-    final from = _allDates ? null : _month;
-    final to = _allDates ? null : DateTime(_month.year, _month.month + 1, 0);
+    final period = ref.watch(registerPeriodProvider);
+    final (yearFrom, yearTo) = period.range;
+    final month = monthWithinPeriod(period, _month);
+    final from = _allDates ? yearFrom : month;
+    final to = _allDates ? yearTo : DateTime(month.year, month.month + 1, 0);
+    final canPrev = yearFrom == null || month.isAfter(DateTime(yearFrom.year, yearFrom.month));
+    final canNext = yearTo == null || month.isBefore(DateTime(yearTo.year, yearTo.month));
     final key = (societyId: societyId, type: _type, scope: _scope, from: from, to: to);
     final async = ref.watch(vouchersProvider(key));
     final desktop = isDesktopLayout(context);
@@ -54,8 +60,8 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
       actions: [
         PdfActions(
           load: () => ref.read(accountsApiProvider).dayBookPdf(societyId, type: _type, scope: _scope, from: from, to: to),
-          fileName: 'Day-Book${_scope == null ? '' : '-$_scope'}-${_allDates ? 'all' : apiDate(_month).substring(0, 7)}.pdf',
-          subject: 'Day Book — ${_allDates ? 'all dates' : _monthLabel(_month)}',
+          fileName: 'Day-Book${_scope == null ? '' : '-$_scope'}-${_allDates ? 'FY-${period.isCustom ? 'dates' : period.fyLabel}' : apiDate(month).substring(0, 7)}.pdf',
+          subject: 'Day Book — ${_allDates ? (period.isCustom ? 'selected dates' : 'FY ${period.fyLabel}') : _monthLabel(month)}',
         ),
         if (desktop)
           HeaderActionButton(icon: Icons.add_rounded, label: 'New Voucher', onPressed: () => chooseNewVoucher(context)),
@@ -74,22 +80,24 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
             children: [
+              const RegisterPeriodBar(),
+              const SizedBox(height: 6),
               Row(children: [
                 IconButton(
                   tooltip: 'Previous month',
-                  onPressed: _allDates ? null : () => setState(() => _month = DateTime(_month.year, _month.month - 1)),
+                  onPressed: _allDates || !canPrev ? null : () => setState(() => _month = DateTime(month.year, month.month - 1)),
                   icon: const Icon(Icons.chevron_left_rounded),
                 ),
-                Text(_allDates ? 'All dates' : _monthLabel(_month),
+                Text(_allDates ? (period.isCustom ? 'Selected dates' : 'Whole year') : _monthLabel(month),
                     style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                 IconButton(
                   tooltip: 'Next month',
-                  onPressed: _allDates ? null : () => setState(() => _month = DateTime(_month.year, _month.month + 1)),
+                  onPressed: _allDates || !canNext ? null : () => setState(() => _month = DateTime(month.year, month.month + 1)),
                   icon: const Icon(Icons.chevron_right_rounded),
                 ),
                 const Spacer(),
                 FilterChip(
-                  label: const Text('All dates'),
+                  label: const Text('Whole year'),
                   selected: _allDates,
                   onSelected: (v) => setState(() => _allDates = v),
                 ),

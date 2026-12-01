@@ -9,6 +9,7 @@ import 'package:ar_society_app/core/router/app_router.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/accounts_api.dart';
 import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart';
+import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/financial_statements_screen.dart' show reportRoute;
 import 'package:ar_society_app/features/accounts/presentation/widgets/accounts_catalogue.dart';
 import 'package:ar_society_app/features/accounts/presentation/widgets/accounts_widgets.dart';
@@ -200,7 +201,15 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
         child: summaryAsync.when(
           loading: () => const AppLoader(),
           error: (e, _) => AppErrorState(message: friendlyErrorMessage(e), onRetry: () => ref.invalidate(accountsSummaryProvider(societyId))),
-          data: (s) => ResponsiveBody(
+          data: (s) {
+            // The financial year chosen at the top (shared with every report and register); the year in progress until
+            // one is picked. Its income and expenditure come from the year list, which has every year's result.
+            final period = ref.watch(registerPeriodProvider);
+            final fy = period.isCustom ? s.fy : period.fyLabel;
+            final year = ref.watch(financialYearsProvider(societyId)).valueOrNull?.where((y) => y.fy == fy).firstOrNull;
+            final income = year?.income ?? (fy == s.fy ? s.fyIncome : 0.0);
+            final expense = year?.expenditure ?? (fy == s.fy ? s.fyExpense : 0.0);
+            return ResponsiveBody(
             maxWidth: 1200,
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
@@ -233,12 +242,16 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                 const SizedBox(height: 16),
                 if (_query.isNotEmpty)
                   _CatalogueView(
-                    entries: accountsCatalogue(fy: s.fy, vendorBills: canOpenVendorBills, pendingApprovals: s.pendingApprovals)
+                    entries: accountsCatalogue(fy: fy, vendorBills: canOpenVendorBills, pendingApprovals: s.pendingApprovals)
                         .where((e) => e.matches(_query))
                         .toList(),
                     query: _query,
                   )
                 else ...[
+                // The statements, and the Income and Expenditure below, are for the financial year chosen here (shared
+                // with every report and register); cash, bank and dues are the position today.
+                const RegisterPeriodBar(allowDates: false),
+                const SizedBox(height: 14),
                 KpiGrid(cards: [
                   KpiCard(
                     icon: Icons.account_balance_rounded,
@@ -271,23 +284,23 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                   ),
                   KpiCard(
                     icon: Icons.trending_up_rounded,
-                    label: 'Income ${s.fy}',
-                    value: money(s.fyIncome),
+                    label: 'Income $fy',
+                    value: money(income),
                     color: AppTheme.success,
-                    onTap: () => context.push(reportRoute('income-expenditure', s.fy)),
+                    onTap: () => context.push(reportRoute('income-expenditure', fy)),
                   ),
                   KpiCard(
                     icon: Icons.trending_down_rounded,
-                    label: 'Expenditure ${s.fy}',
-                    value: money(s.fyExpense),
-                    note: '${s.fySurplus >= 0 ? 'Surplus' : 'Deficit'} ${formatInr(s.fySurplus.abs())}',
+                    label: 'Expenditure $fy',
+                    value: money(expense),
+                    note: '${income - expense >= 0 ? 'Surplus' : 'Deficit'} ${formatInr((income - expense).abs())}',
                     color: AppTheme.secondary,
-                    onTap: () => context.push(reportRoute('income-expenditure', s.fy)),
+                    onTap: () => context.push(reportRoute('income-expenditure', fy)),
                   ),
                 ]),
                 const SizedBox(height: 22),
                 _CatalogueView(
-                  entries: accountsCatalogue(fy: s.fy, vendorBills: canOpenVendorBills, pendingApprovals: s.pendingApprovals),
+                  entries: accountsCatalogue(fy: fy, vendorBills: canOpenVendorBills, pendingApprovals: s.pendingApprovals),
                 ),
                 const _SectionTitle('Cash & Bank Books'),
                 _CashBankCard(accounts: s.cashBankAccounts),
@@ -300,7 +313,8 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                 ],
               ],
             ),
-          ),
+          );
+          },
         ),
       ),
     ));

@@ -29,6 +29,7 @@ void main() {
     final summary = AccountsSummary.fromJson({'fy': '2026-27'});
     await t.pumpWidget(ProviderScope(
       overrides: [
+        financialYearsProvider.overrideWith((ref, id) async => []),
         currentUserProvider.overrideWithValue(
             const UserEntity(id: 'u', email: 'u@t.com', fullName: 'U', roles: ['Manager'], societyId: 's1')),
         accountsSummaryProvider.overrideWith((ref, id) async => summary),
@@ -53,6 +54,7 @@ void main() {
     final summary = AccountsSummary.fromJson({'fy': '2026-27'});
     await t.pumpWidget(ProviderScope(
       overrides: [
+        financialYearsProvider.overrideWith((ref, id) async => []),
         currentUserProvider.overrideWithValue(
             const UserEntity(id: 'u', email: 'u@t.com', fullName: 'U', roles: ['Manager'], societyId: 's1')),
         accountsSummaryProvider.overrideWith((ref, id) async => summary),

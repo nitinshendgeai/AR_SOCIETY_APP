@@ -25,14 +25,16 @@ class MoreRegisterScreen extends ConsumerStatefulWidget {
 }
 
 class _MoreRegisterScreenState extends ConsumerState<MoreRegisterScreen> {
-  RegisterPeriod _period = RegisterPeriod.thisYear;
   late DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   String? _status;
   String _search = '';
   String? _scope; // the expenses register only: null all, members the residents', society the operations
 
+  DateTime _monthFor(RegisterPeriod p) => monthWithinPeriod(p, _month);
+
   MoreRegisterKey _key(String societyId, MoreRegister? reg) {
-    final (from, to) = _period.range;
+    final period = ref.watch(registerPeriodProvider);
+    final (from, to) = period.range;
     final usesMonth = reg?.usesMonth ?? widget.kind == 'attendance';
     final usesPeriod = reg?.usesPeriod ?? widget.kind == 'receipts' || widget.kind == 'petty_cash' || widget.kind == 'expenses';
     return (
@@ -40,7 +42,7 @@ class _MoreRegisterScreenState extends ConsumerState<MoreRegisterScreen> {
       societyId: societyId,
       from: usesPeriod ? from : null,
       to: usesPeriod ? to : null,
-      month: usesMonth ? DateFormat('yyyy-MM').format(_month) : null,
+      month: usesMonth ? DateFormat('yyyy-MM').format(_monthFor(period)) : null,
       status: _status,
       search: _search,
       scope: widget.kind == 'expenses' ? _scope : null,
@@ -86,10 +88,15 @@ class _MoreRegisterScreenState extends ConsumerState<MoreRegisterScreen> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
           children: [
             if (reg?.usesPeriod ?? false) ...[
-              RegisterPeriodBar(value: _period, onChanged: (p) => setState(() => _period = p)),
+              const RegisterPeriodBar(),
               const SizedBox(height: 10),
             ],
-            if (reg?.usesMonth ?? false) ...[_monthBar(), const SizedBox(height: 10)],
+            if (reg?.usesMonth ?? false) ...[
+              // the month sits inside a financial year, so the year is picked above it
+              if (!(reg?.usesPeriod ?? false)) ...[const RegisterPeriodBar(), const SizedBox(height: 6)],
+              _monthBar(ref.watch(registerPeriodProvider)),
+              const SizedBox(height: 10),
+            ],
             if (reg != null && reg.statuses.length > 1) ...[
               Wrap(spacing: 8, runSpacing: 8, children: [
                 for (final (value, label) in reg.statuses)
@@ -133,20 +140,26 @@ class _MoreRegisterScreenState extends ConsumerState<MoreRegisterScreen> {
     );
   }
 
-  Widget _monthBar() => Row(children: [
-        IconButton(
-          key: const ValueKey('register-month-prev'),
-          icon: const Icon(Icons.chevron_left_rounded),
-          onPressed: () => setState(() => _month = DateTime(_month.year, _month.month - 1)),
-        ),
-        Text(DateFormat('MMMM yyyy').format(_month),
-            key: const ValueKey('register-month'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-        IconButton(
-          key: const ValueKey('register-month-next'),
-          icon: const Icon(Icons.chevron_right_rounded),
-          onPressed: () => setState(() => _month = DateTime(_month.year, _month.month + 1)),
-        ),
-      ]);
+  Widget _monthBar(RegisterPeriod period) {
+    final shown = _monthFor(period);
+    final (from, to) = period.range;
+    final canPrev = from == null || shown.isAfter(DateTime(from.year, from.month));
+    final canNext = to == null || shown.isBefore(DateTime(to.year, to.month));
+    return Row(children: [
+      IconButton(
+        key: const ValueKey('register-month-prev'),
+        icon: const Icon(Icons.chevron_left_rounded),
+        onPressed: canPrev ? () => setState(() => _month = DateTime(shown.year, shown.month - 1)) : null,
+      ),
+      Text(DateFormat('MMMM yyyy').format(shown),
+          key: const ValueKey('register-month'), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+      IconButton(
+        key: const ValueKey('register-month-next'),
+        icon: const Icon(Icons.chevron_right_rounded),
+        onPressed: canNext ? () => setState(() => _month = DateTime(shown.year, shown.month + 1)) : null,
+      ),
+    ]);
+  }
 
   /// A computer: every column, scrolling sideways when there are many (a month of attendance has 30 and more).
   Widget _table(MoreRegister r) => Container(

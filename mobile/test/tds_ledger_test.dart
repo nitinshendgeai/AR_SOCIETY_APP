@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart' show financialYearsProvider;
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/tds_ledger_api.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/tds_ledger_screen.dart';
@@ -46,6 +47,7 @@ void main() {
     final report = TdsLedger.fromJson(_report(excess: '50.00'));
     await t.pumpWidget(ProviderScope(
       overrides: [
+        financialYearsProvider.overrideWith((ref, id) async => []),
         currentUserProvider.overrideWithValue(
             const UserEntity(id: 'u', email: 'u@t.com', fullName: 'U', roles: ['Manager'], societyId: 's1')),
         tdsLedgerProvider.overrideWith((ref, key) async => report),
