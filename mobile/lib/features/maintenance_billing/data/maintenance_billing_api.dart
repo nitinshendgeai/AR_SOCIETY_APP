@@ -564,7 +564,21 @@ class BillActualResult {
       );
 }
 
+/// The interest on arrears a cycle's bills would carry: the total, how many flats it falls on, and the rate.
+class InterestFigures {
+  final double total;
+  final int flats;
+  final String? ratePct;
+  const InterestFigures({this.total = 0, this.flats = 0, this.ratePct});
+
+  factory InterestFigures.fromJson(Map<String, dynamic>? j) => j == null
+      ? const InterestFigures()
+      : InterestFigures(
+          total: amountOf(_str(j['total'])), flats: (j['flats'] as num?)?.toInt() ?? 0, ratePct: j['rate_pct'] as String?);
+}
+
 class CyclePreview {
+  final InterestFigures interest;
   final int months;
   final int flatsCount;
   final String total;
@@ -577,11 +591,12 @@ class CyclePreview {
   /// Every active charge head and how it bills, heads on actual expenses first.
   final List<PreviewHead> heads;
 
-  const CyclePreview({required this.months, required this.flatsCount, required this.total,
+  const CyclePreview({this.interest = const InterestFigures(), required this.months, required this.flatsCount, required this.total,
       required this.warnings, this.expenseAllocations = const [], this.readiness = const CycleReadiness(),
       this.cycleStart, this.cycleEnd, required this.flats, this.heads = const []});
 
   factory CyclePreview.fromJson(Map<String, dynamic> j) => CyclePreview(
+        interest: InterestFigures.fromJson(j['interest'] as Map<String, dynamic>?),
         months: j['months'] as int? ?? 1,
         flatsCount: j['flats_count'] as int? ?? 0,
         total: _str(j['total']),
@@ -1833,8 +1848,10 @@ class MaintenanceBillingApi {
     return BillPlan.fromJson(r.data as Map<String, dynamic>);
   }
 
-  Future<int> generateBills(String cycleId) async {
-    final r = await _dio.post('/billing/cycles/$cycleId/generate-bills', options: _longRunning);
+  /// [chargeInterest] false: the arrears come forward but no interest is charged on them (asked of the person first).
+  Future<int> generateBills(String cycleId, {bool chargeInterest = true}) async {
+    final r = await _dio.post('/billing/cycles/$cycleId/generate-bills',
+        queryParameters: {'charge_interest': chargeInterest}, options: _longRunning);
     return (r.data as Map<String, dynamic>)['bills_generated'] as int;
   }
 
@@ -1848,8 +1865,9 @@ class MaintenanceBillingApi {
     return (r.data['bills_removed'] as num?)?.toInt() ?? 0;
   }
 
-  Future<int> regenerateBills(String cycleId) async {
-    final r = await _dio.post('/billing/cycles/$cycleId/regenerate-bills', options: _longRunning);
+  Future<int> regenerateBills(String cycleId, {bool chargeInterest = true}) async {
+    final r = await _dio.post('/billing/cycles/$cycleId/regenerate-bills',
+        queryParameters: {'charge_interest': chargeInterest}, options: _longRunning);
     return (r.data as Map<String, dynamic>)['bills_generated'] as int;
   }
 

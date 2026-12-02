@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/charge_interest_question.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
@@ -39,10 +40,13 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
+    final interest = ref.read(cyclePreviewProvider(widget.cycleId)).valueOrNull?.interest ?? const InterestFigures();
+    final chargeInterest = await askChargeInterest(context, interest);        // null: cancelled
+    if (chargeInterest == null || !mounted) return;
     setState(() => _generating = true);
     try {
-      final n = await ref.read(maintenanceBillingApiProvider).generateBills(widget.cycleId);
+      final n = await ref.read(maintenanceBillingApiProvider).generateBills(widget.cycleId, chargeInterest: chargeInterest);
       if (mounted) {
         AppToast.success(context, '$n bills generated — review, then issue them');
         Navigator.pop(context, true);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/charge_interest_question.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/maintenance_billing_screen.dart' show deleteBillingCycle;
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -116,9 +117,16 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
       'the new bills share only the expenses those bills did not take. Cancelled bills that were issued stay on record.',
       'Regenerate',
     );
-    if (!ok) return;
+    if (!ok || !mounted) return;
+    var interest = const InterestFigures();
+    try {
+      interest = (await ref.read(maintenanceBillingApiProvider).previewCycle(widget.cycleId)).interest;
+    } catch (_) {/* the question is skipped when the figures cannot be had; interest is then charged as the rules say */}
+    if (!mounted) return;
+    final chargeInterest = await askChargeInterest(context, interest);          // null: cancelled
+    if (chargeInterest == null || !mounted) return;
     await _run(() async {
-      final n = await ref.read(maintenanceBillingApiProvider).regenerateBills(widget.cycleId);
+      final n = await ref.read(maintenanceBillingApiProvider).regenerateBills(widget.cycleId, chargeInterest: chargeInterest);
       if (mounted) AppToast.success(context, '$n bills made again — review, then issue them');
     });
   }

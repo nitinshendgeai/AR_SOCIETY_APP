@@ -234,6 +234,9 @@ class MaintenanceCalculator:
         # again, and what their bills took of each period-expense head's pool (charge id -> amount) is not shared out
         # again.
         self.skip_flats: set = set()
+        # False: arrears are carried on the bill but no interest is worked out on them (the person making the bills
+        # chose not to charge it this time); nothing is marked as counted, so a later cycle can still charge it.
+        self.charge_interest: bool = True
         self.pool_taken: Dict[UUID, Decimal] = {}
         self.flat_charges = self._flat_charges_by_flat()
         self.waivers = self._waivers_by_flat()
@@ -770,7 +773,7 @@ class MaintenanceCalculator:
                      waivers: Optional[List[InterestWaiver]] = None) -> None:
         s = self.settings
         draft.previous_dues = money(sum((b.outstanding for b in earlier), ZERO))
-        if not s.interest_rate_pct:
+        if not s.interest_rate_pct or not self.charge_interest:
             return
         interest = ZERO
         working: List[dict] = []

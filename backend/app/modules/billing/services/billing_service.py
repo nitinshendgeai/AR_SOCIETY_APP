@@ -538,16 +538,16 @@ class BillingService:
         return out
 
     def generate_bills_for_cycle(self, cycle_id: UUID, user: User,
-                                  request=None) -> List[MaintenanceBill]:
+                                  request=None, charge_interest: bool = True) -> List[MaintenanceBill]:
         """
         Generate one MaintenanceBill per flat for a billing cycle.
         Uses active charge configs for the society.
         Prevents duplicate generation.
         """
         self._lock_cycle(cycle_id)
-        bills = self._generate_bills(cycle_id, user)
+        bills = self._generate_bills(cycle_id, user, charge_interest=charge_interest)
         self.db.commit()
-        self._audit_generated(self.cycle_repo.get(cycle_id), bills, user, request)
+        self._audit_generated(self.cycle_repo.get(cycle_id), bills, user, request, charge_interest)
         return bills
 
     def _lock_cycle(self, cycle_id: UUID) -> None:
@@ -557,11 +557,14 @@ class BillingService:
         self.db.query(BillingCycle).filter(BillingCycle.id == cycle_id).with_for_update() \
             .populate_existing().first()
 
-    def _audit_generated(self, cycle: BillingCycle, bills: List[MaintenanceBill], user: User, request=None) -> None:
+    def _audit_generated(self, cycle: BillingCycle, bills: List[MaintenanceBill], user: User, request=None,
+                         charge_interest: bool = True) -> None:
         self._audit(AuditAction.CREATE, cycle, "BillingCycle", user, request,
-                    new_values={"bills_generated": len(bills), "total": str(cycle.total_amount_generated)})
+                    new_values={"bills_generated": len(bills), "total": str(cycle.total_amount_generated),
+                                "interest_on_arrears": "charged" if charge_interest else "left out by choice"})
 
-    def _generate_bills(self, cycle_id: UUID, user: User, keep_flats: Optional[set] = None) -> List[MaintenanceBill]:
+    def _generate_bills(self, cycle_id: UUID, user: User, keep_flats: Optional[set] = None,
+                        charge_interest: bool = True) -> List[MaintenanceBill]:
         """generate_bills_for_cycle without the commit and the audit entry (which commits), so a caller can undo it
         with a savepoint. `keep_flats` is for a regenerate: the flats whose bills of this cycle stand (issued or paid)
         are left out, and what those bills took of each actual-expense pool is not shared out again. None for a first
@@ -580,6 +583,7 @@ class BillingService:
                 raise HTTPException(409, f"Bills already generated for this cycle ({len(existing)} bills)")
 
         calc = MaintenanceCalculator(self.db, cycle.society_id)
+        calc.charge_interest = charge_interest
         if not calc.charges:
             raise HTTPException(422, "No charge configs found for this society. Add charges first.")
         if not calc.flats:
@@ -867,7 +871,7 @@ class BillingService:
             cycle.total_flats_billed = 0
             cycle.total_amount_generated = 0
 
-    def regenerate_bills_for_cycle(self, cycle_id: UUID, user: User, request=None):
+    def regenerate_bills_for_cycle(self, cycle_id: UUID, user: User, request=None, charge_interest: bool = True):
         """Replace a cycle's unissued bills with new ones made from today's charges, rules, expenses and flats. The
         old bills are deleted (cancelled ones too, unless they were issued: those stay as a record) and new ones
         created, and nothing else changes; if the new ones cannot be made (no charges, an expense already billed in
@@ -888,7 +892,8 @@ class BillingService:
         savepoint = self.db.begin_nested()           # the old bills come back if the new ones cannot be made
         try:
             self._remove_unissued_bills(cycle, removable, stay)
-            created = self._generate_bills(cycle_id, user, keep_flats={b.flat_id for b in stay})
+            created = self._generate_bills(cycle_id, user, keep_flats={b.flat_id for b in stay},
+                                           charge_interest=charge_interest)
             savepoint.commit()
         except Exception:
             savepoint.rollback()
@@ -896,7 +901,7 @@ class BillingService:
         self.db.commit()
         self._audit(AuditAction.UPDATE, cycle, "BillingCycle", user, request,
                     new_values={"regenerated": True, "bills_replaced": replaced, "bills_kept": len(stay)})
-        self._audit_generated(cycle, created, user, request)
+        self._audit_generated(cycle, created, user, request, charge_interest)
         return replaced, created, len(stay)
 
     def _record_allocations(self, calc: MaintenanceCalculator, cycle: BillingCycle, drafts) -> dict:
