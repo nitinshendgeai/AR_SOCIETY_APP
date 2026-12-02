@@ -731,6 +731,15 @@ def plan_maintenance(data: PlanRequest, db: Session = Depends(get_db), user: Use
         raise HTTPException(422, str(exc))
 
 
+def _interest_figures(calc) -> dict:
+    """What the drafts charge as interest on arrears: the total, the flats it falls on, and the rate."""
+    amounts = [l.amount for d in calc.drafts for l in d.lines
+               if l.charge_type == ChargeType.PENALTY and l.description.startswith("Interest on arrears")]
+    rate = calc.settings.interest_rate_pct
+    return {"total": str(money(sum(amounts, Decimal(0)))), "flats": len(amounts),
+            "rate_pct": str(rate.normalize()) if rate else None}
+
+
 @router.get("/cycles/{cycle_id}/preview", dependencies=[Depends(manager_above)])
 def preview_cycle(cycle_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     cycle = BillingService(db).get_cycle(cycle_id)
@@ -774,6 +783,9 @@ def preview_cycle(cycle_id: UUID, db: Session = Depends(get_db), user: User = De
         "months": cycle_months(calc.cycle),
         "flats_count": len(flats),
         "total": str(money(sum((d.total for d in calc.drafts), Decimal(0)))),
+        # The interest on arrears these bills would carry (already in the totals above): so the person making the
+        # bills can be asked whether to charge it.
+        "interest": _interest_figures(calc),
         "warnings": warnings,
         "readiness": readiness,
         # How every active head bills, so the preview can say which follow the books (a head set to bill actual
@@ -805,17 +817,20 @@ def preview_cycle(cycle_id: UUID, db: Session = Depends(get_db), user: User = De
     }
 
 @router.post("/cycles/{cycle_id}/generate-bills", dependencies=[Depends(manager_above)])
-def generate_bills(cycle_id: UUID, request: Request, db: Session = Depends(get_db),
-                   user: User = Depends(get_current_user)):
-    bills = BillingService(db).generate_bills_for_cycle(cycle_id, user, request)
+def generate_bills(cycle_id: UUID, request: Request, charge_interest: bool = True,
+                   db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Make the cycle's bills. `charge_interest=false`: the arrears are carried on the bills but no interest is charged
+    on them (the app asks, and says how much it would be); nothing is marked as counted, so a later cycle can still
+    charge it. Left out, interest is charged as before."""
+    bills = BillingService(db).generate_bills_for_cycle(cycle_id, user, request, charge_interest)
     return {"bills_generated": len(bills), "cycle_id": str(cycle_id)}
 
 @router.post("/cycles/{cycle_id}/regenerate-bills", dependencies=[Depends(manager_above)])
-def regenerate_bills(cycle_id: UUID, request: Request, db: Session = Depends(get_db),
-                     user: User = Depends(get_current_user)):
+def regenerate_bills(cycle_id: UUID, request: Request, charge_interest: bool = True,
+                     db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Delete the cycle's unissued and cancelled bills and make them again from today's charges, rules and expenses.
     Bills that are issued or paid stay as they are; if the new bills cannot be made the old ones stay."""
-    replaced, created, kept = BillingService(db).regenerate_bills_for_cycle(cycle_id, user, request)
+    replaced, created, kept = BillingService(db).regenerate_bills_for_cycle(cycle_id, user, request, charge_interest)
     return {"bills_replaced": replaced, "bills_generated": len(created), "bills_kept": kept,
             "cycle_id": str(cycle_id)}
 
