@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/screens/payment_check_screen.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/charge_interest_question.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/maintenance_billing_screen.dart' show deleteBillingCycle;
 import 'package:ar_society_app/core/motion/loading.dart';
@@ -226,6 +227,15 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
               icon: Icons.restart_alt_rounded,
               label: 'Regenerate bills',
               onPressed: _busy ? null : () => _regenerate(cycle),
+            ),
+          if (cycle != null && cycle.billsCount > cycle.generatedCount)
+            IconButton(
+              key: const Key('cycle-payment-check'),
+              tooltip: 'Why are some bills paid and others not?',
+              icon: const Icon(Icons.fact_check_rounded),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(
+                builder: (_) => PaymentCheckScreen(cycleId: cycle.id, cycleName: cycle.name, societyId: widget.societyId),
+              )),
             ),
           if (cycle != null)
             IconButton(

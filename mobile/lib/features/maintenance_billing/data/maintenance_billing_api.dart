@@ -577,6 +577,73 @@ class InterestFigures {
           total: amountOf(_str(j['total'])), flats: (j['flats'] as num?)?.toInt() ?? 0, ratePct: j['rate_pct'] as String?);
 }
 
+/// One bill of a cycle that still owes something, and why (see the server's payment_check).
+class OwingBill {
+  final String billId;
+  final String invoiceNumber;
+  final String flatLabel;
+  final String memberName;
+  final String total;
+  final String paid;
+  final String outstanding;
+  final String receivedOnFlat;
+  final String notSetOff;
+  final String reason;
+  final String reasonText;
+  const OwingBill({
+    required this.billId, required this.invoiceNumber, required this.flatLabel, required this.memberName,
+    required this.total, required this.paid, required this.outstanding, required this.receivedOnFlat,
+    required this.notSetOff, required this.reason, required this.reasonText,
+  });
+
+  factory OwingBill.fromJson(Map<String, dynamic> j) => OwingBill(
+        billId: j['bill_id'] as String,
+        invoiceNumber: j['invoice_number'] as String? ?? '',
+        flatLabel: j['flat_label'] as String? ?? '',
+        memberName: j['member_name'] as String? ?? '',
+        total: _str(j['total']),
+        paid: _str(j['paid']),
+        outstanding: _str(j['outstanding']),
+        receivedOnFlat: _str(j['received_on_flat']),
+        notSetOff: _str(j['not_set_off']),
+        reason: j['reason'] as String? ?? '',
+        reasonText: j['reason_text'] as String? ?? '',
+      );
+}
+
+class PaymentCheck {
+  final int bills;
+  final int paid;
+  final int owing;
+  final double notSetOffAmount;
+  final List<({String reason, String text, int count, String outstanding})> byReason;
+  final List<OwingBill> rows;
+  const PaymentCheck({
+    this.bills = 0, this.paid = 0, this.owing = 0, this.notSetOffAmount = 0, this.byReason = const [],
+    this.rows = const [],
+  });
+
+  factory PaymentCheck.fromJson(Map<String, dynamic> j) {
+    final s = j['summary'] as Map<String, dynamic>;
+    return PaymentCheck(
+      bills: (s['bills'] as num?)?.toInt() ?? 0,
+      paid: (s['paid'] as num?)?.toInt() ?? 0,
+      owing: (s['owing'] as num?)?.toInt() ?? 0,
+      notSetOffAmount: amountOf(_str(s['not_set_off_amount'])),
+      byReason: [
+        for (final e in (s['by_reason'] as List? ?? const []))
+          (
+            reason: (e as Map)['reason'] as String,
+            text: e['text'] as String,
+            count: (e['count'] as num).toInt(),
+            outstanding: _str(e['outstanding']),
+          )
+      ],
+      rows: [for (final e in (j['bills'] as List? ?? const [])) OwingBill.fromJson(e as Map<String, dynamic>)],
+    );
+  }
+}
+
 class CyclePreview {
   final InterestFigures interest;
   final int months;
@@ -1753,6 +1820,12 @@ class MaintenanceBillingApi {
   Future<MaintenanceRules> updateRules(String societyId, Map<String, dynamic> changes) async {
     final r = await _dio.put('/billing/maintenance-settings/$societyId', data: changes);
     return MaintenanceRules.fromJson(r.data as Map<String, dynamic>);
+  }
+
+  /// Why each bill of the cycle that still owes something is not paid.
+  Future<PaymentCheck> paymentCheck(String cycleId) async {
+    final r = await _dio.get('/billing/cycles/$cycleId/payment-check');
+    return PaymentCheck.fromJson(r.data as Map<String, dynamic>);
   }
 
   Future<CyclePreview> previewCycle(String cycleId) async {
