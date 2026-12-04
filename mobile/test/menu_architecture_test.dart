@@ -58,7 +58,7 @@ void main() {
           "Manager's Checklist", 'Checklist Templates', 'Stores', 'Lights check', 'Gym attendance', 'Vendors & Work', 'Vendor Master',
         ],
         'Finance & Maintenance': [
-          'Maintenance Billing', 'Maintenance Elements', 'Online Payments', 'Defaulters', 'Vendor Bills', 'Bank Reconciliation',
+          'Maintenance Billing', 'Maintenance Elements', 'Online Payments', 'Defaulters', 'Advance Report', 'Vendor Bills', 'Bank Reconciliation',
         ],
         'Accounts & Financial Reports': [
           'Accounts', 'Day Book', 'Cash & Bank Book', "Members' Ledger", 'Financial Statements', 'Registers',

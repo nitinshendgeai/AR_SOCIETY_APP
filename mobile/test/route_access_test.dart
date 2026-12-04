@@ -70,6 +70,7 @@ void main() {
       '/billing/online-payments': 'online_payments',
       '/billing/bank-reconciliation': 'bank_reconciliation',
       '/billing/defaulters': 'defaulters',
+      '/billing/advance-report': 'defaulters',
       '/billing/my-bills': null,                      // members' own bills
       '/vendors/bills': 'vendor_bills',
       '/vendors/master': 'vendor_master',
