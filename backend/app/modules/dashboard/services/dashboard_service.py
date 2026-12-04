@@ -8,6 +8,7 @@ failed is named in the response's `errors` list, so the app can say "could not
 load" instead of showing the fallback as if it were a real empty result.
 """
 import logging
+import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Callable, Optional
@@ -27,7 +28,7 @@ from app.models.wing import Wing
 from app.modules.accounts.services.accounts_service import AccountsService, dr_cr
 from app.modules.accounts.services.recurring_expenses import RecurringExpenseService
 from app.modules.amenity.models.amenity import AmenityBooking, BookingStatus
-from app.modules.billing.models.billing import BillingCycle
+from app.modules.billing.models.billing import BillStatus, BillingCycle, MaintenanceBill
 from app.modules.billing.routes.billing import _cycle_out
 from app.modules.billing.services.defaulters import MemberDues, months_before
 from app.modules.complaint.models.complaint import OPEN_STATUSES, Complaint
@@ -113,6 +114,49 @@ class DashboardService:
             "trend": [{"name": r["name"], "billed": r["issued_billed"], "collected": r["issued_collected"]}
                       for r in reversed(rows)],           # oldest first, for a chart
         }
+
+    def _flat_map(self, society_id: UUID) -> Optional[dict]:
+        """Every flat, wing by wing, with how its bill in the latest cycle stands: paid, part paid, owing, made but not
+        yet issued, or no bill. For the dashboard's map of the society. Tapping a flat opens its bill."""
+        cycle = (self.db.query(BillingCycle)
+                 .filter(BillingCycle.society_id == society_id, BillingCycle.is_active == True)  # noqa: E712
+                 .order_by(BillingCycle.cycle_start.desc()).first())
+        if cycle is None:
+            return None
+        bills = {b.flat_id: b for b in self.db.query(MaintenanceBill).filter(
+            MaintenanceBill.cycle_id == cycle.id, MaintenanceBill.is_active == True,  # noqa: E712
+            MaintenanceBill.bill_status != BillStatus.CANCELLED)}
+
+        def natural(text):
+            return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", text or "")]
+
+        def status_of(b) -> str:
+            if b is None:
+                return "none"
+            if b.bill_status == BillStatus.PAID:
+                return "paid"
+            if b.bill_status == BillStatus.PARTIALLY_PAID:
+                return "partial"
+            if b.bill_status in (BillStatus.ISSUED, BillStatus.OVERDUE):
+                return "unpaid"
+            return "not_issued"                     # made, not yet sent to the resident
+
+        flats = self._flats(society_id).all()
+        flats.sort(key=lambda f: (natural(f.wing.name if f.wing else ""), natural(f.flat_number)))
+        wings, counts = [], {"paid": 0, "partial": 0, "unpaid": 0, "not_issued": 0, "none": 0}
+        for f in flats:
+            wing_name = f.wing.name if f.wing else ""
+            if not wings or wings[-1]["name"] != wing_name:
+                wings.append({"name": wing_name, "flats": []})
+            b = bills.get(f.id)
+            st = status_of(b)
+            counts[st] += 1
+            wings[-1]["flats"].append({
+                "id": str(f.id), "number": f.flat_number, "status": st,
+                "bill_id": str(b.id) if b is not None else None,
+                "outstanding": _money(b.outstanding) if b is not None and st in ("partial", "unpaid") else None,
+            })
+        return {"cycle_name": cycle.name, "counts": counts, "wings": wings}
 
     def _money_block(self, society_id: UUID) -> Optional[dict]:
         s = AccountsService(self.db).summary(society_id)
@@ -263,6 +307,7 @@ class DashboardService:
         body = {
             "as_of": today.isoformat(),
             "collection": self._block("collection", lambda: self._collection(society_id, today)),
+            "map": self._block("map", lambda: self._flat_map(society_id)),
             "money": None if "accounts" in off else self._block("money", lambda: self._money_block(society_id)),
             "occupancy": self._block("occupancy", lambda: self._occupancy(society_id)),
             "today": None if "visitors" in off else self._block("today", lambda: self._today(society_id, tz)),

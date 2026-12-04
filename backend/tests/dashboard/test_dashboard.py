@@ -26,8 +26,9 @@ def test_empty_society_has_every_block_and_nothing_to_attend_to(client, db):
     r = _get(client, _admin(db, "dash.empty@t.com", society), society)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert set(body) == {"as_of", "collection", "money", "occupancy", "today", "staff", "attention", "errors"}
+    assert set(body) == {"as_of", "collection", "map", "money", "occupancy", "today", "staff", "attention", "errors"}
     assert body["collection"] is None                      # no billing cycle yet
+    assert body["map"] is None
     assert body["occupancy"] == {"flats": 0, "occupied": 0, "vacant": 0, "residents": 0}
     assert body["today"] == {"visitors_today": 0, "visitors_inside": 0}
     assert body["staff"] == {"active": 0}
