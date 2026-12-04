@@ -42,15 +42,49 @@ class _PaymentCheckScreenState extends ConsumerState<PaymentCheckScreen> {
   }
 
   Future<void> _convert() async {
+    final api = ref.read(paymentSetOffApiProvider);
     setState(() => _applying = true);
     try {
-      final (done, left) = await ref.read(paymentSetOffApiProvider).convertVoucherAdvances(widget.societyId);
+      // First only look: nothing is changed until the manager confirms the list.
+      final preview = await api.convertVoucherAdvances(widget.societyId, dryRun: true);
+      if (!mounted) return;
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('Convert ${preview.converted.length} advance voucher${preview.converted.length == 1 ? '' : 's'}?'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: ListView(shrinkWrap: true, children: [
+              const Text('Each voucher below is cancelled and the same money is recorded as a Billing payment, '
+                  'then set off against the flat\'s bills.', style: TextStyle(fontSize: 12.5)),
+              const SizedBox(height: 8),
+              for (final r in preview.converted)
+                Text('${r['flat_label']} · ${formatRupees('${r['amount']}')} · ${r['date']} · ${r['voucher']}',
+                    style: const TextStyle(fontSize: 13)),
+              if (preview.skipped.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                const Text('Left alone (handle by hand):', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                for (final r in preview.skipped)
+                  Text('${r['voucher'] ?? ''} — ${r['reason']}', style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary)),
+              ],
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            if (preview.converted.isNotEmpty)
+              ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Convert')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+      final done = await api.convertVoucherAdvances(widget.societyId);
       invalidateCycle(ref, widget.societyId, widget.cycleId);
       ref.invalidate(paymentCheckProvider(widget.cycleId));
       ref.invalidate(onlinePaymentsProvider(widget.societyId));
       if (mounted) {
+        final left = done.skipped.length;
         AppToast.success(context,
-            '$done voucher${done == 1 ? '' : 's'} converted and set off${left > 0 ? ' · $left left for you to handle' : ''}');
+            '${done.converted.length} voucher${done.converted.length == 1 ? '' : 's'} converted and set off${left > 0 ? ' · $left left for you to handle' : ''}');
       }
     } catch (e) {
       if (mounted) showErrorToast(context, e);
