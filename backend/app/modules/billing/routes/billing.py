@@ -840,6 +840,15 @@ def issue_all_bills(cycle_id: UUID, request: Request, db: Session = Depends(get_
     issued = BillingService(db).issue_all_bills(cycle_id, user, request)
     return {"bills_issued": issued, "cycle_id": str(cycle_id)}
 
+@router.get("/cycles/{cycle_id}/payment-check", dependencies=[Depends(manager_above)])
+def cycle_payment_check(cycle_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """For every bill of the cycle that still owes something, why: no advance recorded, an advance that falls short,
+    payments set off against other bills, or money recorded but not set off (which "Apply advances" settles)."""
+    from app.modules.billing.services.payment_check import payment_check
+    cycle = BillingService(db).get_cycle(cycle_id)
+    assert_society_access(user, cycle.society_id)
+    return payment_check(db, cycle_id)
+
 @router.get("/cycles/{cycle_id}/bills", dependencies=[Depends(manager_above)])
 def cycle_bills(cycle_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     cycle = BillingService(db).get_cycle(cycle_id)

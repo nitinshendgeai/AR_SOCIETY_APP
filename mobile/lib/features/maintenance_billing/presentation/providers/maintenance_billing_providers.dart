@@ -40,6 +40,10 @@ final billingCyclesProvider = FutureProvider.autoDispose.family<List<BillingCycl
   (ref, societyId) => ref.watch(maintenanceBillingApiProvider).listCycles(societyId),
 );
 
+final paymentCheckProvider = FutureProvider.autoDispose.family<PaymentCheck, String>(
+  (ref, cycleId) => ref.watch(maintenanceBillingApiProvider).paymentCheck(cycleId),
+);
+
 final billingCycleProvider = FutureProvider.autoDispose.family<BillingCycle, String>(
   (ref, cycleId) => ref.watch(maintenanceBillingApiProvider).getCycle(cycleId),
 );
