@@ -34,11 +34,15 @@ class PaymentSetOffApi {
   }
 
   /// Advances entered in Accounts as Receipt vouchers become Billing payments and are set off against the bills.
-  /// Returns (vouchers converted, vouchers left for hand work).
-  Future<(int, int)> convertVoucherAdvances(String societyId) async {
-    final j = (await ApiClient.instance.post('/billing/online-payments/society/$societyId/convert-voucher-advances')).data
-        as Map<String, dynamic>;
-    return ((j['converted'] as List?)?.length ?? 0, (j['skipped'] as List?)?.length ?? 0);
+  /// With [dryRun] nothing changes: it only lists what would be converted and what would be left alone.
+  Future<({List<Map<String, dynamic>> converted, List<Map<String, dynamic>> skipped})> convertVoucherAdvances(
+      String societyId, {bool dryRun = false}) async {
+    final j = (await ApiClient.instance.post(
+            '/billing/online-payments/society/$societyId/convert-voucher-advances',
+            queryParameters: {'dry_run': dryRun})).data as Map<String, dynamic>;
+    List<Map<String, dynamic>> rows(Object? v) =>
+        (v as List? ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    return (converted: rows(j['converted']), skipped: rows(j['skipped']));
   }
 }
 

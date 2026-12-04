@@ -114,7 +114,7 @@ def test_converting_a_voucher_advance_sets_it_off_against_the_bills(client, db):
     cycle_id = _issued_cycle(client, h, society)
     url = f"{B}/online-payments/society/{sid}/convert-voucher-advances"
     dry = client.post(url, params={"dry_run": "true"}, headers=h).json()
-    assert len(dry["converted"]) == 1 and db.query(OnlinePaymentSubmission).count() == 0
+    assert len(dry["converted"]) == 1 and dry["converted"][0]["flat_label"].endswith("101") and db.query(OnlinePaymentSubmission).count() == 0
 
     out = client.post(url, headers=h)
     assert out.status_code == 200, out.text

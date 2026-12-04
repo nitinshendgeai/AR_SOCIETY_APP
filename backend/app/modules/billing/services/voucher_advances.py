@@ -19,7 +19,9 @@ from app.models.user import User
 from app.modules.accounts.models.accounts import Voucher
 from app.modules.accounts.services.accounts_service import AccountsService
 from app.modules.billing.models.billing import ChargeType, PaymentMode
+from app.modules.billing.services.bill_pdf import flat_label
 from app.modules.billing.services.billing_service import BillingService
+from app.models.flat import Flat
 
 
 def _shape(v: Voucher, dues_id: UUID):
@@ -56,7 +58,9 @@ def convert_voucher_advances(db: Session, society_id: UUID, user: User, dry_run:
         ledger, fid, amount = shape
         if flat_id and fid != flat_id:
             continue
-        row = {"voucher": v.voucher_number, "flat_id": str(fid), "amount": str(amount)}
+        flat = db.get(Flat, fid)
+        row = {"voucher": v.voucher_number, "flat_id": str(fid), "amount": str(amount),
+               "flat_label": flat_label(flat) if flat else "", "date": v.voucher_date.isoformat()}
         if accounts.is_closed(society_id, v.voucher_date):
             skipped.append({**row, "reason": "its financial year is closed"})
             continue
