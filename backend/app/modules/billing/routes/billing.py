@@ -1254,6 +1254,18 @@ def apply_unapplied_payments(society_id: UUID, db: Session = Depends(get_db),
     return result
 
 
+@router.post("/online-payments/society/{society_id}/convert-voucher-advances", dependencies=[Depends(manager_above)])
+def convert_voucher_advances_route(society_id: UUID, dry_run: bool = False, db: Session = Depends(get_db),
+                                   user: User = Depends(get_current_user)):
+    """Advances entered in Accounts as Receipt vouchers become Billing payments, set off against the flats' bills."""
+    from app.core.tenant_scope import assert_society_access
+    from app.modules.billing.services.voucher_advances import convert_voucher_advances
+    assert_society_access(user, society_id)
+    result = convert_voucher_advances(db, society_id, user, dry_run=dry_run)
+    db.commit()
+    return result
+
+
 @router.get("/online-payments/{submission_id}", dependencies=[Depends(manager_above)])
 def get_online_payment(submission_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     assert_society_access(user, BillingService(db).get_online_payment_submission(submission_id).society_id)

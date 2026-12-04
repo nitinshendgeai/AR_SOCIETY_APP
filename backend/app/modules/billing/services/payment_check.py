@@ -10,6 +10,9 @@ owes something, so the person looking at the list does not have to open each fla
 - not_set_off         a payment is recorded with money left that was not set off against this open bill: an action
                       ("Apply advances") settles it
 - rejected            the only payments on the flat were rejected
+- books_only_advance  the advance was entered in Accounts as a Receipt voucher on Members' Dues, not recorded as a
+                      payment in Billing: the books show the flat in credit but Billing has nothing to set off;
+                      "Convert" (voucher_advances.py) records it as a Billing payment and sets it off
 """
 from decimal import Decimal
 from typing import Dict, List
@@ -25,6 +28,8 @@ ZERO = Decimal("0.00")
 
 REASONS = {
     "not_set_off": "A payment is recorded for this flat with money not yet set off: use Apply advances",
+    "books_only_advance": "The advance was entered as a Receipt voucher in Accounts, not as a payment in Billing: "
+                          "use Convert to record it in Billing so it is set off",
     "advance_short": "What was received covers only part of this bill",
     "set_off_elsewhere": "The flat's payments are already set off against its other bills",
     "rejected": "The only payments recorded for this flat were rejected",
@@ -46,6 +51,13 @@ def payment_check(db: Session, cycle_id: UUID) -> dict:
                                                           OnlinePaymentSubmission.is_active == True):  # noqa: E712
             subs_by_flat.setdefault(s.flat_id, []).append(s)
 
+    books_ahead: Dict[UUID, Decimal] = {}
+    if live:
+        from app.modules.accounts.services.accounts_service import AccountsService
+        for r in AccountsService(db).member_balances(live[0].society_id):
+            if r["advance"] > 0:
+                books_ahead[r["flat"].id] = Decimal(r["advance"])
+
     rows, by_reason = [], {}
     for b in live:
         if b.bill_status not in OPEN_STATUSES or Decimal(b.outstanding or 0) <= 0:
@@ -57,6 +69,8 @@ def payment_check(db: Session, cycle_id: UUID) -> dict:
         on_this = Decimal(b.paid_amount or 0)
         if left > 0:
             code = "not_set_off"
+        elif books_ahead.get(b.flat_id, ZERO) > 0:
+            code = "books_only_advance"
         elif on_this > 0:
             code = "advance_short"
         elif received > 0:

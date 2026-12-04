@@ -80,3 +80,49 @@ def test_a_rejected_payment_is_the_reason_and_residents_cannot_look(client, db):
     row = next(x for x in _check(client, h, cycle_id)["bills"] if x["flat_id"] == str(flat1.id))
     assert row["reason"] == "rejected"
     assert client.get(f"{B}/cycles/{cycle_id}/payment-check", headers=resident["headers"]).status_code == 403
+
+
+def test_an_advance_entered_as_a_receipt_voucher_in_accounts_is_named(client, db):
+    from datetime import date
+    from tests.accounts.test_accounts import API, _ledgers
+    society, flat1, _f2, manager, *_ = _rig(db, "pc5")
+    h, sid = manager["headers"], str(society.id)
+    L = _ledgers(client, h, sid)
+    r = client.post(f"{API}/vouchers", headers=h, json={
+        "society_id": sid, "voucher_type": "receipt", "voucher_date": str(date.today()),
+        "entries": [{"account_id": L["bank"]["id"], "debit": "10000"},
+                    {"account_id": L["members_dues"]["id"], "credit": "10000", "flat_id": str(flat1.id)}]})
+    assert r.status_code == 201, r.text
+    cycle_id = _issued_cycle(client, h, society)
+    out = _check(client, h, cycle_id)
+    reasons = {r["flat_id"]: r["reason"] for r in out["bills"]}
+    assert reasons[str(flat1.id)] == "books_only_advance"
+    assert out["summary"]["paid"] == 0 and len(out["bills"]) == 2
+
+
+def test_converting_a_voucher_advance_sets_it_off_against_the_bills(client, db):
+    from datetime import date
+    from app.modules.billing.models.billing import MaintenanceBill
+    from tests.accounts.test_accounts import API, _balance, _ledgers
+    society, flat1, _f2, manager, *_ = _rig(db, "pc6")
+    h, sid = manager["headers"], str(society.id)
+    L = _ledgers(client, h, sid)
+    assert client.post(f"{API}/vouchers", headers=h, json={
+        "society_id": sid, "voucher_type": "receipt", "voucher_date": str(date.today()),
+        "entries": [{"account_id": L["bank"]["id"], "debit": "10000"},
+                    {"account_id": L["members_dues"]["id"], "credit": "10000", "flat_id": str(flat1.id)}]}).status_code == 201
+    cycle_id = _issued_cycle(client, h, society)
+    url = f"{B}/online-payments/society/{sid}/convert-voucher-advances"
+    dry = client.post(url, params={"dry_run": "true"}, headers=h).json()
+    assert len(dry["converted"]) == 1 and db.query(OnlinePaymentSubmission).count() == 0
+
+    out = client.post(url, headers=h)
+    assert out.status_code == 200, out.text
+    assert len(out.json()["converted"]) == 1 and out.json()["skipped"] == []
+    db.expire_all()
+    bill = db.query(MaintenanceBill).filter_by(cycle_id=UUID(cycle_id), flat_id=flat1.id).one()
+    assert bill.bill_status.value == "paid" and Decimal(bill.outstanding) == 0
+    assert _balance(client, h, sid, "bank") == 10000                        # the money is counted once
+    assert client.post(url, headers=h).json()["converted"] == []            # nothing left to convert
+    checked = _check(client, h, cycle_id)
+    assert all(r["flat_id"] != str(flat1.id) for r in checked["bills"])
