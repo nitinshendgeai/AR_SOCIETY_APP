@@ -53,10 +53,8 @@ def payment_check(db: Session, cycle_id: UUID) -> dict:
 
     books_ahead: Dict[UUID, Decimal] = {}
     if live:
-        from app.modules.accounts.services.accounts_service import AccountsService
-        for r in AccountsService(db).member_balances(live[0].society_id):
-            if r["advance"] > 0:
-                books_ahead[r["flat"].id] = Decimal(r["advance"])
+        from app.modules.billing.services.voucher_advances import voucher_advance_flats
+        books_ahead = voucher_advance_flats(db, live[0].society_id)
 
     rows, by_reason = [], {}
     for b in live:

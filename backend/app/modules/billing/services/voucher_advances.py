@@ -38,6 +38,22 @@ def _shape(v: Voucher, dues_id: UUID):
     return d.account, c.flat_id, Decimal(c.credit)
 
 
+def voucher_advance_flats(db: Session, society_id: UUID) -> dict:
+    """{flat_id: total} of the plain advance vouchers still standing in Accounts — the ones Convert would turn into
+    Billing payments. Counted per voucher, not from the flat's balance: a voucher smaller than the bill leaves the
+    flat owing in the books, yet its money is still not set off in Billing."""
+    dues = AccountsService(db).system_account(society_id, "members_dues")
+    out: dict = {}
+    for v in db.query(Voucher).filter(Voucher.society_id == society_id, Voucher.voucher_type == "receipt",
+                                      Voucher.source_type.is_(None), Voucher.is_cancelled == False,  # noqa: E712
+                                      Voucher.reversal_of_id.is_(None), Voucher.reversed_at.is_(None),
+                                      Voucher.approval_status == "approved"):
+        shape = _shape(v, dues.id)
+        if shape:
+            out[shape[1]] = out.get(shape[1], Decimal(0)) + shape[2]
+    return out
+
+
 def convert_voucher_advances(db: Session, society_id: UUID, user: User, dry_run: bool = False,
                              flat_id: Optional[UUID] = None) -> dict:
     accounts = AccountsService(db)

@@ -126,3 +126,17 @@ def test_converting_a_voucher_advance_sets_it_off_against_the_bills(client, db):
     assert client.post(url, headers=h).json()["converted"] == []            # nothing left to convert
     checked = _check(client, h, cycle_id)
     assert all(r["flat_id"] != str(flat1.id) for r in checked["bills"])
+
+
+def test_a_voucher_advance_smaller_than_the_bill_is_still_named(client, db):
+    from datetime import date
+    from tests.accounts.test_accounts import API, _ledgers
+    society, flat1, _f2, manager, *_ = _rig(db, "pc7")
+    h, sid = manager["headers"], str(society.id)
+    L = _ledgers(client, h, sid)
+    assert client.post(f"{API}/vouchers", headers=h, json={
+        "society_id": sid, "voucher_type": "receipt", "voucher_date": str(date.today()),
+        "entries": [{"account_id": L["bank"]["id"], "debit": "1000"},
+                    {"account_id": L["members_dues"]["id"], "credit": "1000", "flat_id": str(flat1.id)}]}).status_code == 201
+    out = _check(client, h, _issued_cycle(client, h, society))
+    assert {r["flat_id"]: r["reason"] for r in out["bills"]}[str(flat1.id)] == "books_only_advance"
