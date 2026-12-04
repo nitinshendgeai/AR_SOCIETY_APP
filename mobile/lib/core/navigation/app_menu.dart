@@ -78,6 +78,7 @@ const appMenuCategories = [
     AppMenuItem('maintenance_elements', 'Maintenance Elements', Icons.tune_rounded, AppRoutes.maintenanceElements),
     AppMenuItem('online_payments', 'Online Payments', Icons.currency_rupee_rounded, AppRoutes.onlinePayments),
     AppMenuItem('defaulters', 'Defaulters', Icons.warning_amber_rounded, AppRoutes.defaulters),
+    AppMenuItem('defaulters', 'Advance Report', Icons.savings_rounded, AppRoutes.advanceReport),
     AppMenuItem('vendor_bills', 'Vendor Bills', Icons.request_page_rounded, AppRoutes.vendorBills),
     AppMenuItem('bank_reconciliation', 'Bank Reconciliation', Icons.account_balance_rounded, AppRoutes.bankReconciliation),
   ]),

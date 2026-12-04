@@ -37,6 +37,7 @@ const _prefixToForm = <(String, String?)>[
   ('/billing/maintenance-elements', 'maintenance_elements'),
   ('/billing/maintenance', 'maintenance_billing'),
   ('/billing/defaulters', 'defaulters'),
+  ('/billing/advance-report', 'defaulters'),
   ('/vendors/bills', 'vendor_bills'),
   ('/vendors/master', 'vendor_master'),
   ('/vendors/import', 'vendor_master'),

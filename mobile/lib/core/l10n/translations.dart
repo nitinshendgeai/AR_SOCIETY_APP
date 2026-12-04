@@ -26,6 +26,7 @@ const Map<String, Map<String, String>> kTranslations = {
   },
   'Checklist Templates': {'hi': 'चेकलिस्ट टेम्पलेट', 'mr': 'चेकलिस्ट नमुने'},
   'Complaints': {'hi': 'शिकायतें', 'mr': 'तक्रारी'},
+  'Advance Report': {'hi': 'अग्रिम रिपोर्ट', 'mr': 'आगाऊ अहवाल'},
   'Defaulters': {'hi': 'बकायादार', 'mr': 'थकबाकीदार'},
   'Documents': {'hi': 'दस्तावेज़', 'mr': 'कागदपत्रे'},
   'Domestic help': {'hi': 'घरेलू सहायक', 'mr': 'घरकाम मदतनीस'},

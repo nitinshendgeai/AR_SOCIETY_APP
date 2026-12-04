@@ -1493,6 +1493,15 @@ def _natural(s: str):
     return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", s or "")]
 
 
+@router.get("/advance-report/{society_id}", dependencies=[Depends(manager_above)])
+def advance_report_route(society_id: UUID, wing: Optional[str] = Query(None, max_length=100),
+                         db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Per flat: the advance received and, month by month, what was billed and adjusted against it."""
+    from app.modules.billing.services.advance_report import advance_report
+    assert_society_access(user, society_id)
+    return advance_report(db, society_id, wing or None)
+
+
 @router.get("/defaulters/{society_id}", dependencies=[Depends(manager_above)])
 def defaulters_list(society_id: UUID, min_months: int = Query(3, ge=1, le=24), include_all: bool = False,
                     wing: Optional[str] = Query(None, max_length=100),
