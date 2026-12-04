@@ -32,6 +32,14 @@ class PaymentSetOffApi {
         as Map<String, dynamic>;
     return ((j['bills'] as num?)?.toInt() ?? 0, _num(j['amount']));
   }
+
+  /// Advances entered in Accounts as Receipt vouchers become Billing payments and are set off against the bills.
+  /// Returns (vouchers converted, vouchers left for hand work).
+  Future<(int, int)> convertVoucherAdvances(String societyId) async {
+    final j = (await ApiClient.instance.post('/billing/online-payments/society/$societyId/convert-voucher-advances')).data
+        as Map<String, dynamic>;
+    return ((j['converted'] as List?)?.length ?? 0, (j['skipped'] as List?)?.length ?? 0);
+  }
 }
 
 final paymentSetOffApiProvider = Provider<PaymentSetOffApi>((_) => PaymentSetOffApi());

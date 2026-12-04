@@ -41,6 +41,24 @@ class _PaymentCheckScreenState extends ConsumerState<PaymentCheckScreen> {
     }
   }
 
+  Future<void> _convert() async {
+    setState(() => _applying = true);
+    try {
+      final (done, left) = await ref.read(paymentSetOffApiProvider).convertVoucherAdvances(widget.societyId);
+      invalidateCycle(ref, widget.societyId, widget.cycleId);
+      ref.invalidate(paymentCheckProvider(widget.cycleId));
+      ref.invalidate(onlinePaymentsProvider(widget.societyId));
+      if (mounted) {
+        AppToast.success(context,
+            '$done voucher${done == 1 ? '' : 's'} converted and set off${left > 0 ? ' · $left left for you to handle' : ''}');
+      }
+    } catch (e) {
+      if (mounted) showErrorToast(context, e);
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final async = ref.watch(paymentCheckProvider(widget.cycleId));
@@ -84,6 +102,26 @@ class _PaymentCheckScreenState extends ConsumerState<PaymentCheckScreen> {
                   style: ElevatedButton.styleFrom(minimumSize: const Size(0, 40)),     // the theme's buttons are full width
                   onPressed: _applying ? null : _apply,
                   child: Text(_applying ? 'Applying…' : 'Apply advances'),
+                ),
+              ]),
+            ),
+          if (c.byReason.any((g) => g.reason == 'books_only_advance'))
+            AppCard(
+              child: Row(children: [
+                Icon(Icons.swap_horiz_rounded, color: AppTheme.warning),
+                const SizedBox(width: 10),
+                const Expanded(
+                  child: Text(
+                    'Some advances were entered in Accounts as Receipt vouchers, so Billing cannot set them off. '
+                    'Convert them to Billing payments.',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                ElevatedButton(
+                  key: const Key('check-convert'),
+                  style: ElevatedButton.styleFrom(minimumSize: const Size(0, 40)),
+                  onPressed: _applying ? null : _convert,
+                  child: Text(_applying ? 'Converting…' : 'Convert'),
                 ),
               ]),
             ),

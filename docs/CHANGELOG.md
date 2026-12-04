@@ -11,6 +11,7 @@ Format: `[YYYY-MM-DD] type: description`
   in the books but is never set off, so the bill stayed Issued/unpaid, kept earning interest and showed in defaulters.
 - **What** - the Payment check now names these bills `books_only_advance` and tells the manager to cancel the voucher and record
   the money in Online Payments or Import advances, which settles the bill.
+- **Convert** - one tap on the Payment check (`POST /billing/online-payments/society/{id}/convert-voucher-advances`, `?dry_run=true` to preview) cancels each plain advance voucher (one bank/cash line, one Members' Dues line, open year) and records the same money as a Billing payment, which is set off against the flat's bills. Other vouchers are listed as skipped.
 
 ---
 

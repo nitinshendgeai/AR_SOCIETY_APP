@@ -11,7 +11,8 @@ owes something, so the person looking at the list does not have to open each fla
                       ("Apply advances") settles it
 - rejected            the only payments on the flat were rejected
 - books_only_advance  the advance was entered in Accounts as a Receipt voucher on Members' Dues, not recorded as a
-                      payment in Billing: the books show the flat in credit but Billing has nothing to set off
+                      payment in Billing: the books show the flat in credit but Billing has nothing to set off;
+                      "Convert" (voucher_advances.py) records it as a Billing payment and sets it off
 """
 from decimal import Decimal
 from typing import Dict, List
@@ -28,7 +29,7 @@ ZERO = Decimal("0.00")
 REASONS = {
     "not_set_off": "A payment is recorded for this flat with money not yet set off: use Apply advances",
     "books_only_advance": "The advance was entered as a Receipt voucher in Accounts, not as a payment in Billing: "
-                          "cancel that voucher and record it in Online Payments (or Import advances) so it is set off",
+                          "use Convert to record it in Billing so it is set off",
     "advance_short": "What was received covers only part of this bill",
     "set_off_elsewhere": "The flat's payments are already set off against its other bills",
     "rejected": "The only payments recorded for this flat were rejected",
