@@ -80,3 +80,21 @@ def test_a_rejected_payment_is_the_reason_and_residents_cannot_look(client, db):
     row = next(x for x in _check(client, h, cycle_id)["bills"] if x["flat_id"] == str(flat1.id))
     assert row["reason"] == "rejected"
     assert client.get(f"{B}/cycles/{cycle_id}/payment-check", headers=resident["headers"]).status_code == 403
+
+
+def test_an_advance_entered_as_a_receipt_voucher_in_accounts_is_named(client, db):
+    from datetime import date
+    from tests.accounts.test_accounts import API, _ledgers
+    society, flat1, _f2, manager, *_ = _rig(db, "pc5")
+    h, sid = manager["headers"], str(society.id)
+    L = _ledgers(client, h, sid)
+    r = client.post(f"{API}/vouchers", headers=h, json={
+        "society_id": sid, "voucher_type": "receipt", "voucher_date": str(date.today()),
+        "entries": [{"account_id": L["bank"]["id"], "debit": "10000"},
+                    {"account_id": L["members_dues"]["id"], "credit": "10000", "flat_id": str(flat1.id)}]})
+    assert r.status_code == 201, r.text
+    cycle_id = _issued_cycle(client, h, society)
+    out = _check(client, h, cycle_id)
+    reasons = {r["flat_id"]: r["reason"] for r in out["bills"]}
+    assert reasons[str(flat1.id)] == "books_only_advance"
+    assert out["summary"]["paid"] == 0 and len(out["bills"]) == 2

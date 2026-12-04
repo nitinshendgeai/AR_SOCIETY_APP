@@ -2,6 +2,16 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-04 (Payment check: advance entered only in Accounts)
+
+### fix: say why a bill is unpaid when the advance was entered as a Receipt voucher
+
+- **Why** - a bill is paid only when a *payment recorded in Billing* (Online Payments / Import advances) is set off against it. An
+  advance entered in Accounts as a Receipt voucher on Members' Dues (allowed for a flat with no unpaid bills) shows as a credit
+  in the books but is never set off, so the bill stayed Issued/unpaid, kept earning interest and showed in defaulters.
+- **What** - the Payment check now names these bills `books_only_advance` and tells the manager to cancel the voucher and record
+  the money in Online Payments or Import advances, which settles the bill.
+
 ---
 
 ## 2026-11-24 (Round maintenance bills up to the next 50)
