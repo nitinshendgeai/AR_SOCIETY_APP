@@ -8,6 +8,8 @@ import 'package:ar_society_app/core/api/api_client.dart';
 import 'package:ar_society_app/core/router/app_router.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/providers/accounts_agent_providers.dart';
+import 'package:ar_society_app/features/dashboard/society_map.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/screens/maintenance_bill_detail_screen.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 
 // ── Data ─────────────────────────────────────────────────────────────────────
@@ -79,6 +81,8 @@ class AttentionItem {
 
 class DashboardOverview {
   final CollectionBlock? collection;
+  /// Every flat and how its bill in the latest cycle stands (null when there is no cycle yet).
+  final FlatMapBlock? map;
   final MoneyBlock? money;
   final int flats, occupied, vacant, residents, visitorsToday, visitorsInside;
   final bool hasOccupancy, hasToday, hasStaff;
@@ -93,6 +97,7 @@ class DashboardOverview {
 
   DashboardOverview.fromJson(Map<String, dynamic> j)
       : collection = j['collection'] == null ? null : CollectionBlock(j['collection'] as Map<String, dynamic>),
+        map = j['map'] == null ? null : FlatMapBlock.fromJson(j['map'] as Map<String, dynamic>),
         money = j['money'] == null ? null : MoneyBlock(j['money'] as Map<String, dynamic>),
         hasOccupancy = j['occupancy'] != null,
         flats = ((j['occupancy'] as Map?)?['flats'] as num?)?.toInt() ?? 0,
@@ -207,12 +212,15 @@ class _Body extends StatelessWidget {
     // A block the server failed to compute is reported as such - never drawn as "no billing cycle yet" or "all clear".
     final Widget collection = o.failed('collection')
         ? _SectionError(title: 'Maintenance collection', onRetry: onRetry)
-        : _CollectionCard(c: o.collection);
+        : (o.collection != null && o.map != null)
+            ? _Hero(c: o.collection!, map: o.map!, societyId: societyId)
+            : _CollectionCard(c: o.collection);
     final Widget attention = o.failed('attention')
         ? _SectionError(title: 'Needs attention', onRetry: onRetry)
         : _AttentionCard(items: o.attention, societyId: societyId);
     return LayoutBuilder(builder: (context, box) {
-      final wide = box.maxWidth >= 860;
+      final hero = collection is _Hero;
+      final wide = box.maxWidth >= 860 && !hero;
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (wide)
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -486,6 +494,74 @@ class _Key extends StatelessWidget {
         const SizedBox(width: 5),
         Text(label, style: TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
       ]);
+}
+
+// ── The hero: the collection ring beside a map of every flat ─────────────────
+
+class _Hero extends StatelessWidget {
+  final CollectionBlock c;
+  final FlatMapBlock map;
+  final String societyId;
+  const _Hero({required this.c, required this.map, required this.societyId});
+
+  void _open(BuildContext context, MapFlat f) {
+    if (f.billId == null) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('Flat ${f.number} has no bill in ${map.cycleName}.')));
+      return;
+    }
+    Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => MaintenanceBillDetailScreen(billId: f.billId!, societyId: societyId, canManage: true)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ringPanel = Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
+      Text(c.cycleName, style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary)),
+      const SizedBox(height: 10),
+      CollectionRing(percent: c.percent),
+      const SizedBox(height: 12),
+      Text(_inr(c.collected), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppTheme.textPrimary)),
+      Text('of ${_inr(c.billed)} billed', style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary)),
+      const SizedBox(height: 12),
+      Wrap(alignment: WrapAlignment.center, spacing: 18, runSpacing: 6, children: [
+        _Fact('Outstanding', _inr(c.outstanding), c.outstanding > 0 ? AppTheme.error : AppTheme.textPrimary),
+        _Fact('Bills paid', '${c.paidBills} of ${c.bills}', AppTheme.textPrimary),
+        if (c.overdueBills > 0) _Fact('Overdue', '${c.overdueBills}', AppTheme.error),
+      ]),
+      if (c.draftBills > 0) ...[
+        const SizedBox(height: 10),
+        Text('${_n(c.draftBills, 'bill is', 'bills are')} made but not issued yet, so not counted here.',
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.3)),
+      ],
+      if (c.trend.length > 1) ...[
+        const SizedBox(height: 16),
+        _TrendBars(points: c.trend),
+      ],
+    ]);
+    final mapPanel = SocietyMap(map: map, onTapFlat: (f) => _open(context, f));
+    return _Frame(
+      title: 'Maintenance collection',
+      trailing: TextButton(onPressed: () => context.go(AppRoutes.maintenanceBilling), child: const Text('Billing')),
+      child: LayoutBuilder(builder: (context, box) {
+        if (box.maxWidth >= 720) {
+          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 280, child: ringPanel),
+            const SizedBox(width: 24),
+            Expanded(child: mapPanel),
+          ]);
+        }
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          ringPanel,
+          const SizedBox(height: 18),
+          const Divider(height: 1),
+          const SizedBox(height: 14),
+          mapPanel,
+        ]);
+      }),
+    );
+  }
 }
 
 // ── Needs attention ──────────────────────────────────────────────────────────
