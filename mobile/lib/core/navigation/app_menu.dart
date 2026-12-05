@@ -37,8 +37,12 @@ const appMenuCategories = [
   AppMenuCategory('People & Residents', Icons.people_alt_rounded, [
     AppMenuItem('residents', 'Residents', Icons.people_outline_rounded, AppRoutes.residentsList),
     AppMenuItem('tenants', 'Tenants', Icons.groups_2_outlined, AppRoutes.tenantsList),
+    AppMenuItem('share_register', 'Share Register', Icons.card_membership_rounded, AppRoutes.shareRegister),
+    AppMenuItem('transfers', 'Transfers & NOC', Icons.swap_horiz_rounded, AppRoutes.transfers),
+    AppMenuItem('agm_manager', 'AGM & Notices', Icons.gavel_rounded, AppRoutes.agm),
     AppMenuItem('pending_resident_changes', 'Pending Resident Changes', Icons.fact_check_outlined, AppRoutes.pendingResidentChanges),
     AppMenuItem('staff', 'Staff', Icons.badge_rounded, AppRoutes.staffHome),
+    AppMenuItem('payroll', 'Payroll', Icons.payments_rounded, AppRoutes.payroll),
   ]),
   // Wings and flats are everyday records (who lives where, what is vacant), not
   // just first-time setup, so they sit in the menu rather than only behind the

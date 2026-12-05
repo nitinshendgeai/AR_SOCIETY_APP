@@ -12,6 +12,10 @@ from app.modules.visitor.routes.visitor     import router as visitor_router
 from app.modules.complaint.routes.complaint import router as complaint_router
 from app.modules.amenity.routes.amenity     import router as amenity_router
 from app.modules.shops.routes.shop          import router as shops_router
+from app.modules.shares.routes.shares       import router as shares_router
+from app.modules.transfers.routes.transfers import router as transfers_router
+from app.modules.agm.routes.agm import router as agm_router
+from app.modules.payroll.routes.payroll import router as payroll_runs_router
 from app.modules.dashboard.routes.dashboard import router as dashboard_router
 from app.modules.automation.routes.automation import router as automation_router
 from app.modules.governance.routes.governance import router as governance_router
@@ -55,6 +59,10 @@ api_router.include_router(visitor_router)
 api_router.include_router(complaint_router)
 api_router.include_router(amenity_router)
 api_router.include_router(shops_router)
+api_router.include_router(shares_router)
+api_router.include_router(transfers_router)
+api_router.include_router(agm_router)
+api_router.include_router(payroll_runs_router)
 api_router.include_router(dashboard_router)
 api_router.include_router(automation_router)
 api_router.include_router(governance_router)

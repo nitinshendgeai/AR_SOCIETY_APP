@@ -9,7 +9,7 @@ UserEntity _user(List<String> roles) => UserEntity(
 
 // Every form code a society admin is granted, i.e. the full menu.
 const _everything = {
-  'platform_admin', 'residents', 'tenants', 'pending_resident_changes', 'staff', 'setup_wizard', 'shops',
+  'platform_admin', 'residents', 'tenants', 'pending_resident_changes', 'staff', 'setup_wizard', 'shops', 'share_register', 'transfers', 'agm_manager', 'payroll',
   'parking_management', 'assets', 'visitors', 'parcels', 'domestic_help', 'complaints', 'notices', 'amenities',
   'meetings', 'polls', 'documents', 'certificates', 'manager_checklist', 'checklist_templates', 'inventory', 'vendors',
   'vendor_master', 'maintenance_billing', 'maintenance_elements', 'online_payments', 'defaulters', 'vendor_bills',

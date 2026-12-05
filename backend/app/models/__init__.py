@@ -38,6 +38,20 @@ from app.modules.amenity.models.amenity import (
 # Shops module
 from app.modules.shops.models.shop import Shop
 
+# Share register (certificates, nominees)
+from app.modules.shares.models.shares import ShareCertificate, ShareNominee
+
+# Transfer applications (transfer, NOC and share move)
+from app.modules.transfers.models.transfers import (
+    TransferSettings, TransferApplication, TransferChecklistItem, TransferEvent,
+)
+from app.modules.agm.models.agm import (
+    MeetingRules, MeetingNotice, NoticeDispatch, MeetingProxy, FlatAttendance,
+)
+from app.modules.payroll.models.payroll import (
+    PayrollSettings, StaffAdvance, PayrollRun, Payslip, PayslipAdvanceLine,
+)
+
 # Automatic tasks
 from app.modules.automation.models.automation import SocietyAutomation, ScheduledJobRun
 
