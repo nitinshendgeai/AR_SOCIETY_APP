@@ -147,3 +147,7 @@ cannot be executed locally; they are called out in the implementation report as 
 | Executing a stale correction | fingerprint + row lock + one-shot status transition |
 | Voucher edit re-enters approval | intentional: reuse existing workflow, executor result reported honestly |
 | SQLite vs PostgreSQL differences | portable constructs only; Postgres-only locking guarded by dialect check |
+
+---
+
+See also: [the accounting skill](ACCOUNTS_AGENT_ACCOUNTING_SKILL.md): how the agent sorts an entry it is given.

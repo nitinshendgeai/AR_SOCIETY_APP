@@ -5,6 +5,9 @@ import 'package:ar_society_app/features/accounts_agent/data/legal_api.dart';
 final legalApiProvider = Provider<LegalApi>((_) => LegalApi());
 final assistApiProvider = Provider<AssistApi>((_) => AssistApi());
 
+/// Every entry type the Accounts Agent can sort (kept for the session: it does not change).
+final entryTreatmentsProvider = FutureProvider<List<EntryTreatment>>((ref) => ref.watch(assistApiProvider).entryTreatments());
+
 final complianceOverviewProvider = FutureProvider.autoDispose<ComplianceOverview>((ref) => ref.watch(legalApiProvider).overview());
 final legalDocumentsProvider = FutureProvider.autoDispose<List<LegalDocument>>((ref) => ref.watch(legalApiProvider).documents());
 final legalRulesProvider = FutureProvider.autoDispose<List<LegalRule>>((ref) => ref.watch(legalApiProvider).rules());
