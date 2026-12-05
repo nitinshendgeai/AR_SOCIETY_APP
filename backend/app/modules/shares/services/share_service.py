@@ -136,8 +136,10 @@ class ShareService:
         self.db.refresh(cert)
         return self._cert_out(cert)
 
-    def transfer(self, cert_id: UUID, data: CertificateTransfer, user: User, request=None) -> CertificateOut:
-        """Close a certificate as transferred and issue the new holder's certificate in its place, in one step."""
+    def transfer(self, cert_id: UUID, data: CertificateTransfer, user: User, request=None,
+                 commit: bool = True) -> CertificateOut:
+        """Close a certificate as transferred and issue the new holder's certificate in its place, in one step.
+        With `commit=False` the caller owns the transaction (a transfer application completing as a whole)."""
         old = self._get_cert(cert_id, user)
         self._require_in_force(old)
         if data.issue_date < old.issue_date:
@@ -153,8 +155,11 @@ class ShareService:
         old.replaced_by_id = new.id
         self._audit(AuditAction.UPDATE, old, "ShareCertificate", user, request,
                     new_values={"status": "transferred", "to": data.holder_name, "new_certificate": new.certificate_number})
-        self.db.commit()
-        self.db.refresh(new)
+        if commit:
+            self.db.commit()
+            self.db.refresh(new)
+        else:
+            self.db.flush()
         return self._cert_out(new)
 
     @staticmethod

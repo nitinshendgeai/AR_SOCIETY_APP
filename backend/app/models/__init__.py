@@ -41,6 +41,11 @@ from app.modules.shops.models.shop import Shop
 # Share register (certificates, nominees)
 from app.modules.shares.models.shares import ShareCertificate, ShareNominee
 
+# Transfer applications (transfer, NOC and share move)
+from app.modules.transfers.models.transfers import (
+    TransferSettings, TransferApplication, TransferChecklistItem, TransferEvent,
+)
+
 # Automatic tasks
 from app.modules.automation.models.automation import SocietyAutomation, ScheduledJobRun
 
