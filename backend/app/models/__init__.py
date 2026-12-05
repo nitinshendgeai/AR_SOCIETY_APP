@@ -48,6 +48,9 @@ from app.modules.transfers.models.transfers import (
 from app.modules.agm.models.agm import (
     MeetingRules, MeetingNotice, NoticeDispatch, MeetingProxy, FlatAttendance,
 )
+from app.modules.payroll.models.payroll import (
+    PayrollSettings, StaffAdvance, PayrollRun, Payslip, PayslipAdvanceLine,
+)
 
 # Automatic tasks
 from app.modules.automation.models.automation import SocietyAutomation, ScheduledJobRun
