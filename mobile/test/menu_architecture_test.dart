@@ -23,7 +23,7 @@ import 'package:ar_society_app/features/visitor/presentation/providers/visitor_p
 // Form codes each seeded role is granted by default (mirrors FORM_ROLE_GRANTS in backend/app/core/rbac_seed.py).
 const _member = ['meetings', 'polls', 'documents', 'certificates', 'parcels', 'domestic_help', 'visitors', 'complaints', 'notices', 'amenities'];
 const _adminCommittee = [
-  'residents', 'tenants', 'shops', 'share_register', 'transfers', 'agm_manager', 'payroll', 'structural_audit', 'automation', 'society_settings', 'pending_resident_changes', 'parking_management',
+  'residents', 'tenants', 'shops', 'share_register', 'transfers', 'agm_manager', 'payroll', 'structural_audit', 'special_levy', 'automation', 'society_settings', 'pending_resident_changes', 'parking_management',
   'setup_wizard', 'manager_checklist', 'checklist_templates', 'online_payments', 'bank_reconciliation', 'vendor_bills',
   'vendors', 'vendor_master', 'maintenance_billing', 'maintenance_elements', 'accounts', 'defaulters', 'assets', 'inventory', 'staff',
 ];
@@ -58,7 +58,7 @@ void main() {
           "Manager's Checklist", 'Checklist Templates', 'Stores', 'Lights check', 'Gym attendance', 'Vendors & Work', 'Vendor Master',
         ],
         'Finance & Maintenance': [
-          'Maintenance Billing', 'Maintenance Elements', 'Online Payments', 'Defaulters', 'Advance Report', 'Vendor Bills', 'Bank Reconciliation',
+          'Maintenance Billing', 'Maintenance Elements', 'Online Payments', 'Defaulters', 'Advance Report', 'Vendor Bills', 'Bank Reconciliation', 'Special Levy',
         ],
         'Accounts & Financial Reports': [
           'Accounts', 'Day Book', 'Cash & Bank Book', "Members' Ledger", 'Financial Statements', 'Registers',
@@ -74,7 +74,7 @@ void main() {
 
     test('no duplicate labels, routes or icons; every item has a route', () {
       final items = [for (final c in appMenuCategories) ...c.items];
-      expect(items.length, 56); // the Accounts group lists the main books and reports; the Gym's attendance book was added
+      expect(items.length, 57); // the Accounts group lists the main books and reports; the Gym's attendance book was added
       expect(items.map((i) => i.label).toSet().length, items.length, reason: 'duplicate label');
       expect(items.map((i) => i.route).toSet().length, items.length, reason: 'duplicate route');
       expect(items.map((i) => i.icon.codePoint).toSet().length, items.length, reason: 'duplicate icon');
@@ -117,7 +117,7 @@ void main() {
         'Accounts & Financial Reports', 'Administration & Settings',
       ]);
       expect(t['Administration & Settings'], contains('Users & Roles'));
-      expect(t.values.expand((x) => x).length, 51);
+      expect(t.values.expand((x) => x).length, 52);
     });
 
     test('Committee has no Users, Permission Matrix or Forms Matrix', () {
