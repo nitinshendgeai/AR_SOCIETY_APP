@@ -57,6 +57,7 @@ const Map<String, Map<String, String>> kTranslations = {
   'Setup Wizard': {'hi': 'सेटअप विज़ार्ड', 'mr': 'सेटअप विझार्ड'},
   'Share Register': {'hi': 'शेयर रजिस्टर', 'mr': 'भाग नोंदवही'},
   'Transfers & NOC': {'hi': 'हस्तांतरण और एनओसी', 'mr': 'हस्तांतर व एनओसी'},
+  'Structural Audit': {'hi': 'संरचनात्मक ऑडिट', 'mr': 'स्ट्रक्चरल ऑडिट'},
   'Payroll': {'hi': 'वेतन', 'mr': 'पगार'},
   'AGM & Notices': {'hi': 'आम सभा और सूचनाएँ', 'mr': 'सर्वसाधारण सभा व नोटीस'},
   'Shops': {'hi': 'दुकानें', 'mr': 'दुकाने'},

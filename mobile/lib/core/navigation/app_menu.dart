@@ -53,6 +53,7 @@ const appMenuCategories = [
     AppMenuItem('shops', 'Shops', Icons.storefront_rounded, AppRoutes.shops),
     AppMenuItem('parking_management', 'Parking Management', Icons.local_parking_rounded, AppRoutes.parkingManagement),
     AppMenuItem('assets', 'Assets', Icons.inventory_2_rounded, AppRoutes.assets),
+    AppMenuItem('structural_audit', 'Structural Audit', Icons.foundation_rounded, AppRoutes.structuralAudit),
   ]),
   AppMenuCategory('Community & Services', Icons.diversity_3_rounded, [
     AppMenuItem('visitors', 'Visitors', Icons.meeting_room_rounded, AppRoutes.visitorsMy),

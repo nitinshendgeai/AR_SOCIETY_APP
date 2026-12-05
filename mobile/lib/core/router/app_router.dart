@@ -16,6 +16,7 @@ import 'package:ar_society_app/features/share_register/presentation/screens/shar
 import 'package:ar_society_app/features/transfers/presentation/screens/transfers_screen.dart';
 import 'package:ar_society_app/features/agm/presentation/screens/agm_screen.dart';
 import 'package:ar_society_app/features/payroll/presentation/screens/payroll_screen.dart';
+import 'package:ar_society_app/features/structural_audit/presentation/screens/structural_audit_screen.dart';
 import 'package:ar_society_app/features/billing/presentation/screens/advance_import_screen.dart';
 import 'package:ar_society_app/features/shops/presentation/screens/shops_import_screen.dart';
 import 'package:ar_society_app/features/society_structure/presentation/screens/flat_possession_import_screen.dart';
@@ -344,6 +345,7 @@ class AppRoutes {
   static const transfers          = '/transfers';
   static const agm                = '/agm';
   static const payroll            = '/payroll';
+  static const structuralAudit    = '/structural-audit';
   static const shopsImport        = '/shops/import';
   static const automation         = '/automation';
   static const meetings           = '/meetings';
@@ -788,6 +790,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(path: AppRoutes.transfers, builder: (_, __) => const TransfersScreen()),
           GoRoute(path: AppRoutes.agm, builder: (_, __) => const AgmScreen()),
           GoRoute(path: AppRoutes.payroll, builder: (_, __) => const PayrollScreen()),
+          GoRoute(path: AppRoutes.structuralAudit, builder: (_, __) => const StructuralAuditScreen()),
           GoRoute(path: AppRoutes.automation, builder: (_, __) => const AutomationScreen()),
           GoRoute(path: AppRoutes.meetings, builder: (_, __) => const MeetingsScreen()),
           GoRoute(path: AppRoutes.committee, builder: (_, __) => const CommitteeScreen()),

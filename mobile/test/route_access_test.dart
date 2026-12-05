@@ -21,7 +21,7 @@ import 'package:ar_society_app/features/users/presentation/providers/user_provid
 // Form codes each seeded role is granted by default (mirrors FORM_ROLE_GRANTS in backend/app/core/rbac_seed.py).
 const _member = ['meetings', 'polls', 'documents', 'certificates', 'parcels', 'domestic_help', 'visitors', 'complaints', 'notices', 'amenities'];
 const _adminCommittee = [
-  'residents', 'tenants', 'shops', 'share_register', 'transfers', 'agm_manager', 'payroll', 'automation', 'society_settings', 'pending_resident_changes', 'parking_management',
+  'residents', 'tenants', 'shops', 'share_register', 'transfers', 'agm_manager', 'payroll', 'structural_audit', 'automation', 'society_settings', 'pending_resident_changes', 'parking_management',
   'setup_wizard', 'manager_checklist', 'checklist_templates', 'online_payments', 'bank_reconciliation', 'vendor_bills',
   'vendors', 'vendor_master', 'maintenance_billing', 'maintenance_elements', 'accounts', 'defaulters', 'assets', 'inventory', 'staff',
 ];
@@ -99,6 +99,7 @@ void main() {
       '/transfers': 'transfers',
       '/agm': 'agm_manager',
       '/payroll': 'payroll',
+      '/structural-audit': 'structural_audit',
       '/automation': 'automation',
       '/accounts?tab=cash': 'accounts',               // a query string does not matter
       '/accounts/': 'accounts',
