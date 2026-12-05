@@ -18,6 +18,7 @@ import 'package:ar_society_app/features/agm/presentation/screens/agm_screen.dart
 import 'package:ar_society_app/features/payroll/presentation/screens/payroll_screen.dart';
 import 'package:ar_society_app/features/structural_audit/presentation/screens/structural_audit_screen.dart';
 import 'package:ar_society_app/features/dues_recovery/presentation/screens/dues_recovery_screen.dart';
+import 'package:ar_society_app/features/fd_register/presentation/screens/fd_register_screen.dart';
 import 'package:ar_society_app/features/levy/presentation/screens/levy_screen.dart';
 import 'package:ar_society_app/features/billing/presentation/screens/advance_import_screen.dart';
 import 'package:ar_society_app/features/shops/presentation/screens/shops_import_screen.dart';
@@ -350,6 +351,7 @@ class AppRoutes {
   static const structuralAudit    = '/structural-audit';
   static const specialLevy        = '/special-levy';
   static const duesRecovery       = '/dues-recovery';
+  static const fdRegister         = '/fd-register';
   static const shopsImport        = '/shops/import';
   static const automation         = '/automation';
   static const meetings           = '/meetings';
@@ -797,6 +799,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(path: AppRoutes.structuralAudit, builder: (_, __) => const StructuralAuditScreen()),
           GoRoute(path: AppRoutes.specialLevy, builder: (_, __) => const LevyScreen()),
           GoRoute(path: AppRoutes.duesRecovery, builder: (_, __) => const DuesRecoveryScreen()),
+          GoRoute(path: AppRoutes.fdRegister, builder: (_, __) => const FdRegisterScreen()),
           GoRoute(path: AppRoutes.automation, builder: (_, __) => const AutomationScreen()),
           GoRoute(path: AppRoutes.meetings, builder: (_, __) => const MeetingsScreen()),
           GoRoute(path: AppRoutes.committee, builder: (_, __) => const CommitteeScreen()),
