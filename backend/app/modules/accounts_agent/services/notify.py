@@ -67,6 +67,15 @@ def notify_proposal_needs_approval(db: Session, society_id: UUID, proposal) -> i
                  ntype=NotificationType.APPROVAL, action_url=f"/accounts-agent/proposals/{proposal.id}")
 
 
+def notify_correction_prepared(db: Session, society_id: UUID, finding: AgentFinding, proposal) -> int:
+    """The agent found a certain error and has the correction ready: one alert with both, a tap from the approval."""
+    return _send(db, society_id, f"Accounts Agent: {finding.title}, correction ready"[:200],
+                 f"{finding.transaction_ref or 'A transaction'}: {finding.title}. The agent prepared this correction for you "
+                 f"to approve: {proposal.title}. Nothing changes until someone approves it.",
+                 f"correction-ready:{proposal.id}", ntype=NotificationType.APPROVAL,
+                 action_url=f"/accounts-agent/proposals/{proposal.id}", push=finding.severity in ("CRITICAL", "HIGH"))
+
+
 def notify_proposal_decided(db: Session, society_id: UUID, proposal, outcome: str, actor_id: UUID) -> int:
     return _send(db, society_id, f"Accounts Agent: proposal {outcome}", f"The proposal '{proposal.title}' was {outcome}.",
                  f"proposal-{outcome}:{proposal.id}", ntype=NotificationType.INFO,

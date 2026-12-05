@@ -471,6 +471,8 @@ class AgentProposal {
 
 class AgentSettings {
   final bool monitoringEnabled;
+  /// When the agent is certain an entry is wrong it prepares the correction itself, for one person to approve.
+  final bool autoPrepareCorrections;
   final String notifyMinSeverity;
   final double zThreshold;
   final double recurringTolerancePct;
@@ -491,6 +493,7 @@ class AgentSettings {
   final String aiPlanPeriod; // 'month' | 'trial'
   const AgentSettings({
     required this.monitoringEnabled,
+    this.autoPrepareCorrections = true,
     required this.notifyMinSeverity,
     required this.zThreshold,
     required this.recurringTolerancePct,
@@ -508,6 +511,7 @@ class AgentSettings {
   });
   factory AgentSettings.fromJson(Map<String, dynamic> j) => AgentSettings(
         monitoringEnabled: j['monitoring_enabled'] as bool? ?? true,
+        autoPrepareCorrections: j['auto_prepare_corrections'] as bool? ?? true,
         notifyMinSeverity: j['notify_min_severity'] as String? ?? 'HIGH',
         zThreshold: _d(j['z_threshold']),
         recurringTolerancePct: _d(j['recurring_tolerance_pct']),
@@ -674,8 +678,9 @@ class AccountsAgentApi {
   Future<AgentDashboard> dashboard() async => AgentDashboard.fromJson(_m(await _dio.get('$_base/dashboard')));
   Future<AgentSettings> settings() async => AgentSettings.fromJson(_m(await _dio.get('$_base/settings')));
 
-  Future<AgentSettings> updateSettings({double? zThreshold, double? recurringTolerancePct, int? duplicateWindowDays, String? notifyMinSeverity, String? aiProvider, int? aiMonthlyTokenBudget}) async =>
+  Future<AgentSettings> updateSettings({double? zThreshold, double? recurringTolerancePct, int? duplicateWindowDays, String? notifyMinSeverity, String? aiProvider, int? aiMonthlyTokenBudget, bool? autoPrepareCorrections}) async =>
       AgentSettings.fromJson(_m(await _dio.put('$_base/settings', data: {
+        if (autoPrepareCorrections != null) 'auto_prepare_corrections': autoPrepareCorrections,
         if (aiProvider != null) 'llm_provider': aiProvider,
         if (aiMonthlyTokenBudget != null) 'ai_monthly_token_budget': aiMonthlyTokenBudget,
         if (zThreshold != null) 'z_threshold': zThreshold,

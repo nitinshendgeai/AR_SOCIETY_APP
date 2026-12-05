@@ -20,7 +20,8 @@ DELAY_AFTER = timedelta(minutes=5)
 
 
 def settings_dict(s: AgentSettings) -> dict:
-    return {"monitoring_enabled": s.monitoring_enabled, "notify_min_severity": s.notify_min_severity,
+    return {"monitoring_enabled": s.monitoring_enabled, "auto_prepare_corrections": s.auto_prepare_corrections is not False,
+            "notify_min_severity": s.notify_min_severity,
             "z_threshold": s.z_threshold, "recurring_tolerance_pct": s.recurring_tolerance_pct,
             "duplicate_window_days": s.duplicate_window_days, "llm_provider": s.llm_provider,
             "ai_monthly_token_budget": s.ai_monthly_token_budget if s.ai_monthly_token_budget is not None else 300000,

@@ -151,3 +151,11 @@ cannot be executed locally; they are called out in the implementation report as 
 ---
 
 See also: [the accounting skill](ACCOUNTS_AGENT_ACCOUNTING_SKILL.md): how the agent sorts an entry it is given.
+See also: **corrections prepared automatically.** When a finding is *confirmed* by the accounting rules (`finding_class =
+confirmed_validation_failure`, e.g. R-DUP-01/02), `services/proposals.py: auto_prepare` creates its correction proposal itself
+(`created_by` is empty: prepared by the agent) and announces finding and fix together (`notify_correction_prepared`). Called by the
+worker after each batch, and by `maintenance()` for findings raised earlier (`auto_prepare_backlog`, idempotent). A suspicion is never
+auto-prepared; a finding that already had any proposal (even a rejected one) is not prepared again; a society can switch it off
+(`accounts_agent_settings.auto_prepare_corrections`). Approval is unchanged: one authorised person, explicit confirmation, fingerprint
+check, closed-year locks, audit log.
+

@@ -110,7 +110,11 @@ def _remediation(db: Session, society_id: UUID, f: AgentFinding, user: User) -> 
     return p
 
 
-def create_proposal(db: Session, society_id: UUID, finding_id: UUID, user: User) -> AgentProposal:
+def create_proposal(db: Session, society_id: UUID, finding_id: UUID, user: Optional[User], *,
+                    auto: bool = False) -> AgentProposal:
+    """Prepare the correction for a finding. `user` is the person who asked for it; with `auto` the agent prepared it
+    itself (no person: any administrator or committee member may approve it, and the approvers are told by the caller)."""
+    uid = user.id if user is not None else None
     f = _get_finding(db, society_id, finding_id)
     if (f.dedupe_key or "").startswith("SCAN:"):
         if db.query(AgentProposal.id).filter(AgentProposal.finding_id == f.id, AgentProposal.status == "PENDING").first():
@@ -162,20 +166,85 @@ def create_proposal(db: Session, society_id: UUID, finding_id: UUID, user: User)
     else:
         raise HTTPException(422, "No correction can be derived automatically for this finding. Review it and mark it "
                                  "resolved or ignored, or correct the voucher manually in Accounts.")
+    if auto:
+        text = "The agent found this and prepared the correction for you to approve. " + text
     p = AgentProposal(society_id=society_id, finding_id=f.id, voucher_id=v.id, action_type=action,
                       status="PENDING", voucher_fingerprint=state_fingerprint(v), title=title, explanation=text,
-                      before_values=before, after_values=after, impact=impact, executable=executable, created_by=user.id)
+                      before_values=before, after_values=after, impact=impact, executable=executable, created_by=uid)
     db.add(p)
     f.status = "UNDER_REVIEW" if f.status == "NEW" else f.status
     db.flush()
-    audit.record(db, society_id, "proposal_created", "proposal", p.id, user.id, {"finding": str(f.id), "action": action})
+    audit.record(db, society_id, "proposal_created", "proposal", p.id, uid,
+                 {"finding": str(f.id), "action": action, **({"prepared_by_agent": True} if auto else {})})
     db.commit()
-    try:
-        from app.modules.accounts_agent.services import notify
-        notify.notify_proposal_needs_approval(db, society_id, p)
-    except Exception:  # noqa: BLE001
-        db.rollback()
+    if not auto:                                   # an automatic one is announced together with its finding
+        try:
+            from app.modules.accounts_agent.services import notify
+            notify.notify_proposal_needs_approval(db, society_id, p)
+        except Exception:  # noqa: BLE001
+            db.rollback()
     return p
+
+
+# ── Corrections the agent prepares by itself ────────────────────────────────────────────────────────────────────
+#
+# When the agent is CERTAIN an entry is wrong (a finding the accounting rules confirm: an exact duplicate), it prepares
+# the correction itself instead of waiting to be asked. It still changes nothing: the proposal waits for one authorised
+# person to approve it, and the usual checks run at approval (the voucher unchanged since, closed years, audit log).
+# A suspicion (a statistical outlier, a possible duplicate) is never turned into a correction on its own.
+
+AUTO_PREPARE_CLASS = "confirmed_validation_failure"
+
+
+def auto_preparable(db: Session, f: AgentFinding) -> bool:
+    """A certain finding, still new, on a voucher of this society, that has never had a proposal (a rejected or stale one
+    is the person's answer and is not asked again)."""
+    return (f.finding_class == AUTO_PREPARE_CLASS and f.status == "NEW" and f.voucher_id is not None
+            and not (f.dedupe_key or "").startswith("SCAN:")
+            and not db.query(AgentProposal.id).filter(AgentProposal.finding_id == f.id).first())
+
+
+def auto_prepare(db: Session, society_id: UUID, findings: List[AgentFinding]) -> List[AgentProposal]:
+    """Prepare the correction for each certain finding that has one, and tell the approvers once (the finding and the fix
+    together). A finding with no automatic correction is left to the person. Never raises: this runs beside monitoring."""
+    from app.modules.accounts_agent.services import notify
+    from app.modules.accounts_agent.services.engine import get_settings
+    out: List[AgentProposal] = []
+    if get_settings(db, society_id).auto_prepare_corrections is False:      # the society turned it off
+        return out
+    for f in findings:
+        try:
+            if not auto_preparable(db, f):
+                continue
+            p = create_proposal(db, society_id, f.id, None, auto=True)
+        except HTTPException:                     # no correction can be derived (or the voucher is gone): leave it
+            db.rollback()
+            continue
+        except Exception:  # noqa: BLE001
+            db.rollback()
+            logger.exception("[accounts-agent] could not prepare a correction society=%s", society_id)
+            continue
+        out.append(p)
+        try:
+            notify.notify_correction_prepared(db, society_id, f, p)
+        except Exception:  # noqa: BLE001
+            db.rollback()
+    return out
+
+
+def auto_prepare_backlog(db: Session, limit: int = 50) -> int:
+    """Findings raised before this existed (or while it could not prepare) get their correction too. Idempotent."""
+    rows = (db.query(AgentFinding).filter(AgentFinding.status == "NEW", AgentFinding.finding_class == AUTO_PREPARE_CLASS,
+                                          AgentFinding.voucher_id.isnot(None))
+            .order_by(AgentFinding.created_at).limit(limit * 4).all())
+    by_society: dict = {}
+    for f in rows:
+        if auto_preparable(db, f):
+            by_society.setdefault(f.society_id, []).append(f)
+    n = 0
+    for sid, fs in by_society.items():
+        n += len(auto_prepare(db, sid, fs[:limit]))
+    return n
 
 
 def _get_proposal(db: Session, society_id: UUID, proposal_id: UUID, lock: bool = False) -> AgentProposal:
