@@ -38,6 +38,9 @@ from app.modules.amenity.models.amenity import (
 # Shops module
 from app.modules.shops.models.shop import Shop
 
+# Share register (certificates, nominees)
+from app.modules.shares.models.shares import ShareCertificate, ShareNominee
+
 # Automatic tasks
 from app.modules.automation.models.automation import SocietyAutomation, ScheduledJobRun
 
