@@ -122,6 +122,60 @@ class PlanRow {
         approvedOn = _date(j['approved_on']);
 }
 
+class PostResult {
+  final int posted, alreadyPosted, flats;
+  final double total;
+  PostResult.fromJson(Map<String, dynamic> j)
+      : posted = j['posted'] as int? ?? 0,
+        alreadyPosted = j['already_posted'] as int? ?? 0,
+        flats = j['flats'] as int? ?? 0,
+        total = _num(j['total']);
+}
+
+class TrackInstalment {
+  final int no;
+  final DateTime dueOn;
+  final double amount;
+  final String state, stateLabel;
+  final String? invoiceNumber;
+  TrackInstalment.fromJson(Map<String, dynamic> j)
+      : no = j['no'] as int,
+        dueOn = _date(j['due_on']) ?? DateTime.now(),
+        amount = _num(j['amount']),
+        state = j['state'] as String,
+        stateLabel = j['state_label'] as String? ?? '',
+        invoiceNumber = j['invoice_number'] as String?;
+}
+
+class TrackFlat {
+  final String flatId, label;
+  final double amount, settled, outstanding;
+  final List<TrackInstalment> instalments;
+  TrackFlat.fromJson(Map<String, dynamic> j)
+      : flatId = j['flat_id'] as String,
+        label = j['flat_label'] as String,
+        amount = _num(j['amount']),
+        settled = _num(j['settled']),
+        outstanding = _num(j['outstanding']),
+        instalments = [for (final i in j['instalments'] as List) TrackInstalment.fromJson(i as Map<String, dynamic>)];
+}
+
+class LevyTracking {
+  final double total, posted, billed, settled, outstanding, notPosted;
+  final String note;
+  final List<TrackFlat> flats;
+  LevyTracking.fromJson(Map<String, dynamic> j)
+      : total = _num(j['total']),
+        posted = _num(j['posted']),
+        billed = _num(j['billed']),
+        settled = _num(j['settled']),
+        outstanding = _num(j['outstanding']),
+        notPosted = _num(j['not_posted']),
+        note = j['note'] as String? ?? '',
+        flats = [for (final f in j['flats'] as List) TrackFlat.fromJson(f as Map<String, dynamic>)];
+  bool get fullyPosted => notPosted <= 0;
+}
+
 Map<String, dynamic> planBody({
   required String title,
   String? purpose,
@@ -177,4 +231,9 @@ class LevyApi {
       _plan(await _dio.post('/levy-plans/$id/approve', data: {'approved_on': apiDate(on), 'approval_reference': reference}));
 
   Future<LevyPlan> cancel(String id, String reason) async => _plan(await _dio.post('/levy-plans/$id/cancel', data: {'reason': reason}));
+
+  Future<PostResult> post(String id) async => PostResult.fromJson((await _dio.post('/levy-plans/$id/post')).data as Map<String, dynamic>);
+
+  Future<LevyTracking> tracking(String id) async =>
+      LevyTracking.fromJson((await _dio.get('/levy-plans/$id/tracking')).data as Map<String, dynamic>);
 }

@@ -162,3 +162,43 @@ class PlanRow(BaseModel):
     instalment_count: int
     first_due_on: date
     approved_on: Optional[date]
+
+
+class PostOut(BaseModel):
+    posted: int            # charges newly raised by this call
+    already_posted: int    # charges that were already there
+    flats: int
+    total: Decimal         # sum of all this plan's live charges
+
+
+class TrackInstalment(BaseModel):
+    no: int
+    due_on: date
+    amount: Decimal
+    state: str             # not_posted | pending | billed | partly_paid | paid | withdrawn
+    state_label: str
+    invoice_number: Optional[str] = None
+    bill_total: Optional[Decimal] = None
+    bill_paid: Optional[Decimal] = None
+
+
+class TrackFlat(BaseModel):
+    flat_id: UUID
+    flat_label: str
+    amount: Decimal
+    settled: Decimal       # instalments whose bill is fully paid
+    outstanding: Decimal
+    instalments: List[TrackInstalment]
+
+
+class TrackOut(BaseModel):
+    plan_id: UUID
+    status: str
+    total: Decimal
+    posted: Decimal
+    billed: Decimal
+    settled: Decimal
+    outstanding: Decimal
+    not_posted: Decimal
+    flats: List[TrackFlat]
+    note: str

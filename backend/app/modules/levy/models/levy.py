@@ -1,8 +1,8 @@
 """Special levy plans: what a society needs to raise for a major repair or project, and each flat's share.
 
 A plan is a draft while it is worked out (the figures are recalculated from the flats each time it is read). Approving it,
-on the strength of a general body resolution, freezes each flat's share. Posting the levy into maintenance bills is not
-part of this module."""
+on the strength of a general body resolution, freezes each flat's share. The levy is then posted to the flats as one-off
+charges (billing FlatCharge, source 'levy'), which the maintenance bills pick up; nothing extra is stored here."""
 from sqlalchemy import Column, Date, ForeignKey, Index, Integer, Numeric, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
