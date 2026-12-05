@@ -89,6 +89,7 @@ const appMenuCategories = [
     AppMenuItem('special_levy', 'Special Levy', Icons.price_change_rounded, AppRoutes.specialLevy),
     AppMenuItem('dues_recovery', 'Dues Recovery', Icons.mark_email_unread_rounded, AppRoutes.duesRecovery),
     AppMenuItem('fd_register', 'FD Register', Icons.lock_clock_rounded, AppRoutes.fdRegister),
+    AppMenuItem('cheque_register', 'Cheque Register', Icons.local_atm_rounded, AppRoutes.chequeRegister),
   ]),
   // The Accounts page lists every form, report and register (with a search box); the books and reports people open
   // most are also here so they are one click away and the menu search finds them. The keyboard Gateway of Accounts
