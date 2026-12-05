@@ -5,8 +5,12 @@ Revises: a7c9e1b3d5f8
 Create Date: 2026-12-05
 
 share_certificates: the certificates a society issues to members (one active number per society).
-share_nominees: the nominees a member names for the shares of a flat. Idempotent.
+share_nominees: the nominees a member names for the shares of a flat.
+Also registers the "share_register" screen and grants it to the admin and committee roles. Idempotent.
 """
+import uuid
+from datetime import datetime
+
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import UUID
@@ -15,6 +19,10 @@ revision      = 'b8d0f2a4c6e9'
 down_revision = 'a7c9e1b3d5f8'
 branch_labels = None
 depends_on    = None
+
+CODE, NAME = "share_register", "Share Register"
+DESCRIPTION = "Share certificates, the share ledger and members' nominees"
+_ROLES = ("Society Admin", "Committee Chairman", "Committee Secretary", "Committee Treasurer", "Committee Member")
 
 
 def _base():
@@ -79,10 +87,37 @@ def upgrade():
     for name, col in (('ix_share_nominees_society_id', 'society_id'), ('ix_share_nominees_flat_id', 'flat_id')):
         if name not in have:
             op.create_index(name, 'share_nominees', [col])
+    _register_form(bind)
+
+
+def _register_form(bind):
+    """Register the "share_register" screen and grant it to the admin and committee roles (as rbac_seed does)."""
+    now = datetime.utcnow()
+    row = bind.execute(sa.text("SELECT id FROM forms WHERE code = :c"), {"c": CODE}).first()
+    if row:
+        form_id = row[0]
+    else:
+        form_id = uuid.uuid4()
+        bind.execute(sa.text("""
+            INSERT INTO forms (id, code, name, description, created_at, updated_at, is_active)
+            VALUES (:id, :code, :name, :description, :now, :now, true)
+        """), {"id": form_id, "code": CODE, "name": NAME, "description": DESCRIPTION, "now": now})
+    missing = bind.execute(sa.text("""
+        SELECT r.id FROM roles r
+        WHERE r.name = ANY(:names)
+          AND NOT EXISTS (SELECT 1 FROM role_forms x WHERE x.role_id = r.id AND x.form_id = :form_id)
+    """), {"names": list(_ROLES), "form_id": form_id}).fetchall()
+    for (role_id,) in missing:
+        bind.execute(sa.text("""
+            INSERT INTO role_forms (id, role_id, form_id, created_at, updated_at, is_active)
+            VALUES (:id, :role_id, :form_id, :now, :now, true)
+        """), {"id": uuid.uuid4(), "role_id": role_id, "form_id": form_id, "now": now})
 
 
 def downgrade():
     bind = op.get_bind()
+    op.execute("DELETE FROM role_forms WHERE form_id IN (SELECT id FROM forms WHERE code = 'share_register')")
+    op.execute("DELETE FROM forms WHERE code = 'share_register'")
     tables = set(sa.inspect(bind).get_table_names())
     if 'share_nominees' in tables:
         op.drop_table('share_nominees')
