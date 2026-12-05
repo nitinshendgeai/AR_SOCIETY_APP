@@ -45,6 +45,9 @@ from app.modules.shares.models.shares import ShareCertificate, ShareNominee
 from app.modules.transfers.models.transfers import (
     TransferSettings, TransferApplication, TransferChecklistItem, TransferEvent,
 )
+from app.modules.agm.models.agm import (
+    MeetingRules, MeetingNotice, NoticeDispatch, MeetingProxy, FlatAttendance,
+)
 
 # Automatic tasks
 from app.modules.automation.models.automation import SocietyAutomation, ScheduledJobRun
