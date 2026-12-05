@@ -42,6 +42,7 @@ const appMenuCategories = [
     AppMenuItem('agm_manager', 'AGM & Notices', Icons.gavel_rounded, AppRoutes.agm),
     AppMenuItem('pending_resident_changes', 'Pending Resident Changes', Icons.fact_check_outlined, AppRoutes.pendingResidentChanges),
     AppMenuItem('staff', 'Staff', Icons.badge_rounded, AppRoutes.staffHome),
+    AppMenuItem('payroll', 'Payroll', Icons.payments_rounded, AppRoutes.payroll),
   ]),
   // Wings and flats are everyday records (who lives where, what is vacant), not
   // just first-time setup, so they sit in the menu rather than only behind the
