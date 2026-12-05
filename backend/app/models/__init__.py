@@ -51,6 +51,7 @@ from app.modules.agm.models.agm import (
 from app.modules.payroll.models.payroll import (
     PayrollSettings, StaffAdvance, PayrollRun, Payslip, PayslipAdvanceLine,
 )
+from app.modules.structural_audit.models.structural_audit import StructuralAudit, StructuralAuditAction
 
 # Automatic tasks
 from app.modules.automation.models.automation import SocietyAutomation, ScheduledJobRun
