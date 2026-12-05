@@ -26,7 +26,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.modules.accounts_agent.models.agent import AgentEvent, AgentLearningRun, AgentSettings
-from app.modules.accounts_agent.services import audit, notify
+from app.modules.accounts_agent.services import audit, notify, proposals
 from app.modules.accounts_agent.services.engine import get_settings, process_event
 from app.modules.accounts_agent.services.learning import learn_society
 
@@ -158,7 +158,10 @@ def run_once(db: Session, worker_id: Optional[str] = None, limit: int = BATCH_SI
             out["failed"] += 1
     for sid, findings in by_society.items():          # notifications after the findings are safely committed
         try:
-            notify.notify_findings(db, sid, findings)
+            # A certain error gets its correction prepared at once, and is announced together with it; the rest are
+            # announced as findings.
+            prepared = {p.finding_id for p in proposals.auto_prepare(db, sid, findings)}
+            notify.notify_findings(db, sid, [f for f in findings if f.id not in prepared])
         except Exception:  # noqa: BLE001
             db.rollback()
             logger.exception("[accounts-agent] notification failed society=%s", sid)
@@ -214,7 +217,13 @@ def scan_due(db: Session, limit: int = 20) -> int:
 
 
 def maintenance(db: Session) -> int:
-    """Drop old finished outbox rows (findings keep the record)."""
+    """Drop old finished outbox rows (findings keep the record), and prepare the correction for any certain finding that
+    was raised before the agent did that by itself."""
+    try:
+        proposals.auto_prepare_backlog(db)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        logger.exception("[accounts-agent] could not prepare the waiting corrections")
     cutoff = datetime.utcnow() - RETENTION
     n = (db.query(AgentEvent).filter(AgentEvent.status.in_(("done", "skipped")), AgentEvent.processed_at < cutoff)
          .delete(synchronize_session=False))

@@ -27,6 +27,14 @@ class Rig:
         self.chair = place_in(db, make_user(db, f"chair@agent{tag}.com", role="Committee Chairman"), self.society)
         self.today = society_today(db, self.sid)
         self._n = 0
+        # The agent prepares a correction by itself when it is certain (on by default). Most suites here test the manual
+        # path (a person asks for the correction), so the switch starts OFF in a rig; test_auto_correction turns it on.
+        self.auto_corrections(False)
+
+    def auto_corrections(self, on: bool):
+        from app.modules.accounts_agent.services.engine import get_settings
+        get_settings(self.db, self.sid).auto_prepare_corrections = on
+        self.db.commit()
 
     def vendor(self, name="SecureCo"):
         self._n += 1

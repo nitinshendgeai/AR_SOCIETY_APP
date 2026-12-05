@@ -7,6 +7,7 @@ from app.modules.accounts_agent.models.agent import SEVERITIES
 
 class SettingsUpdate(BaseModel):
     monitoring_enabled: Optional[bool] = None
+    auto_prepare_corrections: Optional[bool] = None
     notify_min_severity: Optional[str] = None
     z_threshold: Optional[float] = Field(None, ge=2.5, le=6.0)
     recurring_tolerance_pct: Optional[float] = Field(None, ge=1, le=100)

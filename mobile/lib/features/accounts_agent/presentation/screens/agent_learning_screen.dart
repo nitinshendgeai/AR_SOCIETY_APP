@@ -173,6 +173,19 @@ class _AgentLearningScreenState extends ConsumerState<AgentLearningScreen> {
                       onChanged: (!mayEdit || _busy) ? null : (v) => _do(() async { await ref.read(accountsAgentApiProvider).setMonitoring(v); }, v ? 'Monitoring on' : 'Monitoring off'),
                     ),
                     SwitchListTile(
+                      key: const Key('auto-prepare-corrections'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Prepare corrections automatically'),
+                      subtitle: Text(s.autoPrepareCorrections
+                          ? 'When the agent is certain an entry is wrong (an exact duplicate), it prepares the fix itself and tells the approvers. Nothing changes until one person approves it.'
+                          : 'Off — the agent only reports what it finds; someone asks for each correction.'),
+                      value: s.autoPrepareCorrections,
+                      onChanged: (!mayEdit || _busy)
+                          ? null
+                          : (v) => _do(() async { await ref.read(accountsAgentApiProvider).updateSettings(autoPrepareCorrections: v); },
+                              v ? 'Corrections will be prepared automatically' : 'Corrections will be prepared only when asked'),
+                    ),
+                    SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('AI wording (Claude)'),
                       subtitle: Text(!s.aiConfigured

@@ -2,6 +2,26 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-05 (Accounts Agent: corrections prepared automatically)
+
+### feat: when the agent is certain an entry is wrong, it prepares the correction itself
+
+- **Why** - the agent found a wrong entry, then waited for someone to tap "Propose correction" before a second person could approve
+  it. The agent now does the first step itself.
+- **What** - a finding the accounting rules *confirm* (an exact duplicate: same date, lines and reference) gets its correction
+  (cancel the later voucher) prepared the moment it is raised. The approvers get one alert with both ("Confirmed duplicate voucher,
+  correction ready") and approve with one tap. Findings already waiting get theirs too, once. A suspicion (an unusual ledger, a
+  possible duplicate, a statistical outlier) is never turned into a correction.
+- **Nothing changes in the books on its own** - the correction waits for an administrator or committee member; the usual checks run
+  at approval (the voucher unchanged since, closed years, audit log). A rejected correction is not prepared again.
+- **Switch** - Accounts Agent → Learning & settings → "Prepare corrections automatically" (on by default; `auto_prepare_corrections`
+  on `/accounts-agent/settings`). Off: the agent only reports, and corrections are asked for one by one, as before. New migration
+  `e8a9c1d3f5b7`.
+- **Approval** - an agent-prepared correction has no human proposer, so any one authorised person can approve it (the maker-checker
+  rule exists to stop a person approving their own proposal).
+
+---
+
 ## 2026-12-05 (Accounts Agent: the accounting skill)
 
 ### feat: the agent sorts an entry the person gives it, or asks, or says where it belongs

@@ -293,9 +293,14 @@ def test_maker_checker_on_postgres(pg):
     from app.modules.accounts.services.accounts_service import AccountsService, Line
     from app.modules.accounts_agent.models.agent import AgentAuditLog, AgentFinding
     from app.modules.accounts_agent.services import proposals
+    from app.modules.accounts_agent.services.engine import get_settings
     from app.utils.local_time import society_today
     sid, ids = _setup(pg)
     with Session(pg) as s:
+        # This is the correction a person asks for (the maker-checker rule is about a person's own proposal), so the agent
+        # must not have prepared it already: the society has the automatic switch off.
+        get_settings(s, sid).auto_prepare_corrections = False
+        s.commit()
         people = []
         for role_name in ("Society Admin", "Committee Chairman"):
             role = s.query(Role).filter(Role.name == role_name).first() or Role(name=role_name)
@@ -364,3 +369,44 @@ def test_drain_and_dead_event_requeue_on_postgres(pg, monkeypatch):
         worker.drain(s, "pg-d")
         assert s.query(AgentFinding).filter(AgentFinding.voucher_id == v.id).count() == n
         assert s.query(AgentAuditLog).filter(AgentAuditLog.society_id == sid, AgentAuditLog.action == "event_requeued").count() == 2
+
+
+def test_the_agent_prepares_a_certain_correction_itself_on_postgres(pg):
+    """The agent prepares the correction of a confirmed duplicate by itself (no person proposed it), announces it, leaves the
+    books untouched, and one authorised person's approval executes it under the voucher row lock."""
+    from datetime import timedelta
+    from decimal import Decimal
+    from app.models.notification import Notification
+    from app.models.role import Role
+    from app.models.user import User, UserRole, UserStatus
+    from app.modules.accounts.models.accounts import Account, Voucher
+    from app.modules.accounts.services.accounts_service import AccountsService, Line
+    from app.modules.accounts_agent.models.agent import AgentFinding, AgentProposal
+    from app.modules.accounts_agent.services import proposals
+    from app.utils.local_time import society_today
+    sid, ids = _setup(pg)
+    with Session(pg) as s:
+        role = s.query(Role).filter(Role.name == "Committee Chairman").first() or Role(name="Committee Chairman")
+        s.add(role); s.flush()
+        chair = User(email=f"{uuid.uuid4().hex[:8]}@pg-auto.com", full_name="Chair", hashed_password="x",
+                     status=UserStatus.ACTIVE, society_id=sid)
+        s.add(chair); s.flush()
+        s.add(UserRole(user_id=chair.id, role_id=role.id)); s.commit()
+        svc, day = AccountsService(s), society_today(s, sid)
+        sec, bank = s.get(Account, ids["security_charges"]), s.get(Account, ids["bank"])
+        for _ in range(2):
+            v = svc.build_voucher(sid, "payment", day - timedelta(days=1),
+                                  [Line(sec, debit=Decimal("9000")), Line(bank, credit=Decimal("9000"))], reference="AUTO-1")
+            v.approval_status = "approved"
+            s.commit()
+        _worker_drain(s); s.commit()
+        f = s.query(AgentFinding).filter(AgentFinding.society_id == sid, AgentFinding.rule_code == "R-DUP-02").one()
+        props = s.query(AgentProposal).filter(AgentProposal.finding_id == f.id).all()
+        assert len(props) == 1 and props[0].status == "PENDING" and props[0].created_by is None and props[0].executable
+        assert not s.get(Voucher, f.voucher_id).is_cancelled                       # nothing has changed yet
+        assert s.query(Notification).filter(Notification.entity_id == f"correction-ready:{props[0].id}").count() >= 1
+        assert proposals.auto_prepare_backlog(s) == 0                              # once only
+        out = proposals.approve_proposal(s, sid, props[0].id, chair, "checked"); s.commit()
+        assert out.status == "EXECUTED" and out.decided_by == chair.id
+        assert s.get(Voucher, f.voucher_id).is_cancelled
+

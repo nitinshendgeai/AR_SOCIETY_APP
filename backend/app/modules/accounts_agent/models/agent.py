@@ -14,6 +14,7 @@ or notification table — findings and proposals only *point at* vouchers.
 from sqlalchemy import (
     JSON, Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint,
 )
+from sqlalchemy import true as sa_true
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -45,6 +46,8 @@ class AgentSettings(Base, TimestampMixin):
 
     society_id              = Column(UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=False, index=True)
     monitoring_enabled      = Column(Boolean, default=True, nullable=False)
+    # When the agent is certain an entry is wrong it prepares the correction itself, for one person to approve.
+    auto_prepare_corrections = Column(Boolean, default=True, server_default=sa_true(), nullable=False)
     notify_min_severity     = Column(String(16), default="HIGH", nullable=False)
     z_threshold             = Column(Float, default=3.5, nullable=False)
     recurring_tolerance_pct = Column(Float, default=10.0, nullable=False)

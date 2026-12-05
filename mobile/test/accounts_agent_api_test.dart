@@ -83,6 +83,21 @@ void main() {
     expect({for (final o in findingSorts) o.$1}.length, findingSorts.length);
   });
 
+  test('the automatic-correction switch is read (on when the server says nothing) and sent when changed', () async {
+    const base = {
+      'notify_min_severity': 'HIGH', 'z_threshold': 3.5, 'recurring_tolerance_pct': 10, 'duplicate_window_days': 7, 'learning_window_months': 3,
+    };
+    expect(AgentSettings.fromJson({...base}).autoPrepareCorrections, isTrue);
+    expect(AgentSettings.fromJson({...base, 'auto_prepare_corrections': false}).autoPrepareCorrections, isFalse);
+    final seen = <RequestOptions>[];
+    final api = AccountsAgentApi(dio: _server(seen, {...base, 'monitoring_enabled': true, 'auto_prepare_corrections': false}));
+    final s = await api.updateSettings(autoPrepareCorrections: false);
+    expect(seen.single.data, {'auto_prepare_corrections': false});
+    expect(s.autoPrepareCorrections, isFalse);
+    await api.updateSettings(duplicateWindowDays: 5);
+    expect((seen.last.data as Map).containsKey('auto_prepare_corrections'), isFalse);   // not sent unless it is being changed
+  });
+
   test('statistics are never labelled as confirmed errors', () {
     expect(findingClassLabel('statistical_deviation'), 'Statistical deviation');
     expect(findingClassLabel('confirmed_validation_failure'), 'Confirmed validation failure');
