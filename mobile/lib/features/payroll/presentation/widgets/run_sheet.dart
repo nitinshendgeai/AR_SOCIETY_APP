@@ -10,6 +10,7 @@ import 'package:ar_society_app/features/payroll/presentation/providers/payroll_p
 import 'package:ar_society_app/features/payroll/presentation/widgets/adjust_sheet.dart';
 import 'package:ar_society_app/features/payroll/presentation/widgets/pay_sheet.dart';
 import 'package:ar_society_app/features/share_register/data/share_register_api.dart' show rupees;
+import 'package:ar_society_app/shared/utils/file_saver.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart' show StatusPill;
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 
@@ -89,6 +90,18 @@ class _RunSheetState extends ConsumerState<RunSheet> {
     if (r != null) _changed(r);
   }
 
+  Future<void> _download(Run run, Payslip p) async {
+    try {
+      final bytes = await ref.read(payrollApiProvider).payslipPdf(run.id, p.id);
+      final who = p.staffName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-+|-+$'), '');
+      final name = 'payslip-${run.year}-${run.month.toString().padLeft(2, '0')}-$who.pdf';
+      final saved = await saveFileBytes(bytes, name, mimeType: 'application/pdf');
+      if (mounted && saved) AppToast.success(context, 'Saved $name');
+    } catch (e) {
+      if (mounted) showErrorToast(context, e);
+    }
+  }
+
   Future<void> _adjust(Run run, Payslip slip) async {
     final r = await showAppSheet<Run>(context: context, builder: (_) => AdjustSheet(run: run, payslip: slip));
     if (r != null) _changed(r);
@@ -158,12 +171,19 @@ class _RunSheetState extends ConsumerState<RunSheet> {
                       '${p.payReference != null ? ' · ${p.payReference}' : ''}',
                       style: TextStyle(fontSize: 12, color: AppTheme.success)),
                 ),
-              if (!_busy && (run.isDraft || (!p.paid && !run.isDraft)))
+              if (!_busy)
                 Align(
                   alignment: Alignment.centerRight,
-                  child: run.isDraft
-                      ? TextButton.icon(onPressed: () => _adjust(run, p), icon: const Icon(Icons.tune_rounded, size: 18), label: const Text('Adjust'))
-                      : TextButton.icon(onPressed: () => _pay(run, p), icon: const Icon(Icons.payments_outlined, size: 18), label: const Text('Mark paid')),
+                  child: Wrap(spacing: 4, children: [
+                    if (run.isDraft)
+                      TextButton.icon(onPressed: () => _adjust(run, p), icon: const Icon(Icons.tune_rounded, size: 18), label: const Text('Adjust'))
+                    else ...[
+                      TextButton.icon(
+                          onPressed: () => _download(run, p), icon: const Icon(Icons.picture_as_pdf_rounded, size: 18), label: const Text('Payslip PDF')),
+                      if (!p.paid)
+                        TextButton.icon(onPressed: () => _pay(run, p), icon: const Icon(Icons.payments_outlined, size: 18), label: const Text('Mark paid')),
+                    ],
+                  ]),
                 ),
             ],
           ),

@@ -1,7 +1,7 @@
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user, require_admin_committee
@@ -66,6 +66,13 @@ def list_runs(society_id: UUID, db: Session = Depends(get_db), user: User = Depe
 @router.get("/runs/{run_id}", response_model=RunOut, dependencies=_deps)
 def get_run(run_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return PayrollRunService(db).get_run(run_id, user)
+
+
+@router.get("/runs/{run_id}/payslips/{payslip_id}/pdf", dependencies=_deps)
+def payslip_pdf(run_id: UUID, payslip_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """One payslip on the society's letterhead; only once the run is finalized."""
+    pdf, name = PayrollRunService(db).payslip_pdf(run_id, payslip_id, user)
+    return Response(content=pdf, media_type="application/pdf", headers={"Content-Disposition": f"inline; filename={name}.pdf"})
 
 
 @router.post("/runs/{run_id}/recalculate", response_model=RunOut, dependencies=_deps)

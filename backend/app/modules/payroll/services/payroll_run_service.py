@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.tenant_scope import assert_society_access, resolve_create_society_id
 from app.models.audit_log import AuditAction
+from app.models.society import Society
 from app.models.user import User
 from app.modules.payroll.models.payroll import (
     PAY_MODE_LABELS, RUN_LABELS, Payslip, PayslipAdvanceLine, PayrollRun, PayrollSettings, StaffAdvance,
@@ -18,6 +19,7 @@ from app.modules.payroll.schemas.payroll import (
     AdjustIn, AdvanceClose, AdvanceIn, AdvanceOut, Applicability, PayIn, PayslipOut, Register, RegisterRow, RuleCheck,
     RunCreate, RunOut, RunRow, RunTotals, SettingsIn, SettingsOut, Skipped,
 )
+from app.modules.payroll.services.payslip_pdf import generate_payslip_pdf
 from app.modules.payroll.services.calculator import (
     ZERO, Attendance, OpenAdvance, Rules, Structure, calculate, cents, check_esi, check_pf,
 )
@@ -330,6 +332,17 @@ class PayrollRunService:
         self._audit(AuditAction.UPDATE, run, user, request, new_values={"paid": len(targets), "mode": data.mode})
         self.db.commit()
         return self.run_out(self._run(run.id, user))
+
+    def payslip_pdf(self, run_id: UUID, payslip_id: UUID, user: User):
+        run = self._run(run_id, user)
+        if run.status == "draft":
+            raise HTTPException(409, "Finalize the run before printing payslips")
+        slip = next((p for p in run.payslips if p.id == payslip_id), None)
+        if slip is None:
+            raise HTTPException(404, "Payslip not found")
+        society = self.db.query(Society).filter(Society.id == run.society_id).first()
+        name = "".join(c if c.isalnum() else "-" for c in slip.staff_name).strip("-").lower() or "staff"
+        return generate_payslip_pdf(run, slip, society), f"payslip-{run.year}-{run.month:02d}-{name}"
 
     # ── output ───────────────────────────────────────────────────────────────
 

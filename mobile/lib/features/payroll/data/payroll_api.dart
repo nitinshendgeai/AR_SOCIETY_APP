@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
 import 'package:ar_society_app/features/share_register/data/share_register_api.dart' show apiDate;
@@ -255,6 +257,12 @@ class PayrollApi {
         if (reference != null) 'reference': reference,
         if (payslipIds != null) 'payslip_ids': payslipIds,
       }));
+
+  /// One payslip on the society's letterhead (finalized runs only).
+  Future<Uint8List> payslipPdf(String runId, String payslipId) async {
+    final r = await _dio.get<List<int>>('/payroll/runs/$runId/payslips/$payslipId/pdf', options: Options(responseType: ResponseType.bytes));
+    return Uint8List.fromList(r.data!);
+  }
 
   Future<Register> register(String societyId, {int? year, int? month}) async => Register.fromJson((await _dio.get(
           '/payroll/register/$societyId',

@@ -263,3 +263,44 @@ def test_members_and_other_societies_are_kept_out(client, db):
     assert client.get(f"{P}/runs/{run['id']}", headers=outsider).status_code == 404
     assert client.post(f"{P}/runs/{run['id']}/finalize", headers=outsider).status_code == 404
     assert client.get(f"{P}/register/{society.id}", headers=outsider).status_code in (403, 404)
+
+
+# ── Payslip PDF ──────────────────────────────────────────────────────────────
+
+def _pdf_text(data: bytes) -> str:
+    from io import BytesIO
+    from pdfminer.high_level import extract_text
+    return extract_text(BytesIO(data))
+
+
+def test_a_payslip_prints_on_the_letterhead_once_finalized(client, db):
+    society, h = _admin(db, "f1")
+    _ready(client, db, h, society, "Print Me")
+    run = _run(client, h).json()
+    assert client.get(f"{P}/runs/{run['id']}/payslips/{run['payslips'][0]['id']}/pdf", headers=h).status_code == 409   # draft
+    run = client.post(f"{P}/runs/{run['id']}/finalize", headers=h).json()
+    slip = run["payslips"][0]
+    r = client.get(f"{P}/runs/{run['id']}/payslips/{slip['id']}/pdf", headers=h)
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF")
+    assert "payslip-" in r.headers["content-disposition"] and "print-me" in r.headers["content-disposition"]
+    text = _pdf_text(r.content)
+    assert "PAYSLIP FOR" in text and "Print Me" in text and "NET PAY" in text and "Not yet paid" in text
+    assert "13,447.00" in text                                     # the stored net, Indian grouping
+    client.post(f"{P}/runs/{run['id']}/pay", headers=h, json={"paid_on": str(TODAY), "mode": "upi", "reference": "UPI-77"})
+    paid = _pdf_text(client.get(f"{P}/runs/{run['id']}/payslips/{slip['id']}/pdf", headers=h).content)
+    assert "UPI-77" in paid and "Not yet paid" not in paid
+
+
+def test_a_payslip_pdf_is_scoped_to_the_society(client, db):
+    society, h = _admin(db, "f2")
+    _ready(client, db, h, society)
+    run = _run(client, h).json()
+    run = client.post(f"{P}/runs/{run['id']}/finalize", headers=h).json()
+    url = f"{P}/runs/{run['id']}/payslips/{run['payslips'][0]['id']}/pdf"
+    _, outsider = _admin(db, "f2b")
+    assert client.get(url, headers=outsider).status_code == 404
+    assert client.get(f"{P}/runs/{run['id']}/payslips/00000000-0000-0000-0000-000000000000/pdf", headers=h).status_code == 404
+    res = make_user(db, "res@payrunf2.test", role="Society Member")
+    res["user"].society_id = society.id
+    db.commit()
+    assert client.get(url, headers=res["headers"]).status_code == 403
