@@ -58,10 +58,12 @@ class _PlanFormSheetState extends ConsumerState<PlanFormSheet> {
     if (_first == null) return;
     try {
       final p = await ref.read(duesRecoveryApiProvider).previewPlan(_body());
-      if (mounted) setState(() {
-        _preview = p;
-        _error = null;
-      });
+      if (mounted) {
+        setState(() {
+          _preview = p;
+          _error = null;
+        });
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
