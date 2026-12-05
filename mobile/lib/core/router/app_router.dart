@@ -13,6 +13,7 @@ import 'package:ar_society_app/features/manager_checklist/presentation/screens/m
 import 'package:ar_society_app/features/governance/presentation/screens/polls_screen.dart';
 import 'package:ar_society_app/features/shops/presentation/screens/shops_screen.dart';
 import 'package:ar_society_app/features/share_register/presentation/screens/share_register_screen.dart';
+import 'package:ar_society_app/features/transfers/presentation/screens/transfers_screen.dart';
 import 'package:ar_society_app/features/billing/presentation/screens/advance_import_screen.dart';
 import 'package:ar_society_app/features/shops/presentation/screens/shops_import_screen.dart';
 import 'package:ar_society_app/features/society_structure/presentation/screens/flat_possession_import_screen.dart';
@@ -338,6 +339,7 @@ class AppRoutes {
   static const pendingResidentChanges  = '/residents/edit-requests/pending';
   static const shops              = '/shops';
   static const shareRegister      = '/share-register';
+  static const transfers          = '/transfers';
   static const shopsImport        = '/shops/import';
   static const automation         = '/automation';
   static const meetings           = '/meetings';
@@ -779,6 +781,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           // Stores: consumables, stock in, issue to staff, returns
           GoRoute(path: AppRoutes.shops, builder: (_, __) => const ShopsScreen()),
           GoRoute(path: AppRoutes.shareRegister, builder: (_, __) => const ShareRegisterScreen()),
+          GoRoute(path: AppRoutes.transfers, builder: (_, __) => const TransfersScreen()),
           GoRoute(path: AppRoutes.automation, builder: (_, __) => const AutomationScreen()),
           GoRoute(path: AppRoutes.meetings, builder: (_, __) => const MeetingsScreen()),
           GoRoute(path: AppRoutes.committee, builder: (_, __) => const CommitteeScreen()),

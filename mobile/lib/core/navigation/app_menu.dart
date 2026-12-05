@@ -38,6 +38,7 @@ const appMenuCategories = [
     AppMenuItem('residents', 'Residents', Icons.people_outline_rounded, AppRoutes.residentsList),
     AppMenuItem('tenants', 'Tenants', Icons.groups_2_outlined, AppRoutes.tenantsList),
     AppMenuItem('share_register', 'Share Register', Icons.card_membership_rounded, AppRoutes.shareRegister),
+    AppMenuItem('transfers', 'Transfers & NOC', Icons.swap_horiz_rounded, AppRoutes.transfers),
     AppMenuItem('pending_resident_changes', 'Pending Resident Changes', Icons.fact_check_outlined, AppRoutes.pendingResidentChanges),
     AppMenuItem('staff', 'Staff', Icons.badge_rounded, AppRoutes.staffHome),
   ]),

@@ -21,6 +21,7 @@ const _prefixToForm = <(String, String?)>[
   ('/tenants', 'tenants'),
   ('/shops', 'shops'),
   ('/share-register', 'share_register'),
+  ('/transfers', 'transfers'),
   ('/automation', 'automation'),
   ('/users', 'users_roles'),
   ('/roles', 'users_roles'),
