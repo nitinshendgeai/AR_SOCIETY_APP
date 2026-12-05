@@ -1,4 +1,5 @@
 from datetime import date
+from uuid import uuid5, NAMESPACE_URL
 from decimal import Decimal
 from typing import List, Optional
 from uuid import UUID
@@ -11,9 +12,14 @@ from app.models.audit_log import AuditAction
 from app.models.flat import Flat
 from app.models.user import User
 from app.models.wing import Wing
+from app.modules.billing.models.billing import (
+    BillStatus, ChargeType, FlatCharge, FlatChargeKind, FlatChargeStatus, MaintenanceBill,
+)
+from app.modules.billing.services.flat_charges import FlatChargeService
 from app.modules.levy.models.levy import BASIS_LABELS, PLAN_LABELS, LevyExemption, LevyPlan, LevyShare
 from app.modules.levy.schemas.levy import (
-    ApproveIn, BreakdownOut, CancelIn, ExemptIn, InstalmentOut, PlanIn, PlanOut, PlanRow, ShareOut,
+    ApproveIn, BreakdownOut, CancelIn, ExemptIn, InstalmentOut, PlanIn, PlanOut, PlanRow, PostOut, ShareOut,
+    TrackFlat, TrackInstalment, TrackOut,
 )
 from app.modules.levy.services.calculator import (
     ZERO, FlatInput, Requirement, allocate, cents, instalments, requirement,
@@ -229,7 +235,122 @@ class LevyService:
         p = self._plan(plan_id, user)
         if p.status == "cancelled":
             raise HTTPException(409, "This levy plan is already cancelled")
+        withdrawn = self._withdraw(p, data.reason, user)
         p.status, p.cancel_reason = "cancelled", data.reason
-        self._log(AuditAction.UPDATE, p, user, request, new_values={"cancelled": data.reason})
+        self._log(AuditAction.UPDATE, p, user, request, new_values={"cancelled": data.reason, "charges_withdrawn": withdrawn})
         self.db.commit()
         return self._out(p)
+
+    # ── bill posting and payment tracking ────────────────────────────────────
+
+    SOURCE = "levy"
+
+    @staticmethod
+    def _source_id(plan_id: UUID, flat_id: UUID, no: int) -> UUID:
+        """The same plan, flat and instalment always give the same id, so posting twice cannot double-charge."""
+        return uuid5(NAMESPACE_URL, f"levy:{plan_id}:{flat_id}:{no}")
+
+    def _plan_charges(self, p: LevyPlan) -> dict:
+        ids = {self._source_id(p.id, s.flat_id, n): (s.flat_id, n)
+               for s in p.shares if not s.exempt_reason and s.amount > 0 for n in range(1, p.instalment_count + 1)}
+        if not ids:
+            return {}
+        rows = (self.db.query(FlatCharge).filter(FlatCharge.source_type == self.SOURCE, FlatCharge.source_id.in_(list(ids)),
+                                                 FlatCharge.is_active == True)  # noqa: E712
+                .order_by(FlatCharge.created_at).all())
+        out = {}
+        for fc in rows:                         # the latest per source wins
+            out[ids[fc.source_id]] = fc
+        return out
+
+    def post(self, plan_id: UUID, user: User, request=None) -> PostOut:
+        """Raise each charged flat's instalments as one-off charges, to go on its maintenance bills from the due date."""
+        p = self._plan(plan_id, user)
+        if p.status != "approved":
+            raise HTTPException(409, "Only an approved levy plan can be posted to bills")
+        svc = FlatChargeService(self.db)
+        new = old = 0
+        flats = set()
+        for sh in p.shares:
+            if sh.exempt_reason or sh.amount <= 0:
+                continue
+            flats.add(sh.flat_id)
+            for no, due, amt in instalments(Decimal(sh.amount), p.instalment_count, p.first_due_on):
+                sid = self._source_id(p.id, sh.flat_id, no)
+                had = svc.for_source(self.SOURCE, sid)
+                if had is not None and had.status != FlatChargeStatus.CANCELLED:
+                    old += 1
+                    continue
+                title = f"{p.title} — instalment {no} of {p.instalment_count}"
+                fc = svc.raise_for_source(
+                    society_id=p.society_id, flat_id=sh.flat_id, kind=FlatChargeKind.EXTRA, title=title, amount=amt,
+                    source_type=self.SOURCE, source_id=sid, user=user, reason=p.purpose,
+                    charge_type=ChargeType.SPECIAL_ASSESSMENT, effective_date=due)
+                new += 1 if fc else 0
+        self._log(AuditAction.UPDATE, p, user, request, new_values={"posted": new, "already_posted": old})
+        self.db.commit()
+        total = sum((c.amount for c in self._plan_charges(p).values() if c.status != FlatChargeStatus.CANCELLED), ZERO)
+        return PostOut(posted=new, already_posted=old, flats=len(flats), total=total)
+
+    def _withdraw(self, p: LevyPlan, reason: str, user: User) -> int:
+        n = 0
+        svc = FlatChargeService(self.db)
+        for (_, _), fc in self._plan_charges(p).items():
+            if svc.withdraw_for_source(self.SOURCE, fc.source_id, f"Levy cancelled: {reason}", user) == "cancelled":
+                n += 1
+        return n
+
+    def track(self, plan_id: UUID, user: User) -> TrackOut:
+        """Where each instalment stands: not posted, waiting for a bill, billed, part-paid or paid. Payments are
+        recorded against a whole bill, so an instalment counts as paid when its bill has been paid in full."""
+        p = self._plan(plan_id, user)
+        if p.status == "draft":
+            raise HTTPException(409, "A draft levy plan has nothing to track")
+        charges = self._plan_charges(p)
+        bills = {}
+        bill_ids = {c.bill_id for c in charges.values() if c.bill_id}
+        if bill_ids:
+            bills = {b.id: b for b in self.db.query(MaintenanceBill).filter(MaintenanceBill.id.in_(bill_ids)).all()}
+        labels = {"not_posted": "Not posted", "pending": "Waiting for a bill", "billed": "Billed, unpaid",
+                  "partly_paid": "Part-paid", "paid": "Paid", "withdrawn": "Withdrawn"}
+        tot = dict(posted=ZERO, billed=ZERO, settled=ZERO, not_posted=ZERO)
+        flats = []
+        for sh in p.shares:
+            if sh.exempt_reason or sh.amount <= 0:
+                continue
+            rows, settled = [], ZERO
+            for no, due, amt in instalments(Decimal(sh.amount), p.instalment_count, p.first_due_on):
+                fc = charges.get((sh.flat_id, no))
+                bill = bills.get(fc.bill_id) if fc is not None and fc.bill_id else None
+                if fc is None:
+                    state = "not_posted"
+                elif fc.status == FlatChargeStatus.CANCELLED:
+                    state = "withdrawn"
+                elif bill is None or fc.status != FlatChargeStatus.BILLED or bill.bill_status == BillStatus.CANCELLED:
+                    state = "pending"
+                elif bill.outstanding <= 0:
+                    state = "paid"
+                elif bill.paid_amount > 0:
+                    state = "partly_paid"
+                else:
+                    state = "billed"
+                if state in ("not_posted", "withdrawn"):
+                    tot["not_posted"] += amt
+                else:
+                    tot["posted"] += amt
+                    if state in ("billed", "partly_paid", "paid"):
+                        tot["billed"] += amt
+                    if state == "paid":
+                        tot["settled"] += amt
+                        settled += amt
+                rows.append(TrackInstalment(no=no, due_on=due, amount=amt, state=state, state_label=labels[state],
+                                            invoice_number=bill.invoice_number if bill and state in ("billed", "partly_paid", "paid") else None,
+                                            bill_total=bill.total_amount if bill and state in ("billed", "partly_paid", "paid") else None,
+                                            bill_paid=bill.paid_amount if bill and state in ("billed", "partly_paid", "paid") else None))
+            flats.append(TrackFlat(flat_id=sh.flat_id, flat_label=sh.flat_label, amount=sh.amount, settled=settled,
+                                   outstanding=Decimal(sh.amount) - settled, instalments=rows))
+        total = p.amount_to_collect or ZERO
+        return TrackOut(plan_id=p.id, status=p.status, total=total, posted=tot["posted"], billed=tot["billed"],
+                        settled=tot["settled"], outstanding=total - tot["settled"], not_posted=tot["not_posted"], flats=flats,
+                        note="A payment is recorded against a whole maintenance bill, so an instalment shows as paid only "
+                             "once the bill it is on has been paid in full.")

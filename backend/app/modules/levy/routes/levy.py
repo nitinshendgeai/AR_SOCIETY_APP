@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import get_current_user, require_admin_committee
 from app.db.session import get_db
 from app.models.user import User
-from app.modules.levy.schemas.levy import ApproveIn, CancelIn, ExemptIn, PlanIn, PlanOut, PlanRow
+from app.modules.levy.schemas.levy import ApproveIn, CancelIn, ExemptIn, PlanIn, PlanOut, PlanRow, PostOut, TrackOut
 from app.modules.levy.services.levy_service import LevyService
 
 router = APIRouter(prefix="/levy-plans", tags=["Special levy"])
@@ -58,3 +58,14 @@ def approve_plan(plan_id: UUID, data: ApproveIn, request: Request, db: Session =
 @router.post("/{plan_id}/cancel", response_model=PlanOut, dependencies=_deps)
 def cancel_plan(plan_id: UUID, data: CancelIn, request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return LevyService(db).cancel(plan_id, data, user, request)
+
+
+@router.post("/{plan_id}/post", response_model=PostOut, dependencies=_deps)
+def post_to_bills(plan_id: UUID, request: Request, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Raise the instalments as charges on each flat's maintenance bills. Safe to repeat."""
+    return LevyService(db).post(plan_id, user, request)
+
+
+@router.get("/{plan_id}/tracking", response_model=TrackOut, dependencies=_deps)
+def tracking(plan_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return LevyService(db).track(plan_id, user)
