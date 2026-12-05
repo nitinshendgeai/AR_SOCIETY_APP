@@ -2,6 +2,26 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-05 (Accounts Agent: the accounting skill)
+
+### feat: the agent sorts an entry the person gives it, or asks, or says where it belongs
+
+- **Why** - an entry that was not a plain payment or receipt ended in "Choose the ledger" or "enter journals yourself": the
+  agent gave up instead of using its accounting knowledge.
+- **What** - a playbook of 25 entry types (asset purchase, advance, TDS and GST deposited, deposit received and returned,
+  member refund, loan instalment, spending from a fund, fixed deposit made / interest / maturity, share money, loan received,
+  cash to and from the bank, petty cash, a provision, depreciation, write-offs). The agent recognises the entry in English,
+  Hindi or Marathi, drafts the right debit and credit (payment, receipt, contra or journal) as a pending voucher with why and
+  what to check, asks for the one missing fact, or says where the entry belongs. No AI tokens are used.
+- **Screen** - Draft an entry: "Agent decides" is the default; an optional "Kind of entry"; a card under the voucher with the
+  reasons, the "check before approving" list and "Not right? Change the entry type"; questions to answer; advice with a button.
+- **API** - `POST /accounts-agent/entries/draft` takes `treatment` and `answers` and may answer with `questions` or `advice`;
+  `GET /accounts-agent/entries/treatments` lists the entry types.
+- **Also** - flat numbers written with their wing ("A101") are now found, and a receipt that names a flat is sent to Billing.
+- See `docs/ACCOUNTS_AGENT_ACCOUNTING_SKILL.md`.
+
+---
+
 ## 2026-12-04 (Payment check: advance entered only in Accounts)
 
 ### fix: say why a bill is unpaid when the advance was entered as a Receipt voucher

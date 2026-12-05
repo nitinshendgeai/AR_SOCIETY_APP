@@ -9,6 +9,7 @@ import 'package:ar_society_app/features/accounts_agent/presentation/widgets/agen
 import 'package:ar_society_app/features/accounts_agent/data/accounts_agent_api.dart' show ProposalLine;
 import 'package:ar_society_app/features/accounts_agent/data/assist_api.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/providers/legal_providers.dart';
+import 'package:ar_society_app/features/accounts_agent/presentation/widgets/agent_entry_cards.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/widgets/agent_widgets.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/vendor/data/vendors_work_api.dart' show VendorRecord;
@@ -20,9 +21,10 @@ final _vendorsProvider = FutureProvider.autoDispose.family<List<VendorRecord>, S
   (ref, societyId) => ref.watch(vendorsWorkApiProvider).vendors(societyId),
 );
 
-/// Draft a payment or receipt with the Accounts Agent. The agent fills in the ledger (your choice, else where this
-/// vendor's payments usually go, else read from your description) and shows the voucher first. "Save for approval"
-/// creates it as PENDING: it counts in the books only after another admin or committee member approves it.
+/// Give the Accounts Agent an entry in your own words. It uses its accounting skill to sort what kind of entry it is
+/// (an expense, an asset bought, a loan instalment, TDS paid, cash to the bank…), shows the voucher and why, asks for
+/// the one thing it still needs, or says where the entry belongs. "Save for approval" creates it as PENDING: it counts
+/// in the books only after another admin or committee member approves it.
 class AgentEntryDraftScreen extends ConsumerStatefulWidget {
   const AgentEntryDraftScreen({super.key});
   @override
@@ -33,12 +35,15 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
   final _text = TextEditingController();
   final _amount = TextEditingController();
   final _reference = TextEditingController();
-  String _type = 'payment';
+  String _type = 'auto';          // auto: the agent decides; payment | receipt: the person said
   String _money = 'bank';
   String? _vendorId;
   String? _ledgerId;
   DateTime? _date;
   bool _notAgainstBill = false;
+  String? _treatment;             // an entry type the person named (a key from the playbook)
+  String? _pinned;                // the entry type the agent was asking about, kept while its questions are answered
+  Map<String, String> _answers = {};
   EntryDraftResult? _result;
   bool _busy = false;
 
@@ -50,12 +55,19 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
     super.dispose();
   }
 
-  Future<void> _run({required bool save}) async {
+  /// [keepAnswers]: the person is answering the agent's questions (or saving what was just previewed), so the same
+  /// answers and entry type go back with the description; a fresh preview starts again.
+  Future<void> _run({required bool save, bool keepAnswers = false}) async {
+    if (!keepAnswers) {
+      _answers = {};
+      _pinned = null;
+    }
     Map<String, dynamic> payload;
     try {
       payload = entryDraftPayload(
-        text: _text.text, voucherType: _type, amount: _amount.text, date: _date, vendorId: _vendorId,
-        ledgerId: _ledgerId, moneyAccount: _money, reference: _reference.text, notAgainstBill: _notAgainstBill, save: save,
+        text: _text.text, voucherType: _type == 'auto' ? null : _type, amount: _amount.text, date: _date, vendorId: _vendorId,
+        ledgerId: _ledgerId, moneyAccount: _money, reference: _reference.text, notAgainstBill: _notAgainstBill,
+        treatment: _treatment ?? _pinned, answers: _answers, save: save,
       );
     } on FormatException catch (e) {
       showErrorToast(context, Exception(e.message));
@@ -74,16 +86,41 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
     }
   }
 
+  /// The person answered the agent's questions: send them back with the entry type the agent was asking about.
+  void _answer(EntryQuestions q, Map<String, String> answers) {
+    _answers = answers;
+    _pinned = q.treatmentKey;
+    _run(save: false, keepAnswers: true);
+  }
+
+  Future<void> _changeType(EntrySkill skill) async {
+    final all = ref.read(entryTreatmentsProvider).valueOrNull ?? const <EntryTreatment>[];
+    final key = await showEntryTypePicker(context, suggested: skill.alternatives, all: all, current: skill.key);
+    if (key == null || !mounted) return;
+    setState(() => _treatment = key);
+    await _run(save: false);
+  }
+
+  void _openAdvice(EntryAdvice a) {
+    final route = switch (a.route) {
+      'depreciation' => AppRoutes.accountsDepreciation,
+      'resolutions' => AppRoutes.accountsAgentResolutions,
+      _ => null,
+    };
+    if (route != null) context.push(route);
+  }
+
   @override
   Widget build(BuildContext context) {
     final sid = ref.watch(currentUserProvider)?.societyId;
     final ledgers = sid == null ? const AsyncValue<List<LedgerAccount>>.data([]) : ref.watch(ledgersProvider(sid));
     final vendors = sid == null ? const AsyncValue<List<VendorRecord>>.data([]) : ref.watch(_vendorsProvider(sid));
-    final nature = _type == 'payment' ? 'expense' : 'income';
+    final natures = _type == 'payment' ? const {'expense'} : (_type == 'receipt' ? const {'income'} : const {'expense', 'income'});
+    final treatments = ref.watch(entryTreatmentsProvider).valueOrNull ?? const <EntryTreatment>[];
     final r = _result;
     return AppPage(
       title: 'Draft an entry',
-      subtitle: 'The agent prepares the voucher; another committee member approves it',
+      subtitle: 'Tell the agent what happened: it works out the entry; another committee member approves it',
       maxWidth: 820,
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 96), children: [
         AgentCard(
@@ -93,12 +130,13 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
               maxLines: 2,
               decoration: const InputDecoration(
                 labelText: 'Describe the entry (optional)',
-                hintText: 'e.g. Paid ₹12,000 to CleanPro for November housekeeping, bill CP-NOV-26',
+                hintText: 'e.g. Paid ₹12,000 to CleanPro for November housekeeping · Bought a new printer ₹18,500 · Deposited TDS ₹6,200 · Withdrew ₹10,000 cash from the bank',
               ),
             ),
             const SizedBox(height: 12),
             SegmentedButton<String>(
               segments: const [
+                ButtonSegment(value: 'auto', label: Text('Agent decides'), icon: Icon(Icons.psychology_alt_outlined, size: 18)),
                 ButtonSegment(value: 'payment', label: Text('Payment')),
                 ButtonSegment(value: 'receipt', label: Text('Receipt')),
               ],
@@ -106,9 +144,34 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
               onSelectionChanged: (s) => setState(() {
                 _type = s.first;
                 _ledgerId = null;
+                _treatment = null;
                 if (_type == 'receipt') _vendorId = null;
               }),
             ),
+            if (treatments.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Builder(builder: (context) {
+                final listed = [
+                  for (final t in treatments)
+                    if (t.kind != 'advice' && (_type == 'auto' || t.kind == _type || t.kind == 'contra' || t.kind == 'journal')) t,
+                ];
+                final value = listed.any((t) => t.key == _treatment) ? _treatment : null;
+                return KeyedSubtree(
+                  key: ValueKey('entry-type-$value'),            // shows a type picked from the "change" sheet too
+                  child: DropdownButtonFormField<String?>(
+                    key: const Key('entry-type'),
+                    initialValue: value,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Kind of entry (optional — the agent works it out)'),
+                    items: [
+                      const DropdownMenuItem<String?>(value: null, child: Text('Let the agent decide')),
+                      for (final t in listed) DropdownMenuItem<String?>(value: t.key, child: Text(t.name, overflow: TextOverflow.ellipsis)),
+                    ],
+                    onChanged: (v) => setState(() => _treatment = v),
+                  ),
+                );
+              }),
+            ],
             const SizedBox(height: 12),
             Wrap(spacing: 12, runSpacing: 12, children: [
               SizedBox(width: 220, child: TextField(controller: _amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount (₹)'))),
@@ -129,7 +192,7 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
               ),
             ]),
             const SizedBox(height: 12),
-            if (_type == 'payment')
+            if (_type != 'receipt')
               vendors.when(
                 loading: () => const LinearProgressIndicator(),
                 error: (_, __) => const SizedBox.shrink(),
@@ -149,11 +212,11 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
               loading: () => const LinearProgressIndicator(),
               error: (_, __) => const SizedBox.shrink(),
               data: (ls) {
-                final pick = ls.where((l) => l.isActive && !l.isCash && !l.isBank && l.nature == nature).toList();
+                final pick = ls.where((l) => l.isActive && !l.isCash && !l.isBank && natures.contains(l.nature)).toList();
                 return DropdownButtonFormField<String?>(
                   initialValue: _ledgerId,
                   isExpanded: true,
-                  decoration: InputDecoration(labelText: _type == 'payment' ? 'Expense ledger (optional — the agent can choose)' : 'Income ledger (optional)'),
+                  decoration: InputDecoration(labelText: _type == 'payment' ? 'Expense ledger (optional — the agent can choose)' : (_type == 'receipt' ? 'Income ledger (optional)' : 'Ledger (optional — the agent can choose)')),
                   items: [
                     const DropdownMenuItem<String?>(value: null, child: Text('Let the agent choose')),
                     for (final l in pick) DropdownMenuItem<String?>(value: l.id, child: Text(l.name, overflow: TextOverflow.ellipsis)),
@@ -166,7 +229,9 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
             Wrap(spacing: 10, runSpacing: 10, children: [
               OutlinedButton.icon(onPressed: _busy ? null : () => _run(save: false), icon: const Icon(Icons.preview_outlined), label: const Text('Preview')),
               FilledButton.icon(
-                onPressed: _busy || r == null || r.saved || r.redirect != null ? null : () => _run(save: true),
+                onPressed: _busy || r == null || r.saved || r.redirect != null || r.questions != null || r.advice != null || r.lines.isEmpty
+                    ? null
+                    : () => _run(save: true, keepAnswers: true),
                 icon: const Icon(Icons.send_outlined),
                 label: const Text('Save for approval'),
               ),
@@ -178,7 +243,18 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
               ),
           ]),
         ),
-        if (r?.redirect != null) ...[
+        if (r?.advice != null) ...[
+          const AgentSectionTitle('Where this entry belongs'),
+          EntryAdviceCard(advice: r!.advice!, onOpen: () => _openAdvice(r.advice!)),
+        ] else if (r?.questions != null) ...[
+          const AgentSectionTitle('The agent needs one more thing'),
+          EntryQuestionsCard(
+            key: ValueKey(r!.questions!.questions.map((q) => q.id).join(',')),
+            questions: r.questions!,
+            busy: _busy,
+            onSubmit: (a) => _answer(r.questions!, a),
+          ),
+        ] else if (r?.redirect != null) ...[
           const AgentSectionTitle('Record this elsewhere'),
           _RedirectCard(
             redirect: r!.redirect!,
@@ -211,6 +287,10 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
                 ),
             ]),
           ),
+          if (r.skill != null) ...[
+            const SizedBox(height: 10),
+            EntrySkillCard(skill: r.skill!, onChange: () => _changeType(r.skill!)),
+          ],
         ],
       ]),
     );

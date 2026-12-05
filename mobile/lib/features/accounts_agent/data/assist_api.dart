@@ -132,6 +132,103 @@ class EntryRecorded {
       );
 }
 
+/// How the agent sorted an entry: the entry type, why, the entry it makes, what to check, and the types to switch to.
+class EntrySkill {
+  final String key;
+  final String name;
+  final String kind;
+  final String summary;
+  final List<String> reasons;
+  final List<String> cautions;
+  final String? accounting;
+  final List<EntryTypeRef> alternatives;
+  const EntrySkill(this.key, this.name, this.kind, this.summary, this.reasons, this.cautions, this.accounting, this.alternatives);
+  factory EntrySkill.fromJson(Map<String, dynamic> j) => EntrySkill(
+        j['key'] as String? ?? '',
+        j['name'] as String? ?? '',
+        j['kind'] as String? ?? '',
+        j['summary'] as String? ?? '',
+        [for (final x in (j['reasons'] as List? ?? const [])) '$x'],
+        [for (final x in (j['cautions'] as List? ?? const [])) '$x'],
+        j['accounting'] as String?,
+        [for (final a in _maps(j['alternatives'])) EntryTypeRef(a['key'] as String? ?? '', a['name'] as String? ?? '')],
+      );
+}
+
+class EntryTypeRef {
+  final String key;
+  final String name;
+  const EntryTypeRef(this.key, this.name);
+}
+
+/// One thing the agent needs to know before it can finish: a choice, a few words, or an amount.
+class EntryQuestion {
+  final String id;
+  final String text;
+  /// choice | text | amount
+  final String kind;
+  final List<({String value, String label})> options;
+  final String? defaultValue;
+  final String? hint;
+  const EntryQuestion(this.id, this.text, this.kind, this.options, this.defaultValue, this.hint);
+  factory EntryQuestion.fromJson(Map<String, dynamic> j) => EntryQuestion(
+        j['id'] as String? ?? '',
+        j['text'] as String? ?? '',
+        j['kind'] as String? ?? 'text',
+        [for (final o in _maps(j['options'])) (value: '${o['value']}', label: '${o['label']}')],
+        j['default'] as String?,
+        j['hint'] as String?,
+      );
+}
+
+/// What the agent asks instead of guessing. Sent back with the same description, once answered.
+class EntryQuestions {
+  final String message;
+  final List<EntryQuestion> questions;
+  /// The entry type these questions belong to (sent back with the answers), when the agent had already chosen one.
+  final String? treatmentKey;
+  final String? treatmentName;
+  const EntryQuestions(this.message, this.questions, this.treatmentKey, this.treatmentName);
+  factory EntryQuestions.fromJson(Map<String, dynamic> j) {
+    final t = j['treatment'] as Map?;
+    return EntryQuestions(
+      j['message'] as String? ?? '',
+      [for (final q in _maps(j['questions'])) EntryQuestion.fromJson(q)],
+      t?['key'] as String?,
+      t?['name'] as String?,
+    );
+  }
+}
+
+/// An entry that is not drafted here, and where it belongs.
+class EntryAdvice {
+  final String title;
+  final String message;
+  /// depreciation | resolutions
+  final String route;
+  final String routeLabel;
+  const EntryAdvice(this.title, this.message, this.route, this.routeLabel);
+  factory EntryAdvice.fromJson(Map<String, dynamic> j) =>
+      EntryAdvice(j['title'] as String? ?? '', j['message'] as String? ?? '', j['route'] as String? ?? '', j['route_label'] as String? ?? '');
+}
+
+/// An entry type the agent can sort (for choosing one by hand).
+class EntryTreatment {
+  final String key;
+  final String name;
+  final String kind;
+  final String summary;
+  final String example;
+  const EntryTreatment(this.key, this.name, this.kind, this.summary, this.example);
+  factory EntryTreatment.fromJson(Map<String, dynamic> j) => EntryTreatment(
+        j['key'] as String? ?? '',
+        j['name'] as String? ?? '',
+        j['kind'] as String? ?? '',
+        j['summary'] as String? ?? '',
+        j['example'] as String? ?? '',
+      );
+}
+
 /// The voucher the agent proposes (and, once saved, the pending voucher it created).
 class EntryDraftResult {
   final String voucherType;
@@ -147,8 +244,13 @@ class EntryDraftResult {
   final String? approvalStatus;
   /// Set instead of a voucher when the entry belongs to Billing or Vendor Bills.
   final EntryRedirect? redirect;
+  /// How the agent sorted the entry (with a voucher), what it needs to know (questions), or where the entry belongs.
+  final EntrySkill? skill;
+  final EntryQuestions? questions;
+  final EntryAdvice? advice;
   const EntryDraftResult(this.voucherType, this.voucherDate, this.amount, this.narration, this.reference, this.lines,
-      this.basis, this.unclear, this.saved, this.voucherNumber, this.approvalStatus, [this.redirect]);
+      this.basis, this.unclear, this.saved, this.voucherNumber, this.approvalStatus,
+      [this.redirect, this.skill, this.questions, this.advice]);
   factory EntryDraftResult.fromJson(Map<String, dynamic> j) => EntryDraftResult(
         j['voucher_type'] as String? ?? 'payment',
         j['voucher_date'] as String? ?? '',
@@ -165,6 +267,9 @@ class EntryDraftResult {
         j['voucher_number'] as String?,
         j['approval_status'] as String?,
         j['redirect'] == null ? null : EntryRedirect.fromJson((j['redirect'] as Map).cast<String, dynamic>()),
+        j['skill'] == null ? null : EntrySkill.fromJson((j['skill'] as Map).cast<String, dynamic>()),
+        j['questions'] == null ? null : EntryQuestions.fromJson((j['questions'] as Map).cast<String, dynamic>()),
+        j['advice'] == null ? null : EntryAdvice.fromJson((j['advice'] as Map).cast<String, dynamic>()),
       );
 }
 
@@ -180,6 +285,8 @@ Map<String, dynamic> entryDraftPayload({
   String? reference,
   String? narration,
   bool notAgainstBill = false,
+  String? treatment,
+  Map<String, String>? answers,
   required bool save,
 }) {
   String? clean(String? s) => (s == null || s.trim().isEmpty) ? null : s.trim();
@@ -202,6 +309,9 @@ Map<String, dynamic> entryDraftPayload({
     if (clean(reference) != null) 'reference': clean(reference),
     if (clean(narration) != null) 'narration': clean(narration),
     if (notAgainstBill) 'not_against_bill': true,
+    if (clean(treatment) != null) 'treatment': clean(treatment),
+    if (answers != null && answers.values.any((v) => v.trim().isNotEmpty))
+      'answers': {for (final e in answers.entries) if (e.value.trim().isNotEmpty) e.key: e.value.trim()},
     'save': save,
   };
 }
@@ -236,6 +346,11 @@ class AssistApi {
 
   Future<EntryDraftResult> draftEntry(Map<String, dynamic> payload) async =>
       EntryDraftResult.fromJson((await _dio.post('$_base/entries/draft', data: payload)).data as Map<String, dynamic>);
+
+  /// Every entry type the agent can sort, to choose one by hand.
+  Future<List<EntryTreatment>> entryTreatments() async => [
+        for (final t in _maps((await _dio.get('$_base/entries/treatments')).data['items'])) EntryTreatment.fromJson(t),
+      ];
 
   Future<EntryRecorded> recordEntry(Map<String, dynamic> payload) async =>
       EntryRecorded.fromJson((await _dio.post('$_base/entries/record', data: payload)).data as Map<String, dynamic>);

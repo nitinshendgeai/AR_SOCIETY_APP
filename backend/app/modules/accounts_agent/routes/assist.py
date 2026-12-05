@@ -1,7 +1,7 @@
 """Accounts Agent assistant: bye-law questions with clause references, entries drafted for approval, and notice /
 agenda drafts. Every call is scoped to the caller's own society."""
 from datetime import date
-from typing import List, Optional
+from typing import Dict, List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -12,7 +12,7 @@ from app.core.dependencies import _user_has_permission, get_current_user, requir
 from app.core.tenant_scope import resolve_create_society_id
 from app.db.session import get_db
 from app.models.user import User
-from app.modules.accounts_agent.assist import bylaws, entries, notices
+from app.modules.accounts_agent.assist import accounting_skill, bylaws, entries, notices
 from app.modules.accounts_agent.services.engine import get_settings
 
 router = APIRouter(prefix="/accounts-agent", tags=["Accounts Agent — Assistant"])
@@ -55,7 +55,17 @@ class EntryDraft(BaseModel):
     narration: Optional[str] = Field(None, max_length=250)
     # The person confirms this vendor payment is not for the vendor's booked, unpaid bills (an advance, a cash purchase).
     not_against_bill: bool = False
+    # The entry type, when the person names it (a key from GET /entries/treatments); blank lets the agent sort it.
+    treatment: Optional[str] = Field(None, max_length=40)
+    # Answers to the agent's questions (question id → answer), sent back with the same description.
+    answers: Optional[Dict[str, str]] = Field(None, max_length=10)
     save: bool = False
+
+
+@router.get("/entries/treatments")
+def entry_treatments(user: User = Depends(require_manager_above)):
+    """Every entry type the agent can sort (what it is, the entry it makes, an example), for choosing one by hand."""
+    return {"items": accounting_skill.catalogue()}
 
 
 @router.post("/entries/draft")

@@ -176,11 +176,16 @@ def test_vendor_usual_ledger_is_used(rig, db):
 
 
 def test_unknown_ledger_is_asked_for_not_guessed(rig, db):
-    from fastapi import HTTPException
-    with pytest.raises(HTTPException) as e:
-        entries.draft(db, rig.sid, rig.admin["user"], {"amount": "500", "text": "misc"}, get_settings(db, rig.sid),
-                      save=False)
-    assert "Choose the ledger" in e.value.detail
+    # Nothing says whether "misc 500" is money in or out: the agent asks, and saves nothing.
+    out = entries.draft(db, rig.sid, rig.admin["user"], {"amount": "500", "text": "misc"}, get_settings(db, rig.sid),
+                        save=False)
+    assert out["lines"] == [] and out["saved"] is False
+    assert out["questions"]["questions"][0]["id"] == "treatment"
+    # Told it is a payment, it still cannot tell the ledger: it offers the society's own expense ledgers to choose from.
+    out = entries.draft(db, rig.sid, rig.admin["user"], {"amount": "500", "text": "misc", "voucher_type": "payment"},
+                        get_settings(db, rig.sid), save=False)
+    q = out["questions"]["questions"][0]
+    assert out["lines"] == [] and q["id"] == "ledger_id" and q["kind"] == "choice" and q["options"]
 
 
 def test_ai_reading_is_checked_against_the_societys_own_lists(rig, db, monkeypatch):
@@ -197,9 +202,12 @@ def test_ai_reading_is_checked_against_the_societys_own_lists(rig, db, monkeypat
     assert out["lines"][1]["account"] == rig.chart["cash"].name and out["unclear"] == ["reference"]
     monkeypatch.setattr(claude, "parse_entry_request", lambda *a: claude.EntryParse(
         voucher_type="payment", amount="4500", ledger_id=str(rig.chart["bank"].id), narration="x"))
-    from fastapi import HTTPException
-    with pytest.raises(HTTPException):                   # a bank ledger is not an expense ledger: not accepted
-        entries.draft(db, rig.sid, rig.admin["user"], {"text": "x"}, get_settings(db, rig.sid), save=False)
+    # A bank ledger is not an expense ledger: the reading is not accepted, nothing is drafted, and the agent asks.
+    out = entries.draft(db, rig.sid, rig.admin["user"], {"text": "x", "voucher_type": "payment"},
+                        get_settings(db, rig.sid), save=False)
+    q = out["questions"]["questions"][0]
+    assert out["lines"] == [] and q["id"] == "ledger_id"
+    assert str(rig.chart["bank"].id) not in {o["value"] for o in q["options"]}
 
 
 def test_entry_drafting_needs_manager_rights_and_own_society(client, rig, db):

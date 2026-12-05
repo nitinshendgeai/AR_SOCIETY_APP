@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.accounts.models.accounts import Account, AccountGroup
 from app.modules.accounts.services.accounts_service import AccountsService
-from app.modules.accounts_agent.assist import claude, prompt_opt, token_guard
+from app.modules.accounts_agent.assist import accounting_skill, claude, prompt_opt, token_guard
 from app.modules.accounts_agent.services import audit
 from app.modules.accounts_agent.services.learning import Profile
 from app.utils.local_time import society_today
@@ -68,7 +68,8 @@ def _flat_in_text(db: Session, society_id: UUID, text: str):
     for f, w in rows:
         num = (f.flat_number or "").upper().replace(" ", "").lstrip("0")
         names = {(w.name or "").upper().replace("WING", "").strip(), (getattr(w, "code", None) or "").upper()} - {""}
-        if any((wn, num) in pairs for wn in names):
+        # A flat number is "101" under wing A ("A-101"), or already carries its wing: "A101".
+        if any((wn, num) in pairs or any(wn2 == wn and num == wn + n for wn2, n in pairs) for wn in names):
             hits.append((f, w))
     if len({f.id for f, _ in hits}) == 1:
         return hits[0]
@@ -227,8 +228,41 @@ def _vendor_usual_ledger(db: Session, society_id: UUID, vendor_id: UUID) -> Opti
     return _uuid(top) if n / sum(dist.values()) >= 0.6 else None
 
 
+def _flat_owed(db: Session, society_id: UUID, flat_id: UUID) -> Decimal:
+    """What the flat owes on its unpaid bills (0 when none)."""
+    from app.modules.billing.models.billing import BillStatus, MaintenanceBill
+    rows = db.query(MaintenanceBill.outstanding).filter(
+        MaintenanceBill.society_id == society_id, MaintenanceBill.flat_id == flat_id, MaintenanceBill.is_active == True,  # noqa: E712
+        MaintenanceBill.bill_status.in_((BillStatus.ISSUED, BillStatus.PARTIALLY_PAID, BillStatus.OVERDUE))).all()
+    return sum((Decimal(str(o or 0)) for (o,) in rows), Decimal("0"))
+
+
+def _vendor_bill_redirect(db: Session, society_id: UUID, vendor_id: UUID, amount: Decimal, text: str, data: dict,
+                          parsed) -> None:
+    """A payment to a vendor who has booked, unpaid bills settles those bills in Vendor Bills; entering it here would
+    count the expense twice. Raises the hand-off, or returns when there is nothing to settle."""
+    open_bills = _open_vendor_bills(db, society_id, vendor_id)
+    if not open_bills:
+        return
+    raise Redirect({
+        "kind": "vendor_bill_payment", "vendor_id": str(vendor_id), "bills": open_bills, "amount": str(amount),
+        "message": (f"This vendor has {len(open_bills)} booked bill(s) not yet paid. Pay them in Vendor Bills: "
+                    "the payment settles the bill (Dr Sundry Creditors / Cr Bank, TDS as booked). Debiting the "
+                    "expense again here would count it twice. If this payment is for something else, draft it "
+                    "with 'not against a bill'."),
+        "accounting": "Dr Sundry Creditors (vendor) · Cr Bank / Cash",
+        "payment_mode": payment_mode(text, data.get("money_account")),
+        "reference": data.get("reference") or (parsed.reference if parsed else None),
+        "can_record": amount <= sum((Decimal(b["due"]) for b in open_bills), Decimal("0"))})
+
+
 def prepare(db: Session, society_id: UUID, data: dict, settings) -> dict:
-    """Work out the voucher. Returns the proposal (nothing saved)."""
+    """Work out the voucher. Returns the proposal (nothing saved). The accounting skill sorts what kind of entry it is
+    first; it may answer with a question (NeedsAnswers) or say the entry belongs elsewhere (Advice)."""
+    answers = {str(k): str(v).strip() for k, v in (data.get("answers") or {}).items() if v not in (None, "")}
+    data = {**data}
+    if answers.get("ledger_id") and not data.get("ledger_id"):
+        data["ledger_id"] = answers["ledger_id"]
     svc = AccountsService(db)
     chart = svc.ensure_chart(society_id)
     text = (data.get("text") or "").strip()
@@ -278,9 +312,6 @@ def prepare(db: Session, society_id: UUID, data: dict, settings) -> dict:
             read_by = "the app"
             basis.append("Read from your description by the app (no AI); check every field.")
             unclear = list(parsed.unclear)
-    vtype = data.get("voucher_type") or (parsed.voucher_type if parsed else None) or "payment"
-    if vtype not in ("payment", "receipt"):
-        raise HTTPException(422, "The agent drafts payments and receipts; enter journals yourself.")
     amount = _money(data.get("amount")) or (_money(parsed.amount) if parsed else None)
     if amount is None:
         raise HTTPException(422, "Give the amount of the entry.")
@@ -295,12 +326,55 @@ def prepare(db: Session, society_id: UUID, data: dict, settings) -> dict:
     vendor_id = _uuid(data.get("vendor_id")) or (_uuid(parsed.vendor_id) if parsed else None)
     if vendor_id and str(vendor_id) not in vendor_ids:
         vendor_id = None
+    money_key = data.get("money_account") or (parsed.money_account if parsed else None) or "bank"
+    money_acc = chart.get(MONEY_KEYS.get(money_key, "bank"))
+    if money_acc is None:
+        raise HTTPException(422, "The society has no bank/cash ledger set up.")
+
+    # ── The accounting skill: what kind of entry is this? ────────────────────────────────────────────────────────────
+    exp_ledgers, inc_ledgers = _ledgers(db, society_id, ("expense",)), _ledgers(db, society_id, ("income",))
+    exp_by_id = {x["id"]: x["name"] for x in exp_ledgers}
+    ctx = accounting_skill.Ctx(
+        text=text, amount=amount, chart=chart, money_key=MONEY_KEYS.get(money_key, "bank"),
+        explicit_kind=data.get("voucher_type") if data.get("voucher_type") in ("payment", "receipt") else None,
+        treatment=data.get("treatment") or answers.get("treatment"), answers=answers,
+        ledger_id=str(data["ledger_id"]) if data.get("ledger_id") else None,
+        expense_ids=frozenset(exp_by_id), income_ids=frozenset(x["id"] for x in inc_ledgers), vendor_id=vendor_id,
+        parsed_kind=((parsed.voucher_type if read_by == "Claude" else local.get("voucher_type")) if parsed and text else None),
+        parsed_ledger_id=(str(parsed.ledger_id) if parsed and parsed.ledger_id else None),
+        find_flat=lambda t: _flat_in_text(db, society_id, t) if (t or "").strip() else None,
+        flat_owed=lambda fid: _flat_owed(db, society_id, fid),
+        expense_choices=lambda: prompt_opt.rank_names(exp_ledgers, text, 10),
+        expense_account=lambda lid: (db.get(Account, _uuid(lid)) if str(lid) in exp_by_id else None))
+    decision = accounting_skill.decide(ctx)
+
+    if isinstance(decision, accounting_skill.Sorted):
+        if decision.vendor_ok and vendor_id and not data.get("not_against_bill"):
+            _vendor_bill_redirect(db, society_id, vendor_id, amount, text, data, parsed)
+        if vendor_id and decision.kind != "payment":
+            vendor_id = None
+            basis.append("The vendor was left off: only a payment can be made to a vendor.")
+        elines = [{"account_id": l["account"].id, "debit": l["debit"], "credit": l["credit"],
+                   **({"flat_id": l["flat_id"]} if l["flat_id"] else {})} for l in decision.lines]
+        narration = (data.get("narration") or (parsed.narration if parsed else None) or text or "")[:250] or None
+        reference = (data.get("reference") or (parsed.reference if parsed else None) or None)
+        return {"voucher_type": decision.kind, "voucher_date": vdate, "amount": amount, "vendor_id": vendor_id,
+                "narration": narration, "reference": reference, "entries": elines, "unclear": unclear,
+                "basis": basis,
+                "skill": decision.info(),
+                "lines": [{"account_id": str(l["account"].id), "account": l["account"].name,
+                           "debit": f"{l['debit']:.2f}", "credit": f"{l['credit']:.2f}"} for l in decision.lines]}
+
+    vtype = decision.kind
+    skill_info = {"key": decision.treatment, "name": accounting_skill.TREATMENTS[decision.treatment].name, "kind": vtype,
+                  "summary": accounting_skill.TREATMENTS[decision.treatment].summary, "reasons": decision.reasons,
+                  "cautions": [], "accounting": None, "alternatives": []}
     if vendor_id and vtype != "payment":
         raise HTTPException(422, "Only a payment can be made to a vendor.")
     if vtype == "receipt" and not data.get("ledger_id"):
         hit = _flat_in_text(db, society_id, text)
         words = set(prompt_opt._WORD.findall(text.lower()))
-        if hit is not None or words & _MEMBER_WORDS:
+        if hit is not None or words & _MEMBER_WORDS or _FLAT_REF.search(text):
             f, w = hit if hit is not None else (None, None)
             label = f"{w.name} {f.flat_number}" if f is not None else None
             raise Redirect({
@@ -315,25 +389,9 @@ def prepare(db: Session, society_id: UUID, data: dict, settings) -> dict:
                 "reference": data.get("reference") or (parsed.reference if parsed else None),
                 "can_record": f is not None})
     if vtype == "payment" and vendor_id and not data.get("not_against_bill"):
-        open_bills = _open_vendor_bills(db, society_id, vendor_id)
-        if open_bills:
-            raise Redirect({
-                "kind": "vendor_bill_payment", "vendor_id": str(vendor_id), "bills": open_bills, "amount": str(amount),
-                "message": (f"This vendor has {len(open_bills)} booked bill(s) not yet paid. Pay them in Vendor Bills: "
-                            "the payment settles the bill (Dr Sundry Creditors / Cr Bank, TDS as booked). Debiting the "
-                            "expense again here would count it twice. If this payment is for something else, draft it "
-                            "with 'not against a bill'."),
-                "accounting": "Dr Sundry Creditors (vendor) · Cr Bank / Cash",
-                "payment_mode": payment_mode(text, data.get("money_account")),
-                "reference": data.get("reference") or (parsed.reference if parsed else None),
-                "can_record": amount <= sum((Decimal(b["due"]) for b in open_bills), Decimal("0"))})
-    money_key = data.get("money_account") or (parsed.money_account if parsed else None) or "bank"
-    money_acc = chart.get(MONEY_KEYS.get(money_key, "bank"))
-    if money_acc is None:
-        raise HTTPException(422, "The society has no bank/cash ledger set up.")
+        _vendor_bill_redirect(db, society_id, vendor_id, amount, text, data, parsed)
 
-    natures = ("expense",) if vtype == "payment" else ("income",)
-    allowed = {x["id"]: x["name"] for x in _ledgers(db, society_id, natures)}
+    allowed = exp_by_id if vtype == "payment" else {x["id"]: x["name"] for x in inc_ledgers}
     ledger_id = _uuid(data.get("ledger_id"))
     if ledger_id:
         if str(ledger_id) not in allowed:
@@ -345,8 +403,18 @@ def prepare(db: Session, society_id: UUID, data: dict, settings) -> dict:
     elif parsed and _uuid(parsed.ledger_id) and parsed.ledger_id in allowed:
         ledger_id = _uuid(parsed.ledger_id)
         basis.append(f"Ledger read from your description by {read_by or 'the app'}.")
+    elif (key := accounting_skill.ledger_key_from_words(text, vtype)) and chart.get(key) is not None \
+            and str(chart[key].id) in allowed:
+        ledger_id = chart[key].id
+        basis.append(f"Ledger sorted from your description: {chart[key].name}.")
     if not ledger_id:
-        raise HTTPException(422, "Choose the ledger for this entry (the agent could not tell it from the request).")
+        pool = [{"id": i, "name": n} for i, n in allowed.items()]
+        raise accounting_skill.NeedsAnswers({
+            "message": "The agent could not tell which ledger this belongs to.",
+            "treatment": {"key": decision.treatment, "name": skill_info["name"]},
+            "questions": [accounting_skill._choice(
+                "ledger_id", "Which ledger should this be " + ("charged to?" if vtype == "payment" else "credited to?"),
+                [(x["id"], x["name"]) for x in prompt_opt.rank_names(pool, text, 10)])]})
 
     narration = (data.get("narration") or (parsed.narration if parsed else None) or text or "")[:250] or None
     reference = (data.get("reference") or (parsed.reference if parsed else None) or None)
@@ -359,8 +427,12 @@ def prepare(db: Session, society_id: UUID, data: dict, settings) -> dict:
     names = {**allowed, str(money_acc.id): money_acc.name}
     return {"voucher_type": vtype, "voucher_date": vdate, "amount": amount, "vendor_id": vendor_id,
             "narration": narration, "reference": reference, "entries": entries, "basis": basis, "unclear": unclear,
+            "skill": {**skill_info, "accounting": ("Dr " + allowed[str(ledger_id)] + " · Cr " + money_acc.name) if vtype == "payment"
+                      else ("Dr " + money_acc.name + " · Cr " + allowed[str(ledger_id)]),
+                      "alternatives": [{"key": k, "name": accounting_skill.TREATMENTS[k].name}
+                                       for k, _ in accounting_skill.candidates(text, (vtype,))[:4]]},
             "lines": [{"account_id": str(e["account_id"]), "account": names.get(str(e["account_id"])),
-                       "debit": str(e["debit"]), "credit": str(e["credit"])} for e in entries]}
+                       "debit": f"{e['debit']:.2f}", "credit": f"{e['credit']:.2f}"} for e in entries]}
 
 
 def draft(db: Session, society_id: UUID, user, data: dict, settings, save: bool) -> dict:
@@ -369,6 +441,12 @@ def draft(db: Session, society_id: UUID, user, data: dict, settings, save: bool)
     except Redirect as r:
         db.commit()                                        # keep the usage counters of any reading done
         return {"redirect": r.payload, "saved": False, "lines": [], "basis": [], "unclear": []}
+    except accounting_skill.NeedsAnswers as q:
+        db.commit()
+        return {"questions": q.payload, "saved": False, "lines": [], "basis": [], "unclear": []}
+    except accounting_skill.Advice as a:
+        db.commit()
+        return {"advice": a.payload, "saved": False, "lines": [], "basis": [], "unclear": []}
     out = {k: (str(v) if isinstance(v, (Decimal, UUID, date)) else v) for k, v in p.items() if k != "entries"}
     out["saved"] = False
     if not save:
@@ -380,7 +458,8 @@ def draft(db: Session, society_id: UUID, user, data: dict, settings, save: bool)
         "entries": p["entries"]}, user, keep_pending=True,
         approval_note="Drafted by the Accounts Agent: check it, then another admin or committee member approves it.")
     audit.record(db, society_id, "entry_drafted", "voucher", v.id, user.id,
-                 {"voucher": v.voucher_number, "amount": str(v.amount), "basis": p["basis"]})
+                 {"voucher": v.voucher_number, "amount": str(v.amount), "basis": p["basis"],
+                  "entry_type": (p.get("skill") or {}).get("key")})
     db.commit()
     out.update({"saved": True, "voucher_id": str(v.id), "voucher_number": v.voucher_number,
                 "approval_status": v.approval_status})
