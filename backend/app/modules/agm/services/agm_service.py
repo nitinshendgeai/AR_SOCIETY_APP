@@ -21,6 +21,7 @@ from app.modules.agm.schemas.agm import (
     AckIn, AttendanceIn, AttendanceRow, DispatchIn, DispatchRow, NoticeDraft, NoticeDraftIn, NoticeOut, ProxyIn, ProxyOut, QuorumOut,
     RulesIn, RulesOut,
 )
+from app.modules.agm.services.notice_pdf import generate_notice_pdf
 from app.modules.governance.models.governance import Meeting
 from app.services.audit_service import AuditService
 
@@ -214,6 +215,12 @@ class AgmService:
 
     def get_notice(self, notice_id: UUID, user: User) -> NoticeOut:
         return self._notice_out(self._notice(notice_id, user))
+
+    def notice_pdf(self, notice_id: UUID, user: User):
+        n = self._notice(notice_id, user)
+        society = self.db.query(Society).filter(Society.id == n.society_id).first()
+        suffix = "" if n.revision == 1 else f"-rev{n.revision}"
+        return generate_notice_pdf(n, society), f"notice-{n.notice_date:%Y-%m-%d}{suffix}"
 
     def dispatch(self, notice_id: UUID, data: DispatchIn, user: User, request=None) -> NoticeOut:
         n = self._notice(notice_id, user)

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
 import 'package:ar_society_app/features/share_register/data/share_register_api.dart' show apiDate;
@@ -168,6 +170,12 @@ class AgmApi {
 
   Future<IssuedNotice> issue(String meetingId, Map<String, dynamic> body) async =>
       IssuedNotice.fromJson((await _dio.post('/agm/meetings/$meetingId/notice', data: body)).data as Map<String, dynamic>);
+
+  /// The notice as issued, on the society's letterhead.
+  Future<Uint8List> noticePdf(String noticeId) async {
+    final r = await _dio.get<List<int>>('/agm/notices/$noticeId/pdf', options: Options(responseType: ResponseType.bytes));
+    return Uint8List.fromList(r.data!);
+  }
 
   Future<List<IssuedNotice>> notices(String meetingId) async => [
         for (final n in (await _dio.get('/agm/meetings/$meetingId/notices')).data as List)

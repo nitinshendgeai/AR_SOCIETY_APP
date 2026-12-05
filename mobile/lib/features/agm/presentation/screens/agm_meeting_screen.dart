@@ -8,9 +8,11 @@ import 'package:ar_society_app/features/agm/data/agm_api.dart';
 import 'package:ar_society_app/features/agm/presentation/providers/agm_providers.dart';
 import 'package:ar_society_app/features/agm/presentation/widgets/proxy_sheet.dart';
 import 'package:ar_society_app/features/governance/data/governance_api.dart';
+import 'package:ar_society_app/features/share_register/data/share_register_api.dart' show apiDate;
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart' show formatBillDate;
 import 'package:ar_society_app/features/vendor/presentation/widgets/procurement_widgets.dart' show DateField;
 import 'package:ar_society_app/core/layout/app_sheet.dart';
+import 'package:ar_society_app/shared/utils/file_saver.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart' show StatusPill;
 import 'package:ar_society_app/shared/widgets/app_form.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
@@ -125,6 +127,17 @@ class _NoticeTabState extends ConsumerState<_NoticeTab> {
     }
   }
 
+  Future<void> _download(IssuedNotice n) async {
+    try {
+      final bytes = await ref.read(agmApiProvider).noticePdf(n.id);
+      final name = 'notice-${apiDate(n.noticeDate)}${n.revision == 1 ? '' : '-rev${n.revision}'}.pdf';
+      final saved = await saveFileBytes(bytes, name, mimeType: 'application/pdf');
+      if (mounted && saved) AppToast.success(context, 'Saved $name');
+    } catch (e) {
+      if (mounted) showErrorToast(context, e);
+    }
+  }
+
   Future<void> _issue() async {
     setState(() => _busy = true);
     try {
@@ -200,7 +213,14 @@ class _NoticeTabState extends ConsumerState<_NoticeTab> {
               title: Text('Notice ${n.revision == 1 ? '' : '(revision ${n.revision}) '}dated ${formatBillDate(n.noticeDate)}'),
               subtitle: Text('${n.served} of ${n.members} flats served'),
               childrenPadding: const EdgeInsets.all(14),
-              children: [Align(alignment: Alignment.centerLeft, child: SelectableText(n.body, style: const TextStyle(fontSize: 13, height: 1.4)))],
+              children: [
+                Align(alignment: Alignment.centerLeft, child: SelectableText(n.body, style: const TextStyle(fontSize: 13, height: 1.4))),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                      onPressed: () => _download(n), icon: const Icon(Icons.picture_as_pdf_rounded, size: 18), label: const Text('Download PDF')),
+                ),
+              ],
             ),
           ),
       ],

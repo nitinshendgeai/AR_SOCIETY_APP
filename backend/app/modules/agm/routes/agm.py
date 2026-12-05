@@ -1,7 +1,7 @@
 from typing import List
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user, require_admin_committee
@@ -46,6 +46,14 @@ def list_notices(meeting_id: UUID, db: Session = Depends(get_db), user: User = D
 @router.get("/notices/{notice_id}", response_model=NoticeOut, dependencies=_deps)
 def get_notice(notice_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return AgmService(db).get_notice(notice_id, user)
+
+
+@router.get("/notices/{notice_id}/pdf", dependencies=_deps)
+def notice_pdf(notice_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The notice as issued, on the society's letterhead, ready to print and serve."""
+    pdf, name = AgmService(db).notice_pdf(notice_id, user)
+    return Response(content=pdf, media_type="application/pdf",
+                    headers={"Content-Disposition": f"inline; filename={name}.pdf"})
 
 
 @router.post("/notices/{notice_id}/dispatch", response_model=NoticeOut, dependencies=_deps)

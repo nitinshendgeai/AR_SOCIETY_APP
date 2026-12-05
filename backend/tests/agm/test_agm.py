@@ -291,3 +291,48 @@ def test_members_and_other_societies_are_kept_out(client, db):
     _, _, outsider = _rig(db, "x1b")
     assert client.post(f"{A}/meetings/{m['id']}/notice/draft", headers=outsider, json={}).status_code in (403, 404)
     assert client.get(f"{A}/meetings/{m['id']}/quorum", headers=outsider).status_code in (403, 404)
+
+
+# ── Notice PDF ───────────────────────────────────────────────────────────────
+
+def _pdf_text(content: bytes) -> str:
+    from io import BytesIO
+    from pdfminer.high_level import extract_text
+    return " ".join(extract_text(BytesIO(content)).split())
+
+
+def test_the_notice_pdf_prints_the_notice_as_issued(client, db):
+    society, _, h = _rig(db, "f1")
+    _rules(client, h)
+    m = _meeting(client, h, society)
+    n = client.post(f"{A}/meetings/{m['id']}/notice", headers=h, json={"signed_by": "Meena Rao", "designation": "Hon. Secretary"}).json()
+    r = client.get(f"{A}/notices/{n['id']}/pdf", headers=h)
+    assert r.status_code == 200 and r.headers["content-type"] == "application/pdf" and r.content.startswith(b"%PDF")
+    assert "notice-" in r.headers["content-disposition"]
+    text = _pdf_text(r.content)
+    assert "NOTICE OF ANNUAL GENERAL MEETING" in text and "Clubhouse" in text and "Repair of the terrace" in text
+    assert "Meena Rao" in text and "Hon. Secretary" in text
+    assert "1. To read and confirm the minutes" in text.replace(" ", " ")
+
+
+def test_a_reprint_matches_the_issued_text_even_after_the_meeting_changes(client, db):
+    society, _, h = _rig(db, "f2")
+    _rules(client, h)
+    m = _meeting(client, h, society)
+    n = client.post(f"{A}/meetings/{m['id']}/notice", headers=h, json={}).json()
+    client.patch(f"{G}/meetings/{m['id']}", headers=h, json={"venue": "Community Hall"})
+    text = _pdf_text(client.get(f"{A}/notices/{n['id']}/pdf", headers=h).content)
+    assert "Clubhouse" in text and "Community Hall" not in text
+
+
+def test_a_revision_is_named_so_and_the_pdf_is_kept_inside_the_society(client, db):
+    society, _, h = _rig(db, "f3")
+    m = _meeting(client, h, society)
+    client.post(f"{A}/meetings/{m['id']}/notice", headers=h, json={})
+    n2 = client.post(f"{A}/meetings/{m['id']}/notice", headers=h, json={}).json()
+    assert "-rev2" in client.get(f"{A}/notices/{n2['id']}/pdf", headers=h).headers["content-disposition"]
+    resident = _member(db, "res@agmf3.test", "Society Member", society)
+    assert client.get(f"{A}/notices/{n2['id']}/pdf", headers=resident).status_code == 403
+    _, _, outsider = _rig(db, "f3b")
+    assert client.get(f"{A}/notices/{n2['id']}/pdf", headers=outsider).status_code in (403, 404)
+    assert client.get(f"{A}/notices/00000000-0000-0000-0000-000000000000/pdf", headers=h).status_code == 404
