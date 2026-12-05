@@ -23,7 +23,7 @@ import 'package:ar_society_app/features/visitor/presentation/providers/visitor_p
 // Form codes each seeded role is granted by default (mirrors FORM_ROLE_GRANTS in backend/app/core/rbac_seed.py).
 const _member = ['meetings', 'polls', 'documents', 'certificates', 'parcels', 'domestic_help', 'visitors', 'complaints', 'notices', 'amenities'];
 const _adminCommittee = [
-  'residents', 'tenants', 'shops', 'share_register', 'transfers', 'automation', 'society_settings', 'pending_resident_changes', 'parking_management',
+  'residents', 'tenants', 'shops', 'share_register', 'transfers', 'agm_manager', 'automation', 'society_settings', 'pending_resident_changes', 'parking_management',
   'setup_wizard', 'manager_checklist', 'checklist_templates', 'online_payments', 'bank_reconciliation', 'vendor_bills',
   'vendors', 'vendor_master', 'maintenance_billing', 'maintenance_elements', 'accounts', 'defaulters', 'assets', 'inventory', 'staff',
 ];
@@ -48,7 +48,7 @@ void main() {
     test('groups and items, in order', () {
       expect({for (final c in appMenuCategories) c.label: [for (final i in c.items) i.label]}, {
         'Platform': ['Platform Console'],
-        'People & Residents': ['Residents', 'Tenants', 'Share Register', 'Transfers & NOC', 'Pending Resident Changes', 'Staff'],
+        'People & Residents': ['Residents', 'Tenants', 'Share Register', 'Transfers & NOC', 'AGM & Notices', 'Pending Resident Changes', 'Staff'],
         'Property & Parking': ['Wings', 'Flats', 'Shops', 'Parking Management', 'Assets'],
         'Community & Services': [
           'Visitors', 'Parcels', 'Domestic help', 'Complaints', 'Notices', 'Amenities', 'Managing Committee', 'Meetings', 'Polls', 'Documents',
@@ -74,7 +74,7 @@ void main() {
 
     test('no duplicate labels, routes or icons; every item has a route', () {
       final items = [for (final c in appMenuCategories) ...c.items];
-      expect(items.length, 53); // the Accounts group lists the main books and reports; the Gym's attendance book was added
+      expect(items.length, 54); // the Accounts group lists the main books and reports; the Gym's attendance book was added
       expect(items.map((i) => i.label).toSet().length, items.length, reason: 'duplicate label');
       expect(items.map((i) => i.route).toSet().length, items.length, reason: 'duplicate route');
       expect(items.map((i) => i.icon.codePoint).toSet().length, items.length, reason: 'duplicate icon');
@@ -117,7 +117,7 @@ void main() {
         'Accounts & Financial Reports', 'Administration & Settings',
       ]);
       expect(t['Administration & Settings'], contains('Users & Roles'));
-      expect(t.values.expand((x) => x).length, 48);
+      expect(t.values.expand((x) => x).length, 49);
     });
 
     test('Committee has no Users, Permission Matrix or Forms Matrix', () {

@@ -18,7 +18,7 @@ from app.modules.agm.models.agm import (
     DISPATCH_LABELS, FlatAttendance, MeetingNotice, MeetingProxy, MeetingRules, NoticeDispatch,
 )
 from app.modules.agm.schemas.agm import (
-    AckIn, AttendanceIn, DispatchIn, DispatchRow, NoticeDraft, NoticeDraftIn, NoticeOut, ProxyIn, ProxyOut, QuorumOut,
+    AckIn, AttendanceIn, AttendanceRow, DispatchIn, DispatchRow, NoticeDraft, NoticeDraftIn, NoticeOut, ProxyIn, ProxyOut, QuorumOut,
     RulesIn, RulesOut,
 )
 from app.modules.governance.models.governance import Meeting
@@ -372,4 +372,6 @@ class AgmService:
                          quorum_minimum=rules.quorum_minimum, required=required, present_self=s, present_proxy=p,
                          present=present, met=met, shortfall=max(required - present, 0), proxies_held=held,
                          proxies_used=p, adjourned_note=note, is_default_rules=rules.is_default,
-                         present_flats=sorted(labels.get(a.flat_id, "") for a in att))
+                         present_flats=sorted(labels.get(a.flat_id, "") for a in att),
+                         entries=[AttendanceRow(flat_id=a.flat_id, flat_label=labels.get(a.flat_id, ""), mode=a.mode)
+                                  for a in sorted(att, key=lambda a: labels.get(a.flat_id, ""))])

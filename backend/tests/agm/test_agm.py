@@ -236,6 +236,8 @@ def test_quorum_is_percent_of_flats_with_a_floor_and_counts_proxies(client, db):
     assert q["present_self"] == 2 and q["present_proxy"] == 1 and q["present"] == 3 and q["met"] is True
     assert q["shortfall"] == 0 and q["adjourned_note"] is None and q["proxies_used"] == 1
     assert len(q["present_flats"]) == 3
+    assert {(e["flat_id"], e["mode"]) for e in q["entries"]} == {
+        (str(flats[0].id), "self"), (str(flats[1].id), "self"), (str(flats[2].id), "proxy")}
 
 
 def test_the_minimum_floor_applies_and_the_quorum_never_exceeds_the_members(client, db):

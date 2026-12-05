@@ -198,6 +198,12 @@ class AttendanceIn(OrmBase):
         return self
 
 
+class AttendanceRow(BaseModel):
+    flat_id: UUID
+    flat_label: str
+    mode: str
+
+
 class QuorumOut(BaseModel):
     meeting_id: UUID
     members: int
@@ -214,3 +220,4 @@ class QuorumOut(BaseModel):
     adjourned_note: Optional[str]
     is_default_rules: bool
     present_flats: List[str]
+    entries: List[AttendanceRow]
