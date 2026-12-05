@@ -54,6 +54,7 @@ from app.modules.payroll.models.payroll import (
 from app.modules.structural_audit.models.structural_audit import StructuralAudit, StructuralAuditAction
 from app.modules.levy.models.levy import LevyPlan, LevyExemption, LevyShare
 from app.modules.fd_register.models.fd import FixedDeposit, FdInterest
+from app.modules.cheque_register.models.cheque import Cheque, ChequeBook
 from app.modules.dues_recovery.models.dues_recovery import DuesNotice, PaymentPlan, PaymentPlanBill, PaymentPlanInstalment
 
 # Automatic tasks
