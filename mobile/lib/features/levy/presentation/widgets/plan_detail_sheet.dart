@@ -7,6 +7,7 @@ import 'package:ar_society_app/features/levy/data/levy_api.dart';
 import 'package:ar_society_app/features/levy/presentation/providers/levy_providers.dart';
 import 'package:ar_society_app/features/levy/presentation/widgets/breakdown_card.dart';
 import 'package:ar_society_app/features/levy/presentation/widgets/plan_form_sheet.dart';
+import 'package:ar_society_app/features/levy/presentation/widgets/plan_tracking_card.dart';
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart' show formatBillDate;
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/billing_sheet_frame.dart';
 import 'package:ar_society_app/features/share_register/data/share_register_api.dart' show rupees;
@@ -208,6 +209,10 @@ class _PlanDetailSheetState extends ConsumerState<PlanDetailSheet> {
         const SizedBox(height: 12),
         BreakdownCard(b: b),
         const SizedBox(height: 14),
+        if (p.isApproved) ...[
+          PlanTrackingCard(planId: p.id),
+          const SizedBox(height: 14),
+        ],
         const Text('Each flat\'s share', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
         if (p.shares.isEmpty)

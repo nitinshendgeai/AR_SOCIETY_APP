@@ -6,3 +6,7 @@ final levyApiProvider = Provider<LevyApi>((_) => LevyApi());
 final levyPlansProvider = FutureProvider.autoDispose.family<List<PlanRow>, String>(
   (ref, societyId) => ref.watch(levyApiProvider).list(societyId),
 );
+
+final levyTrackingProvider = FutureProvider.autoDispose.family<LevyTracking, String>(
+  (ref, planId) => ref.watch(levyApiProvider).tracking(planId),
+);
