@@ -65,6 +65,13 @@ then trimmed), answer ≤ 3000 chars, provider timeout 15 s, 20 requests/user/mi
   existing suspended-society and no-society gates apply because it uses `get_current_user`.
 * Record lookups ("show dues of flat A-101", "list defaulters") are answered `restricted`. This is wording only: the
   assistant has no code path to those records, so disclosure is structurally impossible.
+* **Narrow exception - developer maintenance advance.** Three question types (a flat's remaining advance, the
+  developer's outstanding recoverable, why a bill was not adjusted) are answered from the existing
+  Developer Advance read services (`assistant/live_advance.py`, inside `read_only_session`). They need the
+  `view_developer_advance` permission and use the caller's own society only; without it the answer is `restricted`.
+  The wording is fixed (no LLM accounting, no guessed figures; a failed lookup says so). The response has
+  `kind="live"`; every other question, and "how do I ..." questions, still come from the manual
+  (section `developer-advance` of the Help Guide, generated from `developer_advance/help_content.py`).
 * `docs/RBAC_MATRIX.md` is **not** a source (stale: no Manager/Supervisor/Tenant). Re-admit it only after correction
   and independent review.
 

@@ -79,8 +79,17 @@ flat-wise register, adjustment register, recovery, reconciliation. Balances are 
 3. Roles with custom permission sets must be granted the new permissions in Roles & Permissions.
 4. Rollback: the migration only adds objects; downgrade drops the new tables. Do not downgrade once vouchers exist.
 
+## 7b. In-app guidance
+
+All guidance (28-chapter manual, field help, 12-step wizard, error guide, FAQ, role guides) is defined once in
+`backend/app/modules/developer_advance/help_content.py`. The wizard state comes from `services/guidance.py`
+(`GET /developer-advance/society/{id}/guide`). Rebuild the Help Guide section after editing the content:
+`python backend/scripts/docs/build_developer_advance_guide.py` (`--check` is enforced by a test). The PDFs of the
+guide are rebuilt separately by printing the HTML.
+
 ## 8. Known limits
 
 - Real multi-process concurrency (Postgres `FOR UPDATE`) is not exercised by the SQLite test harness; it is covered
   by the guarded atomic update, the unique keys and the CHECK constraint.
 - Flutter `analyze`, `test` and the web build were not run: no Flutter SDK was available in the build environment.
+- Reversing or reassigning a posted advance record has no screen yet (API only); the guide says so.

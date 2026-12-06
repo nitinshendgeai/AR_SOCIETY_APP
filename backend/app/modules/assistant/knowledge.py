@@ -185,6 +185,8 @@ _SYNONYM_GROUPS = [
     "forget forgot forgotten missed miss",
     "generate make issue prepare create raise",
     "update change edit modify correct detail profile",
+    "developer builder promoter",
+    "recover recovery recoverable collect",
 ]
 
 _ALTS: Dict[str, Tuple[str, ...]] = {}

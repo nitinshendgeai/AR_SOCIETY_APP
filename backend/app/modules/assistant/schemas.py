@@ -59,6 +59,8 @@ class AskResponse(BaseModel):
     provider: ProviderInfo
     audience: str
     index_version: str
+    # "manual": worded from the approved manuals. "live": read from this society's own records (developer advance only).
+    kind: Literal["manual", "live"] = "manual"
 
 
 class DiagnosticsResponse(BaseModel):

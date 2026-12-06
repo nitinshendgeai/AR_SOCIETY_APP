@@ -20,7 +20,8 @@ from app.modules.developer_advance.models.developer_advance import (
     Developer, DeveloperAdvanceAdjustment, DeveloperAdvanceBatch, DeveloperAdvanceDocument, DeveloperAdvanceEvent,
     DeveloperAdvanceRecord, DeveloperRecovery, DeveloperRecoveryAllocation,
 )
-from app.modules.developer_advance.services import importing
+from app.modules.developer_advance import help_content as hc
+from app.modules.developer_advance.services import guidance, importing
 from app.modules.developer_advance.services.adjustment import AdjustmentEngine
 from app.modules.developer_advance.services.batches import BatchService, scoped
 from app.modules.developer_advance.services.common import money, flat_label
@@ -70,6 +71,10 @@ class RowsBody(BaseModel):
     developer_name: Optional[str] = None
     title: Optional[str] = None
     dry_run: bool = True
+
+
+class ExplainBody(BaseModel):
+    message: str = Field(max_length=1000)
 
 
 class VerifyBody(BaseModel):
@@ -232,6 +237,23 @@ def dashboard(society_id: UUID, db: Session = Depends(get_db), user: User = Depe
     out = rep.dashboard(sid)
     out["developers"] = rep.developer_position(sid)
     return out
+
+
+@router.get("/help")
+def help_content_route(user: User = Depends(get_current_user)):
+    """The words the screens show: field hints, panels, the error guide. Static text, no figures."""
+    return hc.public()
+
+
+@router.post("/help/explain-error")
+def explain_error_route(body: ExplainBody, user: User = Depends(get_current_user)):
+    return hc.explain_error(body.message) or {"id": None, "title": None, "what": body.message[:300], "why": None, "fix": None,
+                                              "approval": None}
+
+
+@router.get("/society/{society_id}/guide", dependencies=[VIEW])
+def guide(society_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return guidance.workflow_state(db, _sid(user, society_id), user)
 
 
 @router.get("/society/{society_id}/developers", dependencies=[VIEW])

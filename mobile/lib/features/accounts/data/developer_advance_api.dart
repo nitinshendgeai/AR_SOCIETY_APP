@@ -99,6 +99,34 @@ class DeveloperAdvanceApi {
       _post('/society/$societyId/recoveries', body);
   Future<Map<String, dynamic>> allocate(String recoveryId, List<Map<String, dynamic>> allocations) =>
       _post('/recoveries/$recoveryId/allocate', {'allocations': allocations});
+  /// The words the screens show (field hints, panels, the error guide). Static text, no figures.
+  Future<Map<String, dynamic>> help() => _get('/help');
+
+  /// Where the society stands in the migration, from the real batch states, with what this person may do.
+  Future<Map<String, dynamic>> guide(String societyId) => _get('/society/$societyId/guide');
+
+  /// What a message from the server means: what happened, why, how to correct it, whether approval is needed.
+  Future<Map<String, dynamic>> explainError(String message) => _post('/help/explain-error', {'message': message});
+
+  Future<Uint8List> templateCsv() async {
+    final r = await _dio.get<List<int>>('$_base/import/template', options: Options(responseType: ResponseType.bytes));
+    return Uint8List.fromList(r.data!);
+  }
+
+  Future<Map<String, dynamic>> preview(String batchId) => _get('/batches/$batchId/preview');
+  Future<Map<String, dynamic>> reject(String batchId, String reason) => _post('/batches/$batchId/reject', {'reason': reason});
+
+  /// Posted advances, with what the developer still owes on each (for allocating a payment).
+  Future<List<Map<String, dynamic>>> advances(String societyId) async {
+    final r = (await _dio.get('$_base/society/$societyId/records', queryParameters: {'limit': 500})).data as Map;
+    return [for (final x in (r['items'] as List)) Map<String, dynamic>.from(x as Map)];
+  }
+
+  Future<Map<String, dynamic>> reverseRecovery(String recoveryId, String reason) =>
+      _post('/recoveries/$recoveryId/reverse', {'reason': reason});
+  Future<Map<String, dynamic>> reverseAdjustment(String adjustmentId, String reason) =>
+      _post('/adjustments/$adjustmentId/reverse', {'reason': reason});
+
   Future<List<Map<String, dynamic>>> developers(String societyId) async {
     final r = (await _dio.get('$_base/society/$societyId/developers')).data;
     return [for (final b in (r as List)) Map<String, dynamic>.from(b as Map)];
@@ -123,3 +151,18 @@ final developerAdvanceBatchesProvider = FutureProvider.autoDispose
 
 final developerAdvanceRecoveriesProvider = FutureProvider.autoDispose
     .family<List<Map<String, dynamic>>, String>((ref, sid) => ref.read(developerAdvanceApiProvider).recoveries(sid));
+
+final developerAdvanceHelpProvider =
+    FutureProvider<Map<String, dynamic>>((ref) => ref.read(developerAdvanceApiProvider).help());
+
+final developerAdvanceGuideProvider =
+    FutureProvider.autoDispose.family<Map<String, dynamic>, String>((ref, sid) => ref.read(developerAdvanceApiProvider).guide(sid));
+
+/// Whole paise of a rupee amount typed as text ("1250.5" → 125050), or null when it is not a valid amount.
+/// Used only to compare what was typed, never to work out a balance.
+int? paiseOf(String text) {
+  final m = RegExp(r'^\s*(\d+)(?:\.(\d{1,2}))?\s*$').firstMatch(text);
+  if (m == null) return null;
+  final frac = (m.group(2) ?? '').padRight(2, '0');
+  return int.parse(m.group(1)!) * 100 + int.parse(frac.isEmpty ? '0' : frac);
+}
