@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
@@ -72,6 +74,17 @@ class DeveloperAdvanceApi {
   Future<Map<String, dynamic>> validateRows(String societyId, String developer, List<Map<String, dynamic>> rows,
           {bool dryRun = true}) =>
       _post('/society/$societyId/import', {'developer_name': developer, 'rows': rows, 'dry_run': dryRun});
+
+  /// Checks (dryRun) or imports a CSV / Excel sheet. A file with any error imports nothing.
+  Future<Map<String, dynamic>> importFile(String societyId, String developer, Uint8List bytes, String fileName,
+      {required bool dryRun}) async {
+    final form = FormData.fromMap({
+      'file': MultipartFile.fromBytes(bytes, filename: fileName),
+      'developer_name': developer,
+      'dry_run': dryRun,
+    });
+    return Map<String, dynamic>.from((await _dio.post('$_base/society/$societyId/import-file', data: form)).data as Map);
+  }
 
   Future<Map<String, dynamic>> verify(String batchId) => _post('/batches/$batchId/verify', {});
   Future<Map<String, dynamic>> submit(String batchId, String controlTotal) =>

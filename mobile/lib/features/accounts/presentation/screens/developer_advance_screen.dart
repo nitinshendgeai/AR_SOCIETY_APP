@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
@@ -134,7 +135,9 @@ class _Migration extends ConsumerWidget {
         const Text('Imports stay provisional. Nothing is posted until a batch is verified, submitted, accepted at handover, '
             'approved by someone other than the importer, and then posted.'),
         const SizedBox(height: 12),
-        if (batches.isEmpty) const Text('No batches yet. Upload the template through the web app to start.'),
+        _ImportCard(societyId: societyId),
+        const SizedBox(height: 12),
+        if (batches.isEmpty) const Text('No batches yet. Upload a sheet above to start.'),
         for (final b in batches)
           Card(
             child: Padding(
@@ -208,5 +211,108 @@ class _Reconciliation extends ConsumerWidget {
         ]),
       );
     });
+  }
+}
+
+/// Upload a CSV or Excel sheet of advances. The sheet is checked first; nothing is imported while any row has an
+/// error, and an import stays provisional until it is verified, approved and posted.
+class _ImportCard extends ConsumerStatefulWidget {
+  final String societyId;
+  const _ImportCard({required this.societyId});
+
+  @override
+  ConsumerState<_ImportCard> createState() => _ImportCardState();
+}
+
+class _ImportCardState extends ConsumerState<_ImportCard> {
+  final _developer = TextEditingController(text: 'Developer');
+  PlatformFile? _file;
+  Map<String, dynamic>? _check;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _developer.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pick() async {
+    final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: ['csv', 'xlsx'], withData: true);
+    if (r == null || r.files.isEmpty) return;
+    setState(() {
+      _file = r.files.first;
+      _check = null;
+      _error = null;
+    });
+    await _send(dryRun: true);
+  }
+
+  Future<void> _send({required bool dryRun}) async {
+    final f = _file;
+    if (f?.bytes == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final out = await ref
+          .read(developerAdvanceApiProvider)
+          .importFile(widget.societyId, _developer.text.trim(), f!.bytes!, f.name, dryRun: dryRun);
+      if (!mounted) return;
+      if (dryRun) {
+        setState(() => _check = out);
+      } else {
+        ref.invalidate(developerAdvanceBatchesProvider(widget.societyId));
+        setState(() {
+          _file = null;
+          _check = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Imported. Verify the batch next.')));
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyErrorMessage(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final summary = Map<String, dynamic>.from(_check?['summary'] as Map? ?? const {});
+    final rows = [for (final r in _check?['rows'] as List? ?? const []) Map<String, dynamic>.from(r as Map)];
+    final bad = rows.where((r) => (r['errors'] as List? ?? const []).isNotEmpty).toList();
+    final clean = _check != null && (summary['errors'] ?? 0) == 0 && (summary['rows'] ?? 0) > 0;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Import advances', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          TextField(controller: _developer, decoration: const InputDecoration(labelText: 'Developer name')),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            OutlinedButton.icon(
+                onPressed: _busy ? null : _pick, icon: const Icon(Icons.upload_file_rounded), label: const Text('Choose CSV or Excel file')),
+            if (_file != null) Text(_file!.name),
+          ]),
+          if (_busy) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
+          if (_error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_error!, style: TextStyle(color: AppTheme.error))),
+          if (_check != null) ...[
+            const SizedBox(height: 8),
+            Text('${summary['rows'] ?? 0} rows · ${summary['ready'] ?? 0} ready · ${summary['errors'] ?? 0} with errors · '
+                'total ${advMoney(summary['total_amount'])}'),
+            for (final r in bad.take(20))
+              Text('Row ${r['line']}: ${(r['errors'] as List).join('; ')}', style: TextStyle(color: AppTheme.error, fontSize: 12.5)),
+            if (bad.length > 20) Text('…and ${bad.length - 20} more rows with errors.'),
+            const SizedBox(height: 8),
+            if (clean)
+              FilledButton(onPressed: _busy ? null : () => _send(dryRun: false), child: const Text('Import as a provisional batch'))
+            else
+              const Text('Fix the rows above and choose the file again. Nothing is imported while any row has an error.'),
+          ],
+        ]),
+      ),
+    );
   }
 }
