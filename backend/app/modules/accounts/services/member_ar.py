@@ -46,6 +46,13 @@ def _flat_label(flat: Optional[Flat]) -> Optional[str]:
     return f"{wing_name}-{number}" if wing_name else str(number)
 
 
+# What a line of the member's ledger is called on the statement, for the entries that are not a plain bill or receipt
+_LINE_KINDS = {
+    "developer_advance_adjustment": "Developer advance adjustment (no payment received by the society)",
+    "developer_advance_reversal": "Reversal",
+}
+
+
 class MemberARService:
     """Read-only AR statement and reconciliation service."""
 
@@ -228,6 +235,16 @@ class MemberARService:
                 collected_by_bill.get(bill_id, ZERO) + _money(amount)
             )
 
+        # What an advance paid to the developer settled (reversed ones count until the day they were reversed)
+        from app.modules.developer_advance.models.developer_advance import DeveloperAdvanceAdjustment as _Adj
+        for bill_id, amount in (
+            self.db.query(_Adj.bill_id, func.coalesce(func.sum(_Adj.amount), 0))
+            .filter(_Adj.society_id == society_id, _Adj.bill_id.in_(bill_ids), _Adj.adjusted_on <= as_of,
+                    (_Adj.reversed_at.is_(None)) | (func.date(_Adj.reversed_at) > as_of))
+            .group_by(_Adj.bill_id).all()
+        ):
+            collected_by_bill[bill_id] = collected_by_bill.get(bill_id, ZERO) + _money(amount)
+
         out: Dict[UUID, list] = {}
         for bill in bills:
             demand = demand_by_bill[bill.id]
@@ -274,6 +291,7 @@ class MemberARService:
                 "voucher_number": voucher.voucher_number,
                 "date": voucher.voucher_date.isoformat(),
                 "voucher_type": voucher.voucher_type,
+                "kind": _LINE_KINDS.get(voucher.source_type),
                 "source_type": voucher.source_type,
                 "source_id": str(voucher.source_id) if voucher.source_id else None,
                 "narration": entry.narration or voucher.narration,
@@ -307,9 +325,39 @@ class MemberARService:
             "reconciled": abs(_money(balance - outstanding)) < Decimal("0.01"),
             "advance_balance": str(_money(advance)),
             "advance_lines": self._advance_lines(entity.id, society_id, date_from, date_to),
+            "developer_advance": self._developer_advance(society_id, flat.id, date_from, date_to),
             "lines": lines,
             "bills": self._bills_for_statement(society_id, flat.id, date_to),
         }
+
+    def _developer_advance(self, society_id: UUID, flat_id: UUID, date_from, date_to) -> dict:
+        """The flat's developer-advance credit: what it paid the developer and the society recognised (credit), what has
+        settled its bills (debit), with the running balance — from the flat-wise sub-ledger."""
+        from app.modules.accounts.models.accounts import Voucher as _V
+        from app.modules.developer_advance.models.developer_advance import DeveloperAdvanceMovement as M
+        q = (self.db.query(M, _V.voucher_number, MaintenanceBill.invoice_number)
+             .outerjoin(_V, _V.id == M.voucher_id).outerjoin(MaintenanceBill, MaintenanceBill.id == M.bill_id)
+             .filter(M.society_id == society_id, M.flat_id == flat_id, M.resident_liability != 0))
+        opening = ZERO
+        if date_from:
+            opening = _money(self.db.query(func.coalesce(func.sum(M.resident_liability), 0)).filter(
+                M.society_id == society_id, M.flat_id == flat_id, M.txn_date < date_from).scalar())
+            q = q.filter(M.txn_date >= date_from)
+        if date_to:
+            q = q.filter(M.txn_date <= date_to)
+        balance, lines = opening, []
+        titles = {"OPENING": "Opening developer advance credit", "ADJUSTMENT": "Developer advance adjustment",
+                  "ADJUSTMENT_REVERSAL": "Developer advance adjustment reversed", "OPENING_REVERSAL": "Opening developer advance reversed"}
+        for m, vno, bill_no in q.order_by(M.txn_date, M.created_at).all():
+            balance += _money(m.resident_liability)
+            amount = _money(m.resident_liability)
+            lines.append({"date": m.txn_date.isoformat(), "voucher_number": vno, "type": m.txn_type,
+                          "description": titles.get(m.txn_type, m.txn_type) + (f" — {bill_no}" if bill_no else ""),
+                          "reference": m.reference, "credit": str(amount) if amount > 0 else "0.00",
+                          "debit": str(-amount) if amount < 0 else "0.00", "balance": str(_money(balance))})
+        return {"opening": str(_money(opening)), "balance": str(_money(balance)), "lines": lines,
+                "note": "An adjustment settles a bill from an advance paid earlier to the developer; the society received no new payment."
+                if lines else None}
 
     def _bills_for_statement(self, society_id: UUID, flat_id: UUID, as_of: Optional[date]):
         q = self.db.query(MaintenanceBill).filter(
@@ -361,11 +409,16 @@ class MemberARService:
             (PaymentAllocation.released_at.is_(None))
             | (func.date(PaymentAllocation.released_at) > as_of),
         ).group_by(PaymentAllocation.bill_id).all())
+        from app.modules.developer_advance.models.developer_advance import DeveloperAdvanceAdjustment as _Adj
+        advance_rows = dict(self.db.query(_Adj.bill_id, func.coalesce(func.sum(_Adj.amount), 0)).filter(
+            _Adj.society_id == society_id, _Adj.bill_id.in_(bill_ids), _Adj.adjusted_on <= as_of,
+            (_Adj.reversed_at.is_(None)) | (func.date(_Adj.reversed_at) > as_of),
+        ).group_by(_Adj.bill_id).all())
         out = []
         for b in bills:
             demand = _money(b.total_amount) + _money(b.penalty_amount)
             collected = min(
-                _money(receipt_rows.get(b.id, 0)) + _money(allocation_rows.get(b.id, 0)),
+                _money(receipt_rows.get(b.id, 0)) + _money(allocation_rows.get(b.id, 0)) + _money(advance_rows.get(b.id, 0)),
                 demand,
             )
             out.append({

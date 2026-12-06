@@ -127,6 +127,7 @@ import 'package:ar_society_app/features/maintenance_billing/presentation/screens
 import 'package:ar_society_app/features/accounts/presentation/screens/depreciation_screen.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/registers_hub_screen.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/tds_ledger_screen.dart';
+import 'package:ar_society_app/features/accounts/presentation/screens/developer_advance_screen.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/outstanding_screen.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/members_ledger_screen.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/expense_form_screen.dart';
@@ -291,6 +292,7 @@ class AppRoutes {
   static const accountsRegisterPettyCash  = '/accounts/registers/petty-cash';
   static const accountsRegisterExpenses   = '/accounts/registers/expenses';
   static const accountsTdsLedger  = '/accounts/registers/tds-ledger';
+  static const accountsDeveloperAdvance = '/accounts/developer-advance';
   static const accountsDepreciation = '/accounts/depreciation';
   static const accountsPettyCash          = '/accounts/petty-cash';
   static const accountsReceivable = '/accounts/outstanding/receivable';
@@ -1036,6 +1038,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             (AppRoutes.accountsRegisterPettyCash, (_) => const MoreRegisterScreen(kind: 'petty_cash')),
             (AppRoutes.accountsRegisterExpenses, (_) => const MoreRegisterScreen(kind: 'expenses')),
             (AppRoutes.accountsTdsLedger, (_) => const TdsLedgerScreen()),
+            (AppRoutes.accountsDeveloperAdvance, (_) => const DeveloperAdvanceScreen()),
             (AppRoutes.accountsDepreciation, (_) => const DepreciationScreen()),
             (AppRoutes.accountsPettyCash, (_) => const PettyCashScreen()),
             (AppRoutes.accountsReceivable, (_) => const OutstandingScreen(initialKind: 'receivable')),

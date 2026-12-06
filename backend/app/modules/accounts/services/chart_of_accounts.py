@@ -56,6 +56,10 @@ STANDARD_LEDGERS = [
     ("current_liabilities", "amenity_deposits", "1406", "Amenity Deposits Held (refundable)", {}),
     # Maintenance paid before it is billed: a liability until a bill takes it up, then it clears Members' Dues.
     ("current_liabilities", "advance_maintenance", "1407", "Advance Maintenance from Members", {}),
+    # Developer maintenance advance (maintenance residents paid the developer before handover). Two consolidated control
+    # ledgers with the flats as sub-ledgers — never a ledger per flat. See modules/developer_advance.
+    ("current_liabilities", "resident_advance_liability", "1408", "Resident – Maintenance Advance Liability", {}),
+    ("current_liabilities", "developer_recovery_unapplied", "1409", "Developer Recovery – Unapplied (Clearing)", {}),
     # Input GST is recoverable tax on eligible vendor purchases. Keep these
     # as separate assets so CGST/SGST/IGST registers can reconcile independently.
     ("current_assets", "gst_input_cgst", "2307", "Input GST - CGST", {}),
@@ -74,6 +78,7 @@ STANDARD_LEDGERS = [
     ("current_assets", "interest_accrued", "2204", "Interest Accrued on Deposits", {}),
     ("current_assets", "tds_receivable", "2205", "TDS Receivable", {}),
     ("current_assets", "advances", "2206", "Advances to Vendors & Staff", {}),
+    ("current_assets", "developer_advance_recoverable", "2207", "Developer – Maintenance Advance Recoverable", {}),
     ("cash_bank", "cash", "2301", "Cash in Hand", {"is_cash": True}),
     ("cash_bank", "bank", "2302", "Bank Account", {"is_bank": True, "is_default_bank": True}),
     ("cash_bank", "petty_cash", "2303", "Petty Cash", {"is_cash": True}),

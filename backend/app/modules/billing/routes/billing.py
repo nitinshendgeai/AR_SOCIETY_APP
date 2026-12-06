@@ -956,6 +956,9 @@ def _bill_detail_out(b, db: Session) -> dict:
         "transaction_ref": a.payment.transaction_ref,
     } for a in b.allocations if a.is_live and payment_counts(a.payment)]
     out["payments"] = sorted(payments, key=lambda p: p["payment_date"])
+    # Settled (wholly or partly) from an advance paid to the developer: no receipt, shown as its own settlement method
+    from app.modules.developer_advance.services.adjustment import AdjustmentEngine
+    out["developer_advance"] = AdjustmentEngine(db).bill_settlement(b)
     # The bill as its printed table gives it (heads largest first, totals), for the bill screen
     ctx = BillingService(db)._bill_print_context(b, with_receipts=False)
     out["summary"] = bill_summary(b, ctx["element_codes"], ctx["accumulated_interest"])

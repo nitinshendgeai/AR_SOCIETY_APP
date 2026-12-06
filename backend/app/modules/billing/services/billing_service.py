@@ -6,6 +6,7 @@ Workflow:
   → Issue Bills → Record Payment → Update DueTracker → Generate Receipt
 """
 import json
+import logging
 import re
 from datetime import datetime, date, timedelta
 from decimal import Decimal
@@ -934,8 +935,10 @@ class BillingService:
         bill.bill_status = BillStatus.ISSUED
         bill.issued_at   = datetime.utcnow()
         self._post("post_bill", bill, user)
-        # An advance the member has paid is set off against the new bill.
         self.db.flush()
+        # Maintenance the flat's resident paid the developer before handover settles the new bill first (approved and
+        # posted advances whose period covers it), then an advance the member paid the society is set off.
+        self._adjust_developer_advance(bill, user)
         self.allocator.apply_credit(bill.flat_id, user)
 
         # Every active resident of the flat with an app login is notified,
@@ -956,6 +959,22 @@ class BillingService:
 
         self._audit(AuditAction.UPDATE, bill, "MaintenanceBill", user, request,
                     new_values={"status": "issued", "amount": str(bill.total_amount)})
+
+    def _adjust_developer_advance(self, bill: MaintenanceBill, user: Optional[User]) -> None:
+        """Settle the bill from the flat's developer advances. Like the other postings it never fails the billing action:
+        a failure is kept on the pending-postings list and "Run adjustments" repeats it safely."""
+        from app.modules.developer_advance.services.adjustment import AdjustmentEngine
+        try:
+            with self.db.begin_nested():
+                AdjustmentEngine(self.db).adjust_bill(bill, user)
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger(__name__).exception("[developer_advance] adjusting %s failed", bill.invoice_number)
+            try:
+                from app.modules.accounts.services.posting_errors import AccountingPostingErrorService
+                AccountingPostingErrorService(self.db).record(bill.society_id, "developer_advance_adjustment", bill.id,
+                                                              "adjust_developer_advance", exc)
+            except Exception:  # noqa: BLE001
+                logging.getLogger(__name__).exception("[developer_advance] could not record the failure")
 
     def issue_bill(self, bill_id: UUID, user: User, request=None) -> MaintenanceBill:
         bill = self.bill_repo.get(bill_id)
@@ -1029,8 +1048,15 @@ class BillingService:
         bill = self.bill_repo.get(bill_id)
         if not bill: raise HTTPException(404, "Bill not found")
         assert_society_access(user, bill.society_id)
-        if bill.bill_status == BillStatus.PAID:
+
+        # What the developer advance settled goes back to the advance (reversal vouchers); a bill settled only that way
+        # can then be cancelled like any unpaid bill.
+        from app.modules.developer_advance.services.adjustment import AdjustmentEngine
+        engine = AdjustmentEngine(self.db)
+        by_advance = sum((a.amount for a in engine.live_for_bill(bill.id)), Decimal("0.00"))
+        if bill.bill_status == BillStatus.PAID and bill.paid_amount - by_advance >= bill.total_amount + bill.penalty_amount:
             raise HTTPException(409, "Cannot cancel a paid bill")
+        engine.reverse_for_bill(bill, f"Bill {bill.invoice_number} cancelled: {reason}", user)
 
         # Payments set off against it go back to the member's credit
         self.allocator.release_bill(bill, f"Bill {bill.invoice_number} cancelled: {reason}", user)
