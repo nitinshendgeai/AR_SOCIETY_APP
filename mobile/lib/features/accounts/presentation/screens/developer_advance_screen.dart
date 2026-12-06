@@ -5,6 +5,7 @@ import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/developer_advance_api.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:ar_society_app/shared/widgets/app_form.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 
 /// Developer Maintenance Advance: the dashboard, the migration workflow, the flat-wise register, the adjustment
@@ -28,18 +29,14 @@ class _DeveloperAdvanceScreenState extends ConsumerState<DeveloperAdvanceScreen>
       child: AppPage(
         title: 'Developer Maintenance Advance',
         subtitle: 'Advances paid to the developer, used against maintenance bills',
-        body: Column(children: [
-          TabBar(isScrollable: true, tabs: [for (final t in _tabs) Tab(text: t)]),
-          Expanded(
-            child: TabBarView(children: [
-              _Dashboard(societyId: sid),
-              _Migration(societyId: sid),
-              _ReportTable(societyId: sid, reportKey: 'flat_reconciliation'),
-              _ReportTable(societyId: sid, reportKey: 'adjustment_register'),
-              _Recovery(societyId: sid),
-              _Reconciliation(societyId: sid),
-            ]),
-          ),
+        bottom: TabBar(isScrollable: true, tabs: [for (final t in _tabs) Tab(text: t)]),
+        body: TabBarView(children: [
+          _Dashboard(societyId: sid),
+          _Migration(societyId: sid),
+          _ReportTable(societyId: sid, reportKey: 'flat_reconciliation'),
+          _ReportTable(societyId: sid, reportKey: 'adjustment_register'),
+          _Recovery(societyId: sid),
+          _Reconciliation(societyId: sid),
         ]),
       ),
     );
