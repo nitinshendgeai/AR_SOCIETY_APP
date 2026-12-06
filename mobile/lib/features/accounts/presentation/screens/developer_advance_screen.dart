@@ -124,7 +124,7 @@ Future<void> explainAdvanceError(BuildContext context, WidgetRef ref, Object err
   );
 }
 
-Future<String?> _askText(BuildContext context, String title, String label, {String? hint, String? helpField, bool required = true}) {
+Future<String?> _askText(BuildContext context, String title, String label, {String? hint, bool required = true}) {
   final ctl = TextEditingController();
   return showDialog<String>(
     context: context,
