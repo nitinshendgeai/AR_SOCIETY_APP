@@ -40,7 +40,8 @@ def parse_month(text) -> date:
     t = str(text or "").strip()
     if not t:
         raise ValueError("Period is required")
-    for fmt in ("%Y-%m-%d", "%Y-%m", "%m/%Y", "%b %Y", "%B %Y", "%d/%m/%Y", "%b-%Y", "%b-%y", "%B-%Y"):
+    for fmt in ("%Y-%m-%d", "%Y-%m", "%Y/%m", "%m/%Y", "%m-%Y", "%b %Y", "%B %Y", "%b %y", "%B %y", "%d/%m/%Y",
+                "%d-%m-%Y", "%d-%b-%Y", "%d-%b-%y", "%b-%Y", "%b-%y", "%B-%Y", "%B-%y"):
         try:
             return first_of_month(datetime.strptime(t, fmt).date())
         except ValueError:
@@ -56,16 +57,19 @@ def parse_date(text) -> date:
     t = str(text or "").strip()
     if not t:
         raise ValueError("Date is required")
-    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d %b %Y", "%d.%m.%Y"):
+    for fmt in ("%Y-%m-%d", "%Y/%m/%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d %b %Y", "%d %B %Y", "%d-%b-%Y",
+                "%d-%b-%y", "%d %b %y", "%d/%m/%y", "%d-%m-%y", "%d.%m.%y", "%b %d, %Y", "%B %d, %Y"):
         try:
             return datetime.strptime(t, fmt).date()
         except ValueError:
             continue
-    raise ValueError(f"'{t}' is not a date (use 2026-07-15)")
+    raise ValueError(f"'{t}' is not a date (use 2026-07-15, or 15-Jul-2026, or 15/07/2026 as day/month/year)")
 
 
 def parse_amount(text, *, allow_zero: bool = False) -> Decimal:
     from decimal import InvalidOperation
+    if text is None or str(text).strip() == "":
+        raise ValueError("Amount is required")
     try:
         value = Decimal(str(text).replace(",", "").replace("₹", "").strip()).quantize(CENT)
     except (InvalidOperation, ValueError):
