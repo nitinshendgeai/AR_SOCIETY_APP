@@ -20,6 +20,8 @@ class AccountingEntityService:
     MEMBER_PREFIX = "10"
     VENDOR_PREFIX = "20"
     ADVANCE_PREFIX = "30"
+    DEVREC_PREFIX = "40"
+    DEVADV_PREFIX = "50"
 
     def __init__(self, db: Session):
         self.db = db
@@ -93,6 +95,36 @@ class AccountingEntityService:
             control_account_id=control_account.id, subledger_type="ADVANCE",
             account_number=self._next_number(society_id, self.ADVANCE_PREFIX),
             is_primary=True,
+        )
+        self.db.add(account)
+        self.db.flush()
+        return account
+
+    def ensure_flat_subledger(self, flat: Flat, control_account: Account, subledger_type: str,
+                              prefix: str) -> EntityAccount:
+        """The flat's sub-ledger of `subledger_type` under `control_account` (one GL ledger, one sub-ledger per flat —
+        used for the developer maintenance advance's recoverable and resident-liability control ledgers)."""
+        society_id = flat.wing.society_id
+        entity = self._entity(society_id, "member", flat.id)
+        if entity is None:
+            entity = Entity(
+                society_id=society_id, entity_type="member",
+                entity_code=f"FLAT-{flat.id}", display_name=flat.flat_number,
+                source_type="flat", source_id=flat.id, is_system=True,
+            )
+            self.db.add(entity)
+            self.db.flush()
+        existing = self.db.query(EntityAccount).filter(
+            EntityAccount.entity_id == entity.id,
+            EntityAccount.subledger_type == subledger_type,
+            EntityAccount.control_account_id == control_account.id,
+            EntityAccount.is_active.is_(True),
+        ).first()
+        if existing:
+            return existing
+        account = EntityAccount(
+            society_id=society_id, entity_id=entity.id, control_account_id=control_account.id,
+            subledger_type=subledger_type, account_number=self._next_number(society_id, prefix), is_primary=False,
         )
         self.db.add(account)
         self.db.flush()

@@ -20,6 +20,7 @@ from app.modules.structural_audit.routes.structural_audit import router as struc
 from app.modules.levy.routes.levy import router as levy_router
 from app.modules.fd_register.routes.fd import router as fd_register_router
 from app.modules.cheque_register.routes.cheque import router as cheque_register_router
+from app.modules.developer_advance.routes.developer_advance import router as developer_advance_router
 from app.modules.dues_recovery.routes.dues_recovery import router as dues_recovery_router
 from app.modules.dashboard.routes.dashboard import router as dashboard_router
 from app.modules.automation.routes.automation import router as automation_router
@@ -72,6 +73,7 @@ api_router.include_router(structural_audit_router)
 api_router.include_router(levy_router)
 api_router.include_router(fd_register_router)
 api_router.include_router(cheque_register_router)
+api_router.include_router(developer_advance_router)
 api_router.include_router(dues_recovery_router)
 api_router.include_router(dashboard_router)
 api_router.include_router(automation_router)

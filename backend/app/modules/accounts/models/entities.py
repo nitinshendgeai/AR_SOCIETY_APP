@@ -36,6 +36,8 @@ SUBLEDGER_TYPES = (
     "GST",      # tax subledger
     "BL",       # bank-linked operational ledger
     "ADVANCE",  # advances received/paid
+    "DEVREC",   # developer maintenance advance recoverable (per flat)
+    "DEVADV",   # resident maintenance advance liability from developer advances (per flat)
 )
 
 

@@ -29,6 +29,18 @@ PERMISSION_DEFINITIONS = [
     ("any_staff",        "Any Staff",             "Supervisor-and-above plus all staff roles"),
     ("security",         "Security",              "Admin, committee, manager, and the security department only"),
     ("any_member",       "Any Member",            "Everyone, including residents and tenants"),
+    # Developer maintenance advance (Accounts). View and the import/verify steps are for the people who run the books
+    # day to day; approving, posting, recording a recovery, allocating it and reversing are kept to the Admin and the
+    # committee, so the person who imports the data is not the one who approves and posts it.
+    ("view_developer_advance",       "View developer advance",        "See the developer advance register, recoveries and reports"),
+    ("import_developer_advance",     "Import developer advance",      "Import developer advance records and submit them for approval"),
+    ("verify_developer_advance",     "Verify developer advance",      "Verify advance records against their supporting documents"),
+    ("approve_developer_advance",    "Approve developer advance",     "Approve or reject a migration batch; authorise a developer settlement"),
+    ("post_developer_advance",       "Post developer advance",        "Post the opening vouchers of an approved batch"),
+    ("view_advance_adjustments",     "View advance adjustments",      "See bills settled against a developer advance"),
+    ("record_developer_recovery",    "Record developer recovery",     "Record money received from the developer"),
+    ("allocate_developer_recovery",  "Allocate developer recovery",   "Allocate a developer recovery to flats"),
+    ("reverse_developer_advance",    "Reverse developer advance",     "Reverse advance records, adjustments and recoveries"),
 ]
 
 _PLATFORM    = ("Platform Admin",)
@@ -47,6 +59,15 @@ PERMISSION_ROLE_GRANTS = {
     "any_staff":        (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER, *_SUPERVISORS, *_STAFF),
     "security":         (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER, "Security Supervisor", "Security Staff"),
     "any_member":       (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER, *_SUPERVISORS, *_STAFF, *_RESIDENTS),
+    "view_developer_advance":      (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),
+    "import_developer_advance":    (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),
+    "verify_developer_advance":    (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),
+    "approve_developer_advance":   (*_PLATFORM, *_SOCIETY, *_COMMITTEE),
+    "post_developer_advance":      (*_PLATFORM, *_SOCIETY, *_COMMITTEE),
+    "view_advance_adjustments":    (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),
+    "record_developer_recovery":   (*_PLATFORM, *_SOCIETY, *_COMMITTEE),
+    "allocate_developer_recovery": (*_PLATFORM, *_SOCIETY, *_COMMITTEE),
+    "reverse_developer_advance":   (*_PLATFORM, *_SOCIETY, *_COMMITTEE),
 }
 
 

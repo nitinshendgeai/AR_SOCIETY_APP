@@ -78,6 +78,8 @@ List<AccountsEntry> accountsCatalogue({required String fy, bool vendorBills = tr
         keywords: ['element wise', 'monthly', 'expenses', 'maintenance', 'estimate', 'report']),
     const AccountsEntry(reports, 'TDS Ledger', 'TDS to deposit with the government and TDS to claim back',
         Icons.account_balance_rounded, AppRoutes.accountsTdsLedger, keywords: ['tax', 'report', 'register']),
+    const AccountsEntry(reports, 'Developer Maintenance Advance', 'Advances paid to the developer: register, adjustments, recovery, reconciliation',
+        Icons.apartment_rounded, AppRoutes.accountsDeveloperAdvance, keywords: ['developer', 'advance', 'migration', 'recovery', 'report']),
     const AccountsEntry(reports, 'Depreciation', 'Each asset\'s depreciation for the year, and its setup',
         Icons.trending_down_rounded, AppRoutes.accountsDepreciation, keywords: ['assets', 'report', 'register']),
     const AccountsEntry(reports, 'Year-end Closing', 'All statements for a year, and closing or reopening the books',

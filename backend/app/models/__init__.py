@@ -55,6 +55,10 @@ from app.modules.structural_audit.models.structural_audit import StructuralAudit
 from app.modules.levy.models.levy import LevyPlan, LevyExemption, LevyShare
 from app.modules.fd_register.models.fd import FixedDeposit, FdInterest
 from app.modules.cheque_register.models.cheque import Cheque, ChequeBook
+from app.modules.developer_advance.models.developer_advance import (  # noqa: F401
+    Developer, DeveloperAdvanceAdjustment, DeveloperAdvanceBatch, DeveloperAdvanceDocument, DeveloperAdvanceEvent,
+    DeveloperAdvanceMovement, DeveloperAdvanceRecord, DeveloperRecovery, DeveloperRecoveryAllocation,
+)
 from app.modules.dues_recovery.models.dues_recovery import DuesNotice, PaymentPlan, PaymentPlanBill, PaymentPlanInstalment
 
 # Automatic tasks

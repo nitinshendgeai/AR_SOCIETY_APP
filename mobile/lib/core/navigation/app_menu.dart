@@ -303,6 +303,7 @@ String? subPageLabel(String path) {
     AppRoutes.accountsRegisterPettyCash: 'Petty Cash Book',
     AppRoutes.accountsRegisterExpenses: 'Expenses Register',
     AppRoutes.accountsTdsLedger: 'TDS Ledger',
+    AppRoutes.accountsDeveloperAdvance: 'Developer Maintenance Advance',
     AppRoutes.accountsDepreciation: 'Depreciation',
     AppRoutes.accountsReceivable: 'Outstanding Receivable',
     AppRoutes.accountsPayable: 'Outstanding Payable',
