@@ -1,6 +1,7 @@
 """Reading and checking the sheet of developer advance records: the template, the upload, row validation and the
 error export. Nothing here writes to the books; a clean file becomes a batch of IMPORTED (provisional) records."""
 import csv
+import re
 import io
 from collections import defaultdict
 from datetime import date
@@ -78,6 +79,35 @@ def template_xlsx() -> bytes:
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+_TITLES = {"mr", "mrs", "ms", "miss", "dr", "shri", "shree", "smt", "sri", "late", "er", "adv", "prof", "col", "capt"}
+
+
+def _name_tokens(text) -> frozenset:
+    """A person's name as the words that identify them: 'Mr.Sanjay  Talwatkar' -> {sanjay, talwatkar}."""
+    words = re.sub(r"[^a-z0-9]+", " ", str(text or "").lower()).split()
+    return frozenset(w for w in words if w not in _TITLES)
+
+
+def _people_in(text) -> List[frozenset]:
+    """The people a sheet cell names: 'Mr. A Kori & Lalitha Kori' is two people."""
+    parts = re.split(r"\s*(?:&|\band\b|/|,|;|\+)\s*", str(text or ""), flags=re.I)
+    return [t for t in (_name_tokens(p) for p in parts) if t]
+
+
+def match_resident(people: List[Resident], name: str) -> Optional[Resident]:
+    """The flat's resident the sheet means: the same name ignoring titles, spacing and punctuation, else a resident whose
+    name words are all in the sheet's (or the sheet's all in theirs). With several people in the cell, the first that
+    matches. None when nobody does."""
+    wanted = _people_in(name)
+    for exact in (True, False):
+        for tokens in wanted:
+            for r in people:
+                have = _name_tokens(r.full_name)
+                if have and ((have == tokens) if exact else (have <= tokens or tokens <= have)):
+                    return r
+    return None
 
 
 def _header_key(h) -> str:
@@ -162,10 +192,11 @@ def validate_rows(db: Session, society_id: UUID, rows: List[dict]) -> List[dict]
             people = residents_cache[flat.id]
             name = clean(row.get("resident_name"))
             if name:
-                resident = next((r for r in people if r.full_name.strip().lower() == name.lower()), None) or next(
-                    (r for r in people if name.lower() in r.full_name.lower()), None)
+                resident = match_resident(people, name)
                 if resident is None:
-                    errors.append(f"Missing resident: no resident named '{name}' in this flat")
+                    on_record = ", ".join(r.full_name for r in people) or "nobody"
+                    errors.append(f"Missing resident: no resident named '{name}' in this flat (on record: {on_record}) "
+                                  "- write the name as it is on the resident record, or leave the cell empty to use the primary resident")
             elif people:
                 resident = people[0]
                 warnings.append(f"No resident named in the file; {resident.full_name} (primary) used")
