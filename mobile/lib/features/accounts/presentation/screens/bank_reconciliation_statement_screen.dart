@@ -189,6 +189,46 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
             : '${r.matched} matched on their own${r.leftForAPerson > 0 ? ' · ${r.leftForAPerson} left for you' : ''}';
       });
 
+  /// Undo every clearing of this bank ledger so the reconciliation can be done again. Nothing is deleted.
+  Future<void> _startOver(String societyId) async {
+    final api = ref.read(bankReconciliationApiProvider);
+    final ResetResult preview;
+    try {
+      preview = await api.reset(societyId, accountId: _accountId, dryRun: true);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
+      return;
+    }
+    if (!mounted) return;
+    if (preview.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nothing is reconciled yet — nothing to start over')));
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Start the reconciliation over?'),
+        content: Text('${preview.lines} cleared line(s) will go back to "not cleared", '
+            '${preview.rows} matched bank row(s) will be unmatched'
+            '${preview.ignored > 0 ? ' and ${preview.ignored} ignored row(s) brought back' : ''}.\n\n'
+            'Nothing is deleted: your vouchers, the imported statement and the balance you typed stay. '
+            'Then run Auto-match or match by hand again.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(
+              key: const ValueKey('start-over-confirm'),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Start over')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _run(societyId, () async {
+      final r = await api.reset(societyId, accountId: _accountId);
+      return 'Started over: ${r.lines} line(s) and ${r.rows} bank row(s) released';
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final societyId = ref.watch(currentUserProvider)?.societyId;
@@ -629,6 +669,12 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
             icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
             label: const Text('Auto-match'),
           ),
+          OutlinedButton.icon(
+            key: const ValueKey('start-over'),
+            onPressed: _busy ? null : () => _startOver(societyId),
+            icon: const Icon(Icons.restart_alt_rounded, size: 18),
+            label: const Text('Start over'),
+          ),
         ]),
       ),
       Padding(
@@ -704,7 +750,20 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
         content: Text(row.isMatched
             ? 'Linked to resident payment ${row.matchedReceiptNumber ?? ''}. Use Online Payments to review it.'
             : 'This row was set aside as not belonging to the books.'),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close'))],
+        actions: [
+          if (!row.isMatched)
+            TextButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _run(societyId, () async {
+                  await ref.read(bankReconciliationApiProvider).unignore(societyId, row.id);
+                  return 'Row brought back — match it or book it';
+                });
+              },
+              child: const Text('Bring back'),
+            ),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+        ],
       ),
     );
   }

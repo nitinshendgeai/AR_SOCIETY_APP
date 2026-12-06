@@ -543,3 +543,72 @@ class BankReconciliationService:
         self.unclear(society_id, [row.matched_entry_id], user)
         self.db.refresh(row)
         return row
+
+    def unignore(self, society_id: UUID, line_id: UUID, user: User) -> BankStatementEntry:
+        """Take back "not in the books -- ignore": the row is unmatched again, to be matched or booked."""
+        row = self._line(society_id, line_id)
+        if row.match_status != BankStatementMatchStatus.IGNORED:
+            raise HTTPException(409, "Only an ignored statement row can be brought back here")
+        row.match_status, row.ignore_reason = BankStatementMatchStatus.UNMATCHED, None
+        row.matched_by = row.matched_at = None
+        AuditService.log(db=self.db, action=AuditAction.UPDATE, module="accounts", entity_id=str(row.id),
+                         entity_type="BankReconciliation", user=user, new_values={"unignored_statement_row": str(row.id)})
+        self.db.commit()
+        self.db.refresh(row)
+        return row
+
+    def reset(self, society_id: UUID, account_id: Optional[UUID], user: User, date_from: Optional[date] = None,
+              date_to: Optional[date] = None, include_ignored: bool = True, dry_run: bool = False) -> dict:
+        """Start the reconciliation of one bank ledger over: every line cleared (optionally only those cleared between
+        two dates) goes back to "not cleared", and the statement rows matched to them (or ignored, in the same dates) go
+        back to "unmatched". Nothing is deleted: vouchers, imported statement rows and the balances typed from a statement
+        stay as they are, so the reconciliation can be done again -- any number of times -- by auto-match or by hand.
+        A resident's online payment that the first pass confirmed stays confirmed (as with Undo of a single line).
+        With dry_run, only the counts are returned."""
+        if date_from and date_to and date_from > date_to:
+            raise HTTPException(422, "The start date is after the end date")
+        account = self.bank_account(society_id, account_id)
+        q = self._live_lines(society_id, account.id).filter(VoucherEntry.cleared_date.isnot(None))
+        if date_from:
+            q = q.filter(VoucherEntry.cleared_date >= date_from)
+        if date_to:
+            q = q.filter(VoucherEntry.cleared_date <= date_to)
+        lines = q.all()
+        ids = {e.id for e in lines}
+        groups = {e.matched_row_id for e in lines if e.matched_row_id}
+        mine = self.db.query(BankStatementEntry).filter(
+            BankStatementEntry.society_id == society_id, BankStatementEntry.is_active == True,  # noqa: E712
+            self._belongs_to(society_id, account))
+        released = [r for r in mine.filter(BankStatementEntry.match_status == BankStatementMatchStatus.MATCHED).all()
+                    if r.matched_entry_id in ids or r.id in groups]
+        # a row that was matched to several lines, or a line cleared with its row group, must go back whole
+        extra = {e.id for r in released for e in self.db.query(VoucherEntry).filter(
+            VoucherEntry.matched_row_id == r.id).all()} - ids
+        if extra:
+            for e in self.db.query(VoucherEntry).filter(VoucherEntry.id.in_(extra)).all():
+                lines.append(e)
+            ids |= extra
+        ignored = []
+        if include_ignored:
+            iq = mine.filter(BankStatementEntry.match_status == BankStatementMatchStatus.IGNORED)
+            if date_from:
+                iq = iq.filter(BankStatementEntry.txn_date >= date_from)
+            if date_to:
+                iq = iq.filter(BankStatementEntry.txn_date <= date_to)
+            ignored = iq.all()
+        online = sum(1 for e in lines if e.voucher.source_type == "online_payment")
+        out = {"dry_run": dry_run, "lines_cleared": len(lines), "rows_released": len(released),
+               "rows_unignored": len(ignored), "online_payments_kept_confirmed": online}
+        if dry_run or not (lines or released or ignored):
+            return out
+        for e in lines:
+            e.cleared_date = e.cleared_by = e.matched_row_id = None
+        for r in released + ignored:
+            r.match_status, r.matched_entry_id = BankStatementMatchStatus.UNMATCHED, None
+            r.matched_by = r.matched_at = r.ignore_reason = None
+        AuditService.log(db=self.db, action=AuditAction.UPDATE, module="accounts", entity_id=str(account.id),
+                         entity_type="BankReconciliation", user=user,
+                         new_values={"reset": True, "account": account.name, "date_from": str(date_from or ""),
+                                     "date_to": str(date_to or ""), **{k: v for k, v in out.items() if k != "dry_run"}})
+        self.db.commit()
+        return out
