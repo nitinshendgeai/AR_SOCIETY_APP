@@ -124,8 +124,15 @@ Vendors: `GET /vendors/invoices/vendor/{vendor_id}/open` (bills still to pay), `
 (`items: [{invoice_id, amount}]`, `paid_date`, `payment_mode`, `payment_ref`, optional `bank_account_id`),
 `POST /vendors/invoices/{id}/payments` (one bill; same optional `bank_account_id`), `POST /vendors/invoices/{id}/cancel`.
 
+**Doing it again.** Reconciliation is not a one-time lock; every clearing can be undone and redone any number of times.
+*Undo* (Cleared tab) or *Take back* (a matched row) undoes one line; *Bring back* returns an ignored row; **Start over**
+(Statement rows tab) undoes the whole bank ledger, after a preview of the counts. Nothing is deleted: vouchers, imported
+statement rows and typed statement balances stay, so Auto-match or manual matching can be run again. A resident's online
+payment confirmed by the first pass stays confirmed. A row booked from the statement keeps its voucher: match the row to that
+voucher instead of booking it twice.
+
 Bank reconciliation: `GET /accounts/bank-reconciliation/{society_id}?account_id=&as_on=` (the statement),
-`.../cleared`, `POST .../clear` and `.../unclear` (`entry_ids`, `cleared_date`), `POST .../auto-match`,
+`.../cleared`, `POST .../clear` and `.../unclear` (`entry_ids`, `cleared_date`), `POST .../auto-match`, `POST .../reset` (start a bank ledger over; optional `date_from`/`date_to`, `include_ignored`, `dry_run`), `POST .../rows/{id}/unignore`,
 `GET .../rows/{row_id}/suggestions`, `POST .../rows/{row_id}/match` (`entry_id`) and `/unmatch`,
 `POST .../rows/{row_id}/book` (`account_id` of the ledger, optional `narration`: records a bank-only row in the books, cleared at once),
 `POST .../match-selected` (`row_ids`, `entry_ids`: the two grids), `PUT .../statement-balance` (`account_id`, `as_on`, `balance`). The statement answers also with `statement_balance`, `difference`,

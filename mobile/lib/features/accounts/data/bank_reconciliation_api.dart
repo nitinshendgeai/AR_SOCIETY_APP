@@ -180,6 +180,14 @@ class StatementRow {
       );
 }
 
+class ResetResult {
+  final int lines;
+  final int rows;
+  final int ignored;
+  const ResetResult({required this.lines, required this.rows, required this.ignored});
+  bool get isEmpty => lines == 0 && rows == 0 && ignored == 0;
+}
+
 class AutoMatchResult {
   final int matched;
   final int leftForAPerson;
@@ -254,6 +262,23 @@ class BankReconciliationApi {
 
   Future<void> unmatch(String societyId, String rowId) async {
     await _dio.post('/accounts/bank-reconciliation/$societyId/rows/$rowId/unmatch');
+  }
+
+  /// Brings back a row that was ignored, to match or book it.
+  Future<void> unignore(String societyId, String rowId) async {
+    await _dio.post('/accounts/bank-reconciliation/$societyId/rows/$rowId/unignore');
+  }
+
+  /// Starts a bank ledger's reconciliation over. Nothing is deleted. With [dryRun] only the counts come back.
+  Future<ResetResult> reset(String societyId, {String? accountId, bool dryRun = false}) async {
+    final r = await _dio.post('/accounts/bank-reconciliation/$societyId/reset',
+        data: {if (accountId != null) 'account_id': accountId, 'dry_run': dryRun});
+    final j = r.data as Map<String, dynamic>;
+    return ResetResult(
+      lines: (j['lines_cleared'] as num).toInt(),
+      rows: (j['rows_released'] as num).toInt(),
+      ignored: (j['rows_unignored'] as num).toInt(),
+    );
   }
 
   Future<AutoMatchResult> autoMatch(String societyId, {String? accountId}) async {

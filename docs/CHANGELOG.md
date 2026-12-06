@@ -2,6 +2,14 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-06 (Bank reconciliation: do it again)
+
+### feat: start a bank ledger's reconciliation over, and bring back an ignored statement row
+
+- **Why** - a mistaken reconciliation could only be undone line by line, and an ignored statement row could never be taken back.
+- **What** - `POST /accounts/bank-reconciliation/{society}/reset` (optional dates, preview with `dry_run`) undoes every clearing and
+  unmatches the rows; `POST .../rows/{id}/unignore`. Nothing is deleted. Screen: "Start over" and "Bring back".
+
 ## 2026-12-05 (Accounts Agent: corrections prepared automatically)
 
 ### feat: when the agent is certain an entry is wrong, it prepares the correction itself

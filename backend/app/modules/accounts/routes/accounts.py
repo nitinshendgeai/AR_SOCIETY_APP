@@ -840,6 +840,14 @@ class UnclearLinesIn(BaseModel):
     entry_ids: List[UUID] = Field(min_length=1, max_length=500)
 
 
+class ResetIn(BaseModel):
+    account_id: Optional[UUID] = None
+    date_from: Optional[date] = None
+    date_to: Optional[date] = None
+    include_ignored: bool = True
+    dry_run: bool = False
+
+
 class MatchLineIn(BaseModel):
     entry_id: UUID
 
@@ -941,6 +949,25 @@ def bank_statement_row_unmatch(society_id: UUID, row_id: UUID, db: Session = Dep
                                user: User = Depends(get_current_user)):
     assert_society_access(user, society_id)
     return _statement_row_out(BankReconciliationService(db).unmatch(society_id, row_id, user))
+
+
+@router.post("/bank-reconciliation/{society_id}/rows/{row_id}/unignore",
+             dependencies=[Depends(require_admin_committee)])
+def bank_statement_row_unignore(society_id: UUID, row_id: UUID, db: Session = Depends(get_db),
+                                user: User = Depends(get_current_user)):
+    """Bring back a row that was ignored, to match or book it."""
+    assert_society_access(user, society_id)
+    return _statement_row_out(BankReconciliationService(db).unignore(society_id, row_id, user))
+
+
+@router.post("/bank-reconciliation/{society_id}/reset", dependencies=[Depends(require_admin_committee)])
+def bank_reconciliation_reset(society_id: UUID, data: ResetIn, db: Session = Depends(get_db),
+                              user: User = Depends(get_current_user)):
+    """Start a bank ledger's reconciliation over (optionally between two dates). Nothing is deleted; use dry_run to see
+    what would be undone."""
+    assert_society_access(user, society_id)
+    return BankReconciliationService(db).reset(society_id, data.account_id, user, data.date_from, data.date_to,
+                                               data.include_ignored, data.dry_run)
 
 
 @router.post("/bank-reconciliation/{society_id}/match-selected", dependencies=[Depends(require_admin_committee)])
