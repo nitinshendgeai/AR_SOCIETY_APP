@@ -101,8 +101,14 @@ def rows_from_file(filename: str, content: bytes) -> List[dict]:
     if not data:
         raise HTTPException(422, "The file has no rows")
     headers = [ALIASES.get(_header_key(h)) for h in data[0]]
-    if "flat_number" not in headers or "amount" not in headers:
-        raise HTTPException(422, "The first row must be the column headings, including Flat Number and the advance amount")
+    labels = {"flat_number": "Flat Number", "amount": "Original Advance Amount", "payment_date": "Payment Date",
+              "start_period": "Advance Start Period", "end_period": "Advance End Period"}
+    missing = [label for field, label in labels.items() if field not in headers]
+    if missing:
+        unknown = [str(h).strip() for h, f in zip(data[0], headers) if f is None and h is not None and str(h).strip()]
+        raise HTTPException(422, "The first row must be the column headings. Not found: " + ", ".join(missing) + "."
+                            + (f" These headings were not recognised: {', '.join(unknown)}." if unknown else "")
+                            + " Download the template to see the headings.")
     rows = []
     for i, raw in enumerate(data[1:], start=2):
         row = {"line": i}
