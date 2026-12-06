@@ -203,7 +203,7 @@ class AdvanceReports:
             if a.reversed_at is None:
                 total += money(a.amount)
             rows.append({
-                "flat": self._flat_name(flats, wings, a.flat_id), "resident": names.get(a.resident_id, ""),
+                "id": str(a.id), "flat": self._flat_name(flats, wings, a.flat_id), "resident": names.get(a.resident_id, ""),
                 "bill_number": bill.invoice_number, "bill_period": f"{ps:%d %b %Y} – {pe:%d %b %Y}",
                 "bill_amount": str(money(bill.total_amount) + money(bill.penalty_amount)), "adjusted_amount": str(money(a.amount)),
                 "remaining_bill": str(money(bill.outstanding)), "advance_reference": r.payment_reference or "",

@@ -25,7 +25,7 @@ from app.core.services_catalog import effective_services
 from app.core.tenant_scope import assert_society_access
 from app.models.society import Society
 from app.models.user import User
-from app.modules.assistant import diagnostics, knowledge, provider as prov
+from app.modules.assistant import diagnostics, knowledge, live_advance, provider as prov
 from app.modules.assistant.schemas import (
     AskRequest, AskResponse, DiagnosticsRequest, DiagnosticsResponse, Finding, ProviderInfo, Source, StatusResponse,
 )
@@ -224,6 +224,42 @@ def _history_query(history, question: str, question_tokens: int) -> str:
     return ""
 
 
+
+def _live_developer_advance(db: Session, user: User, scope: Scope, question: str, info: ProviderInfo, base: dict) -> Optional[AskResponse]:
+    """Developer-advance questions about this society's own figures ("why does A-101 show ₹20,000?"). Answered from the
+    application's records, in fixed wording, only for a person allowed to view developer advances. Anything else returns
+    None and the question goes on to the manuals exactly as before."""
+    intent = live_advance.intent_of(question)
+    if intent is None:
+        return None
+    if not _user_has_permission(user, live_advance.PERMISSION):
+        return AskResponse(status="restricted", steps=[], sources=[], config_gaps=[], provider=info, **base,
+            follow_ups=["How are developer advances adjusted against my bill?"], kind="manual",
+            answer="Figures for developer advances are shown only to people who have access to Developer Maintenance Advance. "
+                   "A resident can see their own advance and adjusted bills in Members' Ledger.",
+            uncertainty=None, escalation="Please ask your society manager or administrator.")
+    if scope.society_id is None:
+        return AskResponse(status="restricted", steps=[], sources=[], config_gaps=[], provider=info, **base, follow_ups=[],
+            kind="manual", answer="Please choose the society to look at first.", uncertainty=None, escalation=None)
+    try:
+        out = live_advance.answer(db, scope.society_id, question, intent)
+    except diagnostics.ReadOnlyViolation:
+        raise
+    except Exception:                                    # never replace a failed lookup with a guess
+        logger.exception("assistant.live_advance failed")
+        return AskResponse(status="insufficient_evidence", steps=[], sources=[], config_gaps=[], provider=info, **base, follow_ups=[],
+            kind="manual", answer="I couldn't read the developer advance records just now, so I won't guess.",
+            uncertainty="The lookup failed.", escalation=ESCALATION)
+    if out is None:
+        return None
+    why = live_advance.explanation(out.explain)
+    text = out.answer + (f"\n\nWhy the figures can differ: {why}" if why else "")
+    logger.info("assistant.live_advance request=%s intent=%s audience=%s", base["request_id"], out.kind, scope.audience)
+    return AskResponse(status="answered", answer=clean_output(text, settings.ASSISTANT_MAX_ANSWER_CHARS), steps=[],
+        sources=[Source(title="Your society's records", section="Developer Maintenance Advance", document="live", chunk_id="live")],
+        config_gaps=[], follow_ups=["How do I record a developer recovery?", "Why is there no bank receipt for the adjustment?"],
+        uncertainty=None, escalation=None, provider=info, kind="live", **base)
+
 # ── Public operations ────────────────────────────────────────────────────────
 
 def new_request_id() -> str:
@@ -291,6 +327,10 @@ def ask(db: Session, user: User, data: AskRequest, request_id: str) -> AskRespon
     index = knowledge.get_index()
     mode, info = _provider_info()
     base = dict(request_id=request_id, audience=scope.audience, index_version=index.version)
+
+    live = _live_developer_advance(db, user, scope, question, info, base)
+    if live is not None:
+        return live
 
     if asks_for_records(question):
         return AskResponse(status="restricted", steps=[], sources=[], config_gaps=[], provider=info, **base,
