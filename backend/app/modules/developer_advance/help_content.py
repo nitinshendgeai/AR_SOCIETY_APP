@@ -315,7 +315,7 @@ CHAPTERS: List[Dict] = [
        "Fill the sheet correctly.",
        ["The template and the payment proofs."],
        ["One row per flat and per payment. A flat that paid twice has two rows with different payment references.",
-        "Wing and Flat Number must match the society structure; Wing may be written \"Wing A\", \"Block A\" or just \"A\". Resident Name may be left empty to use the flat's primary resident.",
+        "Wing and Flat Number must match the society structure; Wing may be written \"Wing A\", \"Block A\" or just \"A\". Resident Name may be left empty to use the flat's primary resident; titles (Mr., Mrs.) and spacing are ignored, and a cell naming two owners (A & B) matches either.",
         "Original Advance Amount in rupees, without symbols. Payment Date as 2026-03-10, 10-Mar-2026 or 10/03/2026 (day/month/year); every row needs an amount and a date.",
         "Advance Start Period and End Period as months, for example 2026-04 and 2026-09. Each row has its own period.",
         "Already Consumed Amount only if part was used before handover. Remove the sample rows. At most 2000 rows."],
