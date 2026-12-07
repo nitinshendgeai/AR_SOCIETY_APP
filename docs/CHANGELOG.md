@@ -2,6 +2,10 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-07 (Staff: checklist point descriptions on the duty card)
+
+### feat: My Duties shows each checklist point's description under its title
+
 ## 2026-12-07 (Staff: floor-wise and common-area checklist forms)
 
 ### feat: a manager's checklist can be a data-entry form for staff, floor by floor or per common area
