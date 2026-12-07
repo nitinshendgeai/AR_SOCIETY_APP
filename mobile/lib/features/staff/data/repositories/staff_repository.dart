@@ -375,12 +375,13 @@ class StaffRepository {
     required String department,
     required String name,
     String? description,
+    String scope = 'duty',
     required List<Map<String, dynamic>> items,
   }) async {
     try {
       final m = await _ds.createChecklistTemplate(
         societyId: societyId, department: department, name: name,
-        description: description, items: items,
+        description: description, scope: scope, items: items,
       );
       return StaffSuccess(m.toEntity());
     } catch (e) { return _handle(e); }
@@ -413,12 +414,13 @@ class StaffRepository {
     String? name,
     String? description,
     String? department,
+    String? scope,
     List<Map<String, dynamic>>? items,
   }) async {
     try {
       final m = await _ds.updateChecklistTemplate(
         templateId, name: name, description: description,
-        department: department, items: items,
+        department: department, scope: scope, items: items,
       );
       return StaffSuccess(m.toEntity());
     } catch (e) { return _handle(e); }

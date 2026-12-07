@@ -485,6 +485,7 @@ class StaffRemoteDataSource {
     required String department,
     required String name,
     String? description,
+    String scope = 'duty',
     required List<Map<String, dynamic>> items,
   }) async {
     final r = await _dio.post('/staff/checklist-templates', data: {
@@ -492,6 +493,7 @@ class StaffRemoteDataSource {
       'department': department,
       'name': name,
       if (description != null) 'description': description,
+      'scope': scope,
       'items': items,
     });
     return ChecklistTemplateModel.fromJson(r.data as Map<String, dynamic>);
@@ -530,12 +532,14 @@ class StaffRemoteDataSource {
     String? name,
     String? description,
     String? department,
+    String? scope,
     List<Map<String, dynamic>>? items,
   }) async {
     final r = await _dio.patch('/staff/checklist-templates/$templateId', data: {
       if (name != null) 'name': name,
       if (description != null) 'description': description,
       if (department != null) 'department': department,
+      if (scope != null) 'scope': scope,
       if (items != null) 'items': items,
     });
     return ChecklistTemplateModel.fromJson(r.data as Map<String, dynamic>);

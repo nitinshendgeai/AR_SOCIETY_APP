@@ -418,6 +418,11 @@ class StaffService:
             template = self.checklist_repo.get(data.checklist_template_id)
             if not template or template.society_id != society_id:
                 raise HTTPException(status_code=404, detail="Checklist template not found")
+            if (template.scope or "duty") != "duty":
+                raise HTTPException(status_code=422, detail=(
+                    f"'{template.name}' is filled in as a {'floor-wise' if template.scope == 'floor' else 'common-area'} "
+                    "form by the staff (My Duties > Checklist forms), not assigned as a duty. "
+                    "Change how it is filled in on the template to assign it as a duty."))
 
         duty = DutyAssignment(**data.model_dump(), assigned_by=assigner.id)
         self.db.add(duty)
@@ -457,6 +462,11 @@ class StaffService:
             template = self.checklist_repo.get(data.checklist_template_id)
             if not template or template.society_id != society_id:
                 raise HTTPException(status_code=404, detail="Checklist template not found")
+            if (template.scope or "duty") != "duty":
+                raise HTTPException(status_code=422, detail=(
+                    f"'{template.name}' is filled in as a {'floor-wise' if template.scope == 'floor' else 'common-area'} "
+                    "form by the staff (My Duties > Checklist forms), not assigned as a duty. "
+                    "Change how it is filled in on the template to assign it as a duty."))
 
         staff_rows = []
         for staff_id in data.staff_ids:
@@ -831,7 +841,7 @@ class StaffService:
             raise HTTPException(status_code=409, detail=f"A template named '{taken.name}' already exists for this department")
         template = ChecklistTemplate(
             society_id=society_id, department=data.department,
-            name=data.name, description=data.description, created_by=user.id,
+            name=data.name, description=data.description, scope=data.scope, created_by=user.id,
         )
         self.db.add(template)
         self.db.flush()
@@ -915,6 +925,8 @@ class StaffService:
             template.description = data.description
         if data.department is not None:
             template.department = data.department
+        if data.scope is not None:
+            template.scope = data.scope
         if data.items is not None:
             for item in list(template.items):
                 self.db.delete(item)

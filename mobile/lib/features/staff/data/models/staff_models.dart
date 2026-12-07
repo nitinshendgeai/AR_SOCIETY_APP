@@ -529,6 +529,7 @@ class ChecklistTemplateModel {
   final String name;
   final String? description;
   final List<ChecklistTemplateItemModel> items;
+  final String scope;
 
   const ChecklistTemplateModel({
     required this.id,
@@ -537,6 +538,7 @@ class ChecklistTemplateModel {
     required this.name,
     this.description,
     this.items = const [],
+    this.scope = 'duty',
   });
 
   factory ChecklistTemplateModel.fromJson(Map<String, dynamic> j) => ChecklistTemplateModel(
@@ -549,12 +551,14 @@ class ChecklistTemplateModel {
                 ?.map((e) => ChecklistTemplateItemModel.fromJson(e as Map<String, dynamic>))
                 .toList() ??
             const [],
+        scope: j['scope'] as String? ?? 'duty',
       );
 
   ChecklistTemplateEntity toEntity() => ChecklistTemplateEntity(
         id: id, societyId: societyId, department: department,
         name: name, description: description,
         items: items.map((m) => m.toEntity()).toList(),
+        scope: scope,
       );
 }
 

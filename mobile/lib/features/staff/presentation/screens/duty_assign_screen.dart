@@ -465,7 +465,7 @@ class _ChecklistTemplateDropdown extends ConsumerWidget {
       loading: () => const LinearProgressIndicator(),
       error: (_, __) => const SizedBox.shrink(), // optional field — fail silently
       data: (all) {
-        final templates = all.where((t) => departments.contains(t.department)).toList();
+        final templates = all.where((t) => departments.contains(t.department) && !t.isForm).toList();
         if (templates.isEmpty) {
           return Text('No checklist templates for the chosen staff yet.',
               style: TextStyle(fontSize: 12, color: AppTheme.textSecondary));

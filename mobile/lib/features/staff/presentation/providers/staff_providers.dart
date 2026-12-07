@@ -729,11 +729,12 @@ class ChecklistTemplatesNotifier
     required String department,
     required String name,
     String? description,
+    String scope = 'duty',
     required List<Map<String, dynamic>> items,
   }) async {
     final result = await ref.read(staffRepositoryProvider).createChecklistTemplate(
           societyId: arg, department: department, name: name,
-          description: description, items: items,
+          description: description, scope: scope, items: items,
         );
     switch (result) {
       case StaffSuccess(:final data):
@@ -761,11 +762,12 @@ class ChecklistTemplatesNotifier
     String? name,
     String? description,
     String? department,
+    String? scope,
     List<Map<String, dynamic>>? items,
   }) async {
     final result = await ref.read(staffRepositoryProvider).updateChecklistTemplate(
           templateId, name: name, description: description,
-          department: department, items: items,
+          department: department, scope: scope, items: items,
         );
     switch (result) {
       case StaffSuccess(:final data):
