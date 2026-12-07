@@ -54,3 +54,20 @@ def test_a_sheet_with_unrecognised_headings_names_them(client, db):
     msg = r.json()["detail"]
     assert "Original Advance Amount" not in msg or "Not found" in msg
     assert "Advance Start Period" in msg and "Rs" in msg and "Download the template" in msg
+
+
+def test_resident_names_are_matched_ignoring_titles_spacing_and_several_owners(client, db):
+    from app.models.resident import Resident
+    rig = Rig(client, db, "fmt5")
+    f = rig.flats["A-101"]
+    db.add(Resident(full_name="Ajitkumar Shyamlal Kori", flat_id=f.id, is_primary=False))
+    db.add(Resident(full_name="Lalitha Ajitkumar Kori", flat_id=f.id, is_primary=False))
+    db.commit()
+    names = {"A-101": "Mr. Ajitkumar Shyamlal Kori & Lalitha Ajitkumar Kori", "A-102": "Mr.Owner  A102",
+             "A-103": "MRS. OWNER A103", "B-101": "Owner B101"}
+    rows = "".join(f"Wing {k[0]},{k[2:]},{v},30000,2026-03-10,U{n},2026-04,2026-09\n" for n, (k, v) in enumerate(names.items()))
+    r = _upload(rig, HEAD + rows)
+    assert r.status_code == 200 and r.json()["summary"]["errors"] == 0, r.text
+    bad = _upload(rig, HEAD + "Wing A,102,Mr. Someone Else,30000,2026-03-10,U9,2026-04,2026-09\n")
+    msg = str(bad.json())
+    assert "no resident named 'Mr. Someone Else'" in msg and "on record: Owner A102" in msg
