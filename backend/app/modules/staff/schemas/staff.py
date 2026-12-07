@@ -137,6 +137,7 @@ class ChecklistTemplateItemOut(TimestampSchema):
 class ChecklistTemplateCreate(OrmBase):
     society_id:  UUID; department: StaffDepartment; name: str = Field(max_length=255)
     description: Optional[str] = None
+    scope:       str = Field(default="duty", pattern="^(duty|floor|common)$")
     items:       List[ChecklistTemplateItemCreate] = Field(default=[], max_length=200)
 
     _name = field_validator("name", mode="before")(val.line_max(255, required=True))
@@ -146,6 +147,7 @@ class ChecklistTemplateUpdate(OrmBase):
     name:        Optional[str] = Field(default=None, max_length=255)
     description: Optional[str] = None
     department:  Optional[StaffDepartment] = None
+    scope:       Optional[str] = Field(default=None, pattern="^(duty|floor|common)$")
     # When provided, replaces the template's entire item list.
     items:       Optional[List[ChecklistTemplateItemCreate]] = Field(default=None, max_length=200)
 
@@ -155,6 +157,7 @@ class ChecklistTemplateUpdate(OrmBase):
 class ChecklistTemplateOut(TimestampSchema):
     society_id:  UUID; department: StaffDepartment; name: str
     description: Optional[str]
+    scope:       str = "duty"
     items:       List[ChecklistTemplateItemOut] = []
 
 

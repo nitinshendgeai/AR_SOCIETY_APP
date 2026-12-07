@@ -408,6 +408,10 @@ class ChecklistTemplateEntity {
   final String? description;
   final List<ChecklistTemplateItemEntity> items;
 
+  /// How it is used: `duty` (assigned as a duty and ticked there), `floor` (a form filled in per wing and floor)
+  /// or `common` (a form filled in per common area).
+  final String scope;
+
   const ChecklistTemplateEntity({
     required this.id,
     required this.societyId,
@@ -415,8 +419,21 @@ class ChecklistTemplateEntity {
     required this.name,
     this.description,
     this.items = const [],
+    this.scope = 'duty',
   });
+
+  bool get isForm => scope == 'floor' || scope == 'common';
 }
+
+/// The ways a checklist can be filled in: (api value, label, explanation).
+const kChecklistScopes = <(String, String, String)>[
+  ('duty', 'As a duty', 'Assign it to staff for a day; they tick it on their duty.'),
+  ('floor', 'Floor-wise form', 'Staff pick a wing and a floor and fill the form for that floor.'),
+  ('common', 'Common-area form', 'Staff pick a common area (parking, lobby, gym ...) and fill the form for it.'),
+];
+
+String checklistScopeLabel(String scope) =>
+    kChecklistScopes.firstWhere((s) => s.$1 == scope, orElse: () => kChecklistScopes.first).$2;
 
 /// A ready-made checklist the society can add to its own templates (plumber, electrician, both).
 class StandardChecklistEntity {

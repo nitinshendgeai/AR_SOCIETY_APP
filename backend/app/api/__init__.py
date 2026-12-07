@@ -33,6 +33,7 @@ from app.modules.staff.routes.handover      import router as handover_router
 from app.modules.inventory.routes.inventory import router as inventory_router
 from app.modules.parking.routes.parking     import router as parking_router
 from app.modules.lights.routes.lights       import router as lights_router
+from app.modules.staff.routes.checklist_forms import router as checklist_forms_router
 from app.modules.gym.routes.gym             import router as gym_router
 from app.modules.notice.routes.notice       import router as notice_router
 from app.modules.billing.routes.billing     import router as billing_router
@@ -86,6 +87,7 @@ api_router.include_router(handover_router)
 api_router.include_router(inventory_router)
 api_router.include_router(parking_router)
 api_router.include_router(lights_router)
+api_router.include_router(checklist_forms_router)
 api_router.include_router(gym_router)
 api_router.include_router(notice_router)
 api_router.include_router(billing_router)

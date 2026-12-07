@@ -2,6 +2,15 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-07 (Staff: floor-wise and common-area checklist forms)
+
+### feat: a manager's checklist can be a data-entry form for staff, floor by floor or per common area
+
+- A checklist template now has "How is it filled in?": **a duty** (as before), **floor-wise** (wing, then floor) or **common area**.
+- Staff of that trade see those forms under **My Duties > Checklist forms** and mark each point OK / Issue / N/A. An issue needs a remark; required points cannot be skipped. Every entry is saved with date, time and person.
+- Forms cannot be assigned as duties; editing a template later does not change past entries.
+- New tables `checklist_submissions` and `checklist_submission_items`, new column `checklist_templates.scope` (migration `b8d4f0a2c6e3`).
+
 ## 2026-12-06 (Bank reconciliation: do it again)
 
 ### feat: start a bank ledger's reconciliation over, and bring back an ignored statement row

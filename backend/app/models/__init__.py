@@ -88,6 +88,8 @@ from app.modules.staff.models.staff import (
     TaskStatus, LeaveType, LeaveStatus, ShiftType, RosterStatus,
 )
 
+from app.modules.staff.models.checklist_forms import ChecklistSubmission, ChecklistSubmissionItem
+
 # Inventory module
 from app.modules.inventory.models.inventory import (
     InventoryCategory, InventoryItem, InventoryStock,

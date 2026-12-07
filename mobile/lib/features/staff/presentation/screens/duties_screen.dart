@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
+import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:ar_society_app/features/staff/presentation/screens/checklist_form_screen.dart';
 import 'package:ar_society_app/features/staff/domain/entities/staff_entities.dart';
+import 'package:ar_society_app/features/staff/data/checklist_forms_api.dart';
 import 'package:ar_society_app/features/staff/presentation/providers/staff_providers.dart';
 import 'package:ar_society_app/features/staff/presentation/widgets/duty_sheet_actions.dart';
 import 'package:ar_society_app/features/staff/presentation/widgets/staff_widgets.dart';
@@ -111,9 +114,13 @@ class _DutyList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pending   = duties.where((d) => !d.isCompleted).toList();
     final completed = duties.where((d) => d.isCompleted).toList();
+    final societyId = ref.watch(currentUserProvider)?.societyId;
 
     return RefreshIndicator(
-      onRefresh: () => ref.read(dutyProvider.notifier).loadDuties(staffId),
+      onRefresh: () async {
+        if (societyId != null) ref.invalidate(checklistFormsProvider(societyId));
+        await ref.read(dutyProvider.notifier).loadDuties(staffId);
+      },
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -126,6 +133,8 @@ class _DutyList extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 20),
+
+          if (societyId != null && societyId.isNotEmpty) ChecklistFormsSection(societyId: societyId),
 
           if (pending.isNotEmpty) ...[
             const SectionHeader(title: 'Pending Duties'),

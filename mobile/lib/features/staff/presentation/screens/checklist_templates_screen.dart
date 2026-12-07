@@ -220,7 +220,7 @@ class _TemplateCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 12),
       child: ExpansionTile(
         title: Text(template.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text('${departmentLabel(template.department)} · ${template.items.length} item(s)'),
+        subtitle: Text('${departmentLabel(template.department)} · ${checklistScopeLabel(template.scope)} · ${template.items.length} item(s)'),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           PopupMenuButton<bool>(
             icon: const Icon(Icons.print_outlined),
@@ -268,6 +268,7 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
   late final TextEditingController _nameCtrl;
   late final TextEditingController _descCtrl;
   late String _department;
+  late String _scope;
   final List<_ItemDraft> _items = [];
   bool _saving = false;
 
@@ -278,6 +279,7 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
     _nameCtrl = TextEditingController(text: e?.name ?? '');
     _descCtrl = TextEditingController(text: e?.description ?? '');
     _department = e?.department ?? kStaffDepartments.first.$1;
+    _scope = e?.scope ?? 'duty';
     if (e != null && e.items.isNotEmpty) {
       _items.addAll(e.items.map((i) => _ItemDraft(title: i.title, isRequired: i.isRequired)));
     } else {
@@ -315,13 +317,13 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
       final notifier = ref.read(checklistTemplatesProvider(widget.societyId).notifier);
       if (widget.existing == null) {
         await notifier.create(
-          department: _department, name: name,
+          department: _department, name: name, scope: _scope,
           description: _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim(),
           items: itemPayload,
         );
       } else {
         await notifier.updateTemplate(
-          widget.existing!.id, name: name, department: _department,
+          widget.existing!.id, name: name, department: _department, scope: _scope,
           description: _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim(),
           items: itemPayload,
         );
@@ -349,6 +351,28 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
             decoration: const InputDecoration(),
             items: [for (final d in kStaffDepartments) DropdownMenuItem(value: d.$1, child: Text(d.$2))],
             onChanged: (v) => setState(() => _department = v ?? _department),
+          )),
+          const SizedBox(height: 14),
+          FormFieldBox(label: 'How is it filled in?', required: true, child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DropdownButtonFormField<String>(
+                key: const Key('checklist-scope'),
+                value: _scope,
+                decoration: const InputDecoration(),
+                items: [for (final s in kChecklistScopes) DropdownMenuItem(value: s.$1, child: Text(s.$2))],
+                onChanged: (v) => setState(() => _scope = v ?? _scope),
+              ),
+              const SizedBox(height: 6),
+              Text(kChecklistScopes.firstWhere((s) => s.$1 == _scope).$3,
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+              if (_scope != 'duty')
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('Once saved, it appears for the ${departmentLabel(_department)} staff under My Duties > Checklist forms.',
+                      style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                ),
+            ],
           )),
           const SizedBox(height: 14),
           FormFieldBox(label: 'Template Name', required: true, child: TextField(

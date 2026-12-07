@@ -246,6 +246,9 @@ class ChecklistTemplate(Base, TimestampMixin):
     department  = Column(Enum(StaffDepartment, values_callable=lambda e: [x.value for x in e]), nullable=False, index=True)
     name        = Column(String(255), nullable=False)
     description = Column(Text, nullable=True)
+    # How the checklist is used: "duty" - copied onto each day's duty and ticked there (the original way);
+    # "floor" - a data-entry form staff fill in for one wing and floor; "common" - a form filled in for one common area.
+    scope       = Column(String(10), nullable=False, default="duty", server_default="duty")
     created_by  = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
 
     society = relationship("Society")
