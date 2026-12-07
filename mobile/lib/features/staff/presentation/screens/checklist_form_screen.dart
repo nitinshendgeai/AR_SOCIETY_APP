@@ -201,7 +201,7 @@ class _ChecklistFormScreenState extends ConsumerState<ChecklistFormScreen> {
           if (floors != null)
             floors.when(
               loading: () => const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator()),
-              error: (e, _) => AppErrorState(compact: true, message: friendlyErrorMessage(e)),
+              error: (e, _) => AppErrorState(compact: true, message: friendlyErrorMessage(e), onRetry: () => ref.invalidate(checklistFormFloorsProvider((societyId: widget.societyId, templateId: widget.form.templateId, wingId: _wingId!)))),
               data: (fl) => DropdownButtonFormField<int>(
                 key: const Key('form-floor'),
                 value: _floor,
@@ -275,7 +275,7 @@ class _ChecklistFormScreenState extends ConsumerState<ChecklistFormScreen> {
     )));
     return sheetFuture.when(
       loading: () => const Padding(padding: EdgeInsets.all(24), child: AppLoader()),
-      error: (e, _) => AppErrorState(compact: true, message: friendlyErrorMessage(e)),
+      error: (e, _) => AppErrorState(compact: true, message: friendlyErrorMessage(e), onRetry: () => ref.invalidate(_sheetProvider)),
       data: (sheet) {
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(sheet.target, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
