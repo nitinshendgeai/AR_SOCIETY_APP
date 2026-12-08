@@ -85,7 +85,7 @@ const appMenuCategories = [
     AppMenuItem('defaulters', 'Defaulters', Icons.warning_amber_rounded, AppRoutes.defaulters),
     AppMenuItem('defaulters', 'Advance Report', Icons.savings_rounded, AppRoutes.advanceReport),
     AppMenuItem('vendor_bills', 'Vendor Bills', Icons.request_page_rounded, AppRoutes.vendorBills),
-    AppMenuItem('bank_reconciliation', 'Bank Reconciliation', Icons.account_balance_rounded, AppRoutes.bankReconciliation),
+    AppMenuItem('bank_reconciliation', 'Bank Reconciliation', Icons.account_balance_rounded, AppRoutes.accountsBankRecon),
     AppMenuItem('special_levy', 'Special Levy', Icons.price_change_rounded, AppRoutes.specialLevy),
     AppMenuItem('dues_recovery', 'Dues Recovery', Icons.mark_email_unread_rounded, AppRoutes.duesRecovery),
     AppMenuItem('fd_register', 'FD Register', Icons.lock_clock_rounded, AppRoutes.fdRegister),

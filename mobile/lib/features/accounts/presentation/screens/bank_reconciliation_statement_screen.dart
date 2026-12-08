@@ -957,7 +957,9 @@ class _SummaryCard extends StatelessWidget {
           AppTheme.warning,
           AppTheme.warningSoft,
           Icons.pending_rounded,
-          'Differs by ${formatInr((b.difference ?? 0).abs())} — exactly the bank\'s own items listed below. Record them in the books to finish.'
+          (b.difference ?? 0) == 0
+              ? 'The balances agree, but the bank\'s own items listed below are not in your books yet. Record them to finish.'
+              : 'Differs by ${formatInr((b.difference ?? 0).abs())} — exactly the bank\'s own items. Record the ones listed below in the books to finish.'
         ),
       _ => (
           AppTheme.error,
