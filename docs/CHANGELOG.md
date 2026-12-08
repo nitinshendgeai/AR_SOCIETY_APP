@@ -2,6 +2,14 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-08 (Dashboard map follows the real bill balances)
+
+### fix: the Paid / Owing map judges each flat on all its unpaid bills, after advance adjustments
+
+- A flat is Owing or Part paid when any of its issued bills still has a balance; the balance is the bill's own, which already has payments and developer-advance adjustments taken off - the same figure the advance reports show.
+- A bill with nothing left to pay counts as Paid even if its status was never updated.
+- An older cycle's unpaid bill now keeps the flat red; tapping the flat opens the oldest bill still owing.
+
 ## 2026-12-07 (Staff: checklist point descriptions on the duty card)
 
 ### feat: My Duties shows each checklist point's description under its title
