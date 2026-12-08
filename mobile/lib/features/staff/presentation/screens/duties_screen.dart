@@ -366,9 +366,16 @@ class _ChecklistSection extends ConsumerWidget {
                   color: item.isCompleted ? AppTheme.textSecondary : AppTheme.textPrimary,
                 ),
               ),
-              subtitle: item.enteredFromPaper
-                  ? const Text('Entered from the printed sheet', style: TextStyle(fontSize: 11))
-                  : null,
+              subtitle: (item.description ?? '').trim().isEmpty && !item.enteredFromPaper
+                  ? null
+                  : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      if ((item.description ?? '').trim().isNotEmpty)
+                        Text(item.description!.trim(),
+                            key: Key('item-desc-${item.id}'),
+                            style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                      if (item.enteredFromPaper)
+                        const Text('Entered from the printed sheet', style: TextStyle(fontSize: 11)),
+                    ]),
             ),
         ],
       ),
