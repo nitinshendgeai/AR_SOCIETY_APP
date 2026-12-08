@@ -1,7 +1,8 @@
 """Questions answered from the bye-laws in the Legal Library, with clause references.
 
 Sources, in order of authority: the society's own registered bye-laws and amendments, then the model bye-laws
-(which apply only where the registered bye-laws adopted them). The app finds the relevant clauses itself (keyword
+(which apply only where the registered bye-laws adopted them). When nothing is loaded at all, the standard 2014 model
+bye-laws kept with the app are loaded as the model document (legal/model_byelaws.py). The app finds the relevant clauses itself (keyword
 search over the extracted clause text); Claude, when enabled, only words the answer from those clauses and may cite
 nothing else. Without Claude the answer lists the clauses found. Nothing is ever cited that is not in the library.
 
@@ -19,6 +20,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.modules.accounts_agent.assist import claude, prompt_opt, token_guard
+from app.modules.accounts_agent.legal import model_byelaws
 from app.modules.accounts_agent.legal.models import LegalClause, LegalDocument
 from app.modules.accounts_agent.services import audit
 
@@ -175,6 +177,8 @@ def _digest(text: str) -> str:
 def ask(db: Session, society_id: UUID, question: str, user, settings) -> dict:
     question = (question or "").strip()
     q = prompt_opt.normalize(question)
+    if not _documents(db, society_id):
+        model_byelaws.ensure(db)           # nothing loaded: fall back to the standard model bye-laws kept with the app
     found = search(db, society_id, q.search_text)
     has_library = bool(_documents(db, society_id))
     facts = _facts(db, society_id, question)
