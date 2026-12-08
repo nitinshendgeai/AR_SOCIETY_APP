@@ -2,6 +2,14 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-08 (Bye-law questions: standard model bye-laws as the fallback)
+
+### feat: with no bye-laws loaded, the assistant answers from the 2014 Model Bye-laws kept with the app
+
+- **Why** - a society that had not uploaded its bye-laws (and no model bye-laws were in the Legal Library) got "No bye-laws are in the Legal Library yet" for every question.
+- **What** - the Commissioner for Co-operation's 2014 Model Bye-laws of a Co-operative Housing Society are bundled (`legal/data/model_byelaws_2014.pdf`) and loaded once, for every society, as the model document the first time a question finds the library empty. All 170 bye-laws and the forms after them are searchable with clause numbers and pages.
+- Answers say they come from the model text, which applies only if the society adopted it, and that the text has not been checked against the original (it is loaded unverified; a platform administrator can verify it or replace it). A society's own registered bye-laws still outrank it. No database change.
+
 ## 2026-12-08 (Dashboard map follows the real bill balances)
 
 ### fix: the Paid / Owing map judges each flat on all its unpaid bills, after advance adjustments
