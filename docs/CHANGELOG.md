@@ -2,6 +2,17 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-08 (Bank reconciliation: opening uncleared items)
+
+### feat: cheques and deposits outstanding when the books started
+
+- The opening balance used to count as fully cleared, so a cheque issued before the books started in the app that the bank
+  had not yet paid left a difference the statement could never explain. Now each such cheque or deposit is recorded once
+  (*Statement* tab → **Opening uncleared items**: date, cheque issued or deposit, amount, cheque no.).
+- It is on the statement as a payment / deposit not yet cleared and is cleared like any line: auto-match (by cheque
+  number), Match, ticking with the bank's date, several bank rows to one item; Undo and *Start over* take it back.
+- New table `bank_opening_items` and column `bank_statement_entries.matched_opening_item_id` (migration `c9e5a1b3d7f4`).
+
 ## 2026-12-08 (One Bank Reconciliation, and what "reconciled" means)
 
 ### fix: a single Bank Reconciliation screen, reconciled only when it really is

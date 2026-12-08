@@ -750,6 +750,9 @@ class BankStatementEntry(Base, TimestampMixin):
     bank_account_id = Column(UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="SET NULL"), nullable=True, index=True)
     # The books' own line this row was matched to (see accounts/services/bank_reconciliation.py).
     matched_entry_id = Column(UUID(as_uuid=True), ForeignKey("voucher_entries.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Or the opening uncleared item it cleared (a cheque or deposit from before the books started in the app).
+    matched_opening_item_id = Column(UUID(as_uuid=True), ForeignKey("bank_opening_items.id", ondelete="SET NULL"),
+                                     nullable=True, index=True)
 
     match_status  = Column(Enum(BankStatementMatchStatus, values_callable=lambda e: [x.value for x in e]),
                             default=BankStatementMatchStatus.UNMATCHED, nullable=False, index=True)
@@ -764,6 +767,25 @@ class BankStatementEntry(Base, TimestampMixin):
     def __repr__(self):
         return f"<BankStatementEntry {self.txn_date} ₹{self.amount} [{self.match_status}]>"
 
+
+
+class BankOpeningItem(Base, TimestampMixin):
+    """A cheque the society issued, or a deposit it made, before its books started in the app, that the bank had not
+    cleared by then. Its effect is already in the bank ledger's opening balance, so it is not a voucher; but until the
+    bank clears it, it is one of the items the Bank Reconciliation Statement adds (a payment) or takes off (a deposit),
+    exactly like an uncleared voucher line, and it is cleared the same way: matched to a statement row, or ticked."""
+    __tablename__ = "bank_opening_items"
+
+    society_id      = Column(UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=False, index=True)
+    bank_account_id = Column(UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="CASCADE"), nullable=False, index=True)
+    item_date       = Column(Date, nullable=False)                     # the day the cheque was issued / money deposited
+    direction       = Column(String(8), nullable=False)                # payment | deposit
+    amount          = Column(Numeric(14, 2), nullable=False)
+    reference       = Column(String(100), nullable=True)               # cheque number or UTR
+    description     = Column(String(300), nullable=True)
+    cleared_date    = Column(Date, nullable=True, index=True)          # the day the bank cleared it
+    cleared_by      = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_by      = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
 
 class BankStatementBalance(Base, TimestampMixin):
