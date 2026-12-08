@@ -565,7 +565,9 @@ def _cycle_out(cy, today: Optional[date] = None) -> dict:
                           for b in cy.bills),
         "bills_count": len(live),
         "generated_count": sum(1 for b in live if b.bill_status == BillStatus.GENERATED),
-        "paid_count": sum(1 for b in live if b.bill_status == BillStatus.PAID),
+        # Paid means nothing is left to pay on an issued bill - judged on the balance, which already has payments and
+        # advance adjustments taken off, so a bill settled by an advance counts even if its status never moved.
+        "paid_count": sum(1 for b in issued if b.outstanding <= 0),
         "overdue_count": sum(1 for b in live if _is_overdue(b, today)),
         "total_billed": str(sum((b.total_amount for b in live), Decimal(0))),
         "total_collected": str(sum((b.paid_amount for b in live), Decimal(0))),

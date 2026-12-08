@@ -78,3 +78,22 @@ def test_a_flat_is_judged_on_its_real_balance_not_just_this_cycles_status(client
     by_number = {f["number"]: f for w in m["wings"] for f in w["flats"]}
     assert by_number["101"]["status"] == "paid" and by_number["101"]["outstanding"] is None
     assert by_number["102"]["status"] == "unpaid" and by_number["102"]["outstanding"] == "2500.00"
+
+
+def test_the_cycle_counts_a_bill_with_nothing_left_as_paid(client, db):
+    from decimal import Decimal
+    from uuid import UUID
+    from app.modules.billing.models.billing import MaintenanceBill
+    society, flat1, flat2, manager, *_ = _rig(db, "fm3")
+    h = manager["headers"]
+    _charge(client, h, society.id, amount="2500.00")
+    cycle_id = _cycle(client, h, society.id, name="October 2026").json()["id"]
+    assert client.post(f"{B}/cycles/{cycle_id}/generate-bills", headers=h).status_code == 200
+    assert client.post(f"{B}/cycles/{cycle_id}/issue-all", headers=h).status_code == 200
+    # Flat 1's bill is cleared by an advance but its status never moved off "issued".
+    bill = db.query(MaintenanceBill).filter(MaintenanceBill.flat_id == flat1.id, MaintenanceBill.cycle_id == UUID(cycle_id)).one()
+    bill.outstanding, bill.paid_amount = Decimal("0.00"), bill.total_amount
+    db.commit()
+    cycles = client.get(f"{B}/cycles/{society.id}", headers=h).json()
+    row = next(c for c in cycles if c["id"] == cycle_id)
+    assert row["paid_count"] == 1 and row["bills_count"] == 2
