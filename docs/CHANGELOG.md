@@ -2,6 +2,13 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-08 (Billing cycle: Paid follows the real balance)
+
+### fix: a bill with nothing left to pay counts as Paid in the cycle, the same as on the dashboard map
+
+- "Flats paid" and the Paid filter on the cycle now go by the bill's balance (payments and advance adjustments already taken off), not only its status, so a bill settled by a developer advance is Paid and leaves the Unpaid list.
+- The bill's status label shows Paid in that case. Bills made but not yet issued are not counted.
+
 ## 2026-12-08 (Dashboard map follows the real bill balances)
 
 ### fix: the Paid / Owing map judges each flat on all its unpaid bills, after advance adjustments
