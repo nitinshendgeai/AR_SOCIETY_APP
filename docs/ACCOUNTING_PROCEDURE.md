@@ -121,7 +121,15 @@ a transaction of the society is ignored with a reason. *Cleared* lists what is c
   deposits, debits with payments. One bank row may clear several entries (a deposit slip of cheques), or several bank rows one
   entry (a payment the bank took in parts) - not several against several. Taking the match back (*Take back* on the row, or
   *Undo* on any of the entries) releases the whole group. A search box filters both lists by amount, reference or name.
-- Reconcile each bank ledger separately; cash has no statement. Opening balances count as cleared.
+- Reconcile each bank ledger separately; cash has no statement.
+- **Opening uncleared items.** The opening balance counts as cleared *except* for the cheques issued and deposits made
+  before the books started in the app that the bank had not cleared by then. Record each one once, on the *Statement*
+  tab under **Opening uncleared items** (date, cheque issued or deposit, amount, cheque no. or reference). It is then on
+  the statement as a payment or deposit not yet cleared, and is cleared like any line: matched to the bank row (auto-match
+  uses the cheque number), ticked with the bank's date, or with one item cleared by several rows. On the day the books
+  start, *balance as per the books + opening cheques − opening deposits* must equal the bank statement's balance that
+  day. An item can be removed only while it is not cleared. API: `GET|POST /accounts/bank-reconciliation/{society_id}/opening-items`
+  (`account_id`, `item_date`, `direction` payment|deposit, `amount`, `reference`, `description`), `DELETE .../opening-items/{id}`.
 - Only approved, live vouchers appear: a payment waiting for approval, a rejected or a cancelled one is not on it.
 - **Clear a line** by hand (with the date on the bank statement), or **import the statement** (CSV with Date, Description,
   Reference and either Amount — negative is a debit — or Debit and Credit columns) and **match** each row to the books'

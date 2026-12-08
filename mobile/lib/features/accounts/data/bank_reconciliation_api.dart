@@ -25,6 +25,9 @@ class BrsLine {
 
   /// On a statement row's suggestions: the bank's reference agrees with this voucher's.
   final bool referenceMatches;
+
+  /// A cheque or deposit from before the books started in the app (not a voucher), uncleared then.
+  final bool isOpening;
   const BrsLine({
     required this.entryId,
     required this.voucherId,
@@ -39,6 +42,7 @@ class BrsLine {
     this.clearedDate,
     this.daysPending = 0,
     this.referenceMatches = false,
+    this.isOpening = false,
   });
 
   factory BrsLine.fromJson(Map<String, dynamic> j) => BrsLine(
@@ -55,6 +59,7 @@ class BrsLine {
         clearedDate: _date(j['cleared_date']),
         daysPending: (j['days_pending'] as num?)?.toInt() ?? 0,
         referenceMatches: j['reference_matches'] as bool? ?? false,
+        isOpening: j['is_opening'] as bool? ?? false,
       );
 }
 
@@ -296,6 +301,36 @@ class BankReconciliationApi {
   }
 
   /// Keeps the closing balance the bank statement shows on a day (a PDF import stores it by itself).
+  /// Opening uncleared items of a bank ledger: cheques issued and deposits made before the books started in the app
+  /// that the bank had not cleared by then.
+  Future<List<OpeningItem>> openingItems(String societyId, {String? accountId}) async {
+    final r = await _dio.get('/accounts/bank-reconciliation/$societyId/opening-items',
+        queryParameters: {if (accountId != null) 'account_id': accountId});
+    return [for (final e in r.data as List) OpeningItem.fromJson(e as Map<String, dynamic>)];
+  }
+
+  Future<OpeningItem> addOpeningItem(String societyId,
+      {required String accountId,
+      required DateTime date,
+      required bool isDeposit,
+      required double amount,
+      String? reference,
+      String? description}) async {
+    final r = await _dio.post('/accounts/bank-reconciliation/$societyId/opening-items', data: {
+      'account_id': accountId,
+      'item_date': _iso(date),
+      'direction': isDeposit ? 'deposit' : 'payment',
+      'amount': amount.toStringAsFixed(2),
+      if (reference != null && reference.trim().isNotEmpty) 'reference': reference.trim(),
+      if (description != null && description.trim().isNotEmpty) 'description': description.trim(),
+    });
+    return OpeningItem.fromJson(r.data as Map<String, dynamic>);
+  }
+
+  Future<void> deleteOpeningItem(String societyId, String itemId) async {
+    await _dio.delete('/accounts/bank-reconciliation/$societyId/opening-items/$itemId');
+  }
+
   Future<void> setStatementBalance(String societyId,
       {required String accountId, required DateTime asOn, required double balance}) async {
     await _dio.put('/accounts/bank-reconciliation/$societyId/statement-balance',
@@ -368,4 +403,38 @@ class StatementImportResult {
         'balances checked against the statement',
     ].join(' · ');
   }
+}
+
+/// A cheque the society issued, or a deposit it made, before its books started in the app that the bank had not cleared
+/// by then. The opening balance already counts it, so the statement adds (a payment) or takes off (a deposit) its amount
+/// until the bank clears it, like any uncleared line.
+class OpeningItem {
+  final String id;
+  final DateTime date;
+  final bool isDeposit;
+  final double amount;
+  final String? reference;
+  final String? description;
+  final DateTime? clearedDate;
+  const OpeningItem({
+    required this.id,
+    required this.date,
+    required this.isDeposit,
+    required this.amount,
+    this.reference,
+    this.description,
+    this.clearedDate,
+  });
+
+  bool get isCleared => clearedDate != null;
+
+  factory OpeningItem.fromJson(Map<String, dynamic> j) => OpeningItem(
+        id: (j['id'] ?? j['entry_id']) as String,
+        date: DateTime.parse(j['date'] as String),
+        isDeposit: j['direction'] == 'deposit',
+        amount: _num(j['amount']),
+        reference: j['reference'] as String?,
+        description: j['description'] as String?,
+        clearedDate: _date(j['cleared_date']),
+      );
 }

@@ -322,6 +322,15 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
                 _uploadBar(societyId),
                 _SummaryCard(b, onEnterBalance: _busy ? null : () => _enterBalance(societyId, b)),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: const ValueKey('opening-items'),
+                    onPressed: _accountId == null ? null : () => _openOpeningItems(societyId),
+                    icon: const Icon(Icons.history_edu_rounded, size: 18),
+                    label: const Text('Opening uncleared items'),
+                  ),
+                ),
                 if (b.bankOnlyRows.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 18),
@@ -714,6 +723,14 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
     ]);
   }
 
+  /// Cheques and deposits from before the books started in the app that the bank had not cleared by then.
+  Future<void> _openOpeningItems(String societyId) async {
+    final accountId = _accountId;
+    if (accountId == null) return;
+    await showAppSheet(context: context, builder: (_) => _OpeningItemsSheet(societyId: societyId, accountId: accountId));
+    if (mounted) _refresh(societyId);
+  }
+
   Future<void> _openRow(String societyId, StatementRow row) async {
     if (row.isUnmatched) {
       await showAppSheet(
@@ -1098,6 +1115,184 @@ class _RowTile extends StatelessWidget {
 }
 
 /// A statement row with the lines of the books it could be. Matching clears that line.
+/// The opening uncleared items of one bank ledger: listed (with Remove while not cleared) and added. Once recorded, each
+/// is on the statement as a payment or deposit not yet cleared, and is cleared like any line.
+class _OpeningItemsSheet extends ConsumerStatefulWidget {
+  final String societyId;
+  final String accountId;
+  const _OpeningItemsSheet({required this.societyId, required this.accountId});
+
+  @override
+  ConsumerState<_OpeningItemsSheet> createState() => _OpeningItemsSheetState();
+}
+
+class _OpeningItemsSheetState extends ConsumerState<_OpeningItemsSheet> {
+  final _amount = TextEditingController();
+  final _ref = TextEditingController();
+  final _desc = TextEditingController();
+  DateTime? _date;
+  bool _deposit = false;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _ref.dispose();
+    _desc.dispose();
+    super.dispose();
+  }
+
+  BrsAccountKey get _key => (societyId: widget.societyId, accountId: widget.accountId);
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final d = await showDatePicker(
+        context: context, initialDate: _date ?? now, firstDate: DateTime(2000), lastDate: now,
+        helpText: _deposit ? 'Day it was deposited' : 'Day the cheque was issued');
+    if (d != null) setState(() => _date = d);
+  }
+
+  Future<void> _add() async {
+    final amount = double.tryParse(_amount.text.replaceAll(',', '').trim());
+    if (_date == null || amount == null || amount <= 0) {
+      showErrorToast(context, 'Enter the date and an amount more than zero');
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await ref.read(bankReconciliationApiProvider).addOpeningItem(widget.societyId,
+          accountId: widget.accountId,
+          date: _date!,
+          isDeposit: _deposit,
+          amount: amount,
+          reference: _ref.text,
+          description: _desc.text);
+      ref.invalidate(openingItemsProvider(_key));
+      _amount.clear();
+      _ref.clear();
+      _desc.clear();
+      if (mounted) {
+        setState(() => _date = null);
+        AppToast.success(context, 'Opening item added');
+      }
+    } catch (e) {
+      if (mounted) showErrorToast(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _remove(OpeningItem i) async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(bankReconciliationApiProvider).deleteOpeningItem(widget.societyId, i.id);
+      ref.invalidate(openingItemsProvider(_key));
+    } catch (e) {
+      if (mounted) showErrorToast(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = ref.watch(openingItemsProvider(_key));
+    return AppSheetFrame(
+      title: 'Opening uncleared items',
+      subtitle: 'Cheques issued and deposits made before your books started in the app that the bank had not cleared '
+          'by then. The opening balance already counts them; until the bank clears them they are on the statement.',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        items.when(
+          loading: () => const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: AppLoader()),
+          error: (e, _) => AppErrorState(
+              compact: true, message: friendlyErrorMessage(e), onRetry: () => ref.invalidate(openingItemsProvider(_key))),
+          data: (list) => list.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text('None recorded for this bank.', style: TextStyle(color: AppTheme.textSecondary)))
+              : Column(children: [
+                  for (final i in list)
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        key: ValueKey('opening-${i.id}'),
+                        title: Text('${i.isDeposit ? 'Deposit' : 'Cheque issued'} ${formatInr(i.amount)}',
+                            style: const TextStyle(fontWeight: FontWeight.w600)),
+                        subtitle: Text([
+                          formatAccountsDate(i.date),
+                          if ((i.reference ?? '').isNotEmpty) i.reference!,
+                          if ((i.description ?? '').isNotEmpty) i.description!,
+                          i.isCleared ? 'cleared ${formatAccountsDate(i.clearedDate!)}' : 'not cleared yet',
+                        ].join(' · ')),
+                        trailing: i.isCleared
+                            ? null
+                            : IconButton(
+                                key: ValueKey('remove-${i.id}'),
+                                tooltip: 'Remove',
+                                icon: const Icon(Icons.delete_outline_rounded),
+                                onPressed: _busy ? null : () => _remove(i),
+                              ),
+                      ),
+                    ),
+                ]),
+        ),
+        const Divider(height: 24),
+        const Text('Add one', style: TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, children: [
+          ChoiceChip(
+            key: const ValueKey('opening-kind-payment'),
+            label: const Text('Cheque issued'),
+            selected: !_deposit,
+            onSelected: (_) => setState(() => _deposit = false),
+          ),
+          ChoiceChip(
+            key: const ValueKey('opening-kind-deposit'),
+            label: const Text('Deposit'),
+            selected: _deposit,
+            onSelected: (_) => setState(() => _deposit = true),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        FormFieldBox(
+          label: _deposit ? 'Date deposited' : 'Date of the cheque',
+          child: FormDateField(
+              key: const ValueKey('opening-date'),
+              value: _date,
+              hint: 'Pick a date',
+              format: formatAccountsDate,
+              onTap: _pickDate),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          key: const ValueKey('opening-amount'),
+          controller: _amount,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: 'Amount', prefixText: '₹ '),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          key: const ValueKey('opening-ref'),
+          controller: _ref,
+          decoration: const InputDecoration(labelText: 'Cheque no. / reference (helps auto-match)'),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          key: const ValueKey('opening-desc'),
+          controller: _desc,
+          decoration: const InputDecoration(labelText: 'To / from (optional)'),
+        ),
+        const SizedBox(height: 12),
+        FilledButton(
+          key: const ValueKey('opening-add'),
+          onPressed: _busy ? null : _add,
+          child: const Text('Add opening item'),
+        ),
+      ]),
+    );
+  }
+}
+
 class _RowSheet extends ConsumerStatefulWidget {
   final String societyId;
   final StatementRow row;
