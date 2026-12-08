@@ -2,6 +2,13 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-08 (Books: automatic entries checked against the standard rules)
+
+### test: a guard that every automatic entry debits and credits the standard sides
+
+- Bills, member receipts (with an advance), vendor invoices (with GST) and vendor payments were checked: dues, cash and bank, expenses and input GST are debited; income, funds, creditors, GST and TDS payable and member advances are credited, and each entry balances. No posting needed changing.
+- `tests/accounts/test_standard_posting_rules.py` fails if a future change flips a side.
+
 ## 2026-12-08 (Billing cycle: Paid follows the real balance)
 
 ### fix: a bill with nothing left to pay counts as Paid in the cycle, the same as on the dashboard map
