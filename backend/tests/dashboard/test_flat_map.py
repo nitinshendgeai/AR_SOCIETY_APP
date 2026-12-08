@@ -46,3 +46,35 @@ def test_each_flat_shows_how_its_bill_stands_and_opens_it(client, db):
     assert by_number["201"]["status"] == "unpaid" and by_number["201"]["outstanding"] == "2500.00"
     assert all(f["bill_id"] for f in by_number.values())          # tapping any of them opens its bill
     assert m["counts"] == {"paid": 1, "partial": 1, "unpaid": 1, "not_issued": 0, "none": 0}
+
+
+def test_a_flat_is_judged_on_its_real_balance_not_just_this_cycles_status(client, db):
+    from decimal import Decimal
+    from uuid import UUID
+    from app.modules.billing.models.billing import MaintenanceBill
+    society, flat1, flat2, manager, *_ = _rig(db, "fm2")
+    admin, h = _admin(db, society, "fm2"), manager["headers"]
+    _charge(client, h, society.id, amount="2500.00")
+    from datetime import date, timedelta
+    t = date.today()
+
+    def cycle(name, start):
+        return client.post(f"{B}/cycles", headers=h, json={
+            "society_id": str(society.id), "name": name, "cycle_start": str(start),
+            "cycle_end": str(start + timedelta(days=29)), "due_date": str(start + timedelta(days=10))}).json()["id"]
+    first = cycle("August 2026", t - timedelta(days=60))
+    assert client.post(f"{B}/cycles/{first}/generate-bills", headers=h).status_code == 200
+    assert client.post(f"{B}/cycles/{first}/issue-all", headers=h).status_code == 200
+    second = cycle("September 2026", t)
+    assert client.post(f"{B}/cycles/{second}/generate-bills", headers=h).status_code == 200
+    assert client.post(f"{B}/cycles/{second}/issue-all", headers=h).status_code == 200
+    # Flat 101: September cleared with nothing owing but the status never moved (stale). Flat 102: still owes August.
+    for b in db.query(MaintenanceBill).filter(MaintenanceBill.flat_id == flat1.id).all():
+        b.outstanding, b.paid_amount = Decimal("0.00"), b.total_amount
+    for b in db.query(MaintenanceBill).filter(MaintenanceBill.flat_id == flat2.id, MaintenanceBill.cycle_id == UUID(second)).all():
+        b.outstanding, b.paid_amount = Decimal("0.00"), b.total_amount
+    db.commit()
+    m = _map(client, admin, society)
+    by_number = {f["number"]: f for w in m["wings"] for f in w["flats"]}
+    assert by_number["101"]["status"] == "paid" and by_number["101"]["outstanding"] is None
+    assert by_number["102"]["status"] == "unpaid" and by_number["102"]["outstanding"] == "2500.00"

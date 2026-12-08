@@ -116,8 +116,9 @@ class DashboardService:
         }
 
     def _flat_map(self, society_id: UUID) -> Optional[dict]:
-        """Every flat, wing by wing, with how its bill in the latest cycle stands: paid, part paid, owing, made but not
-        yet issued, or no bill. For the dashboard's map of the society. Tapping a flat opens its bill."""
+        """Every flat, wing by wing, with how it stands: paid, part paid, owing, made but not yet issued, or no bill.
+        Owing is judged on the balance of all the flat's unpaid bills (after payments and advance adjustments); the
+        cycle shown is the latest. For the dashboard's map of the society. Tapping a flat opens its bill."""
         cycle = (self.db.query(BillingCycle)
                  .filter(BillingCycle.society_id == society_id, BillingCycle.is_active == True)  # noqa: E712
                  .order_by(BillingCycle.cycle_start.desc()).first())
@@ -130,16 +131,25 @@ class DashboardService:
         def natural(text):
             return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", text or "")]
 
-        def status_of(b) -> str:
+        # What the flat still owes is read from every unpaid bill it has, not only the newest cycle's, using each bill's
+        # own balance - which already has payments and developer-advance adjustments taken off, exactly as the advance
+        # reports show it. A bill whose balance is nil counts as paid whatever its status says.
+        open_bills: dict = {}
+        for b in (self.db.query(MaintenanceBill)
+                  .filter(MaintenanceBill.society_id == society_id, MaintenanceBill.is_active == True,  # noqa: E712
+                          MaintenanceBill.bill_status.in_((BillStatus.ISSUED, BillStatus.PARTIALLY_PAID, BillStatus.OVERDUE)))
+                  .order_by(MaintenanceBill.bill_date, MaintenanceBill.created_at)):
+            if (b.outstanding or 0) > 0:
+                open_bills.setdefault(b.flat_id, []).append(b)
+
+        def status_of(b, owing) -> str:
+            if owing:
+                return "partial" if any((o.paid_amount or 0) > 0 for o in owing) else "unpaid"
             if b is None:
                 return "none"
-            if b.bill_status == BillStatus.PAID:
-                return "paid"
-            if b.bill_status == BillStatus.PARTIALLY_PAID:
-                return "partial"
-            if b.bill_status in (BillStatus.ISSUED, BillStatus.OVERDUE):
-                return "unpaid"
-            return "not_issued"                     # made, not yet sent to the resident
+            if b.bill_status in (BillStatus.DRAFT, BillStatus.GENERATED):
+                return "not_issued"                 # made, not yet sent to the resident
+            return "paid"
 
         flats = self._flats(society_id).all()
         flats.sort(key=lambda f: (natural(f.wing.name if f.wing else ""), natural(f.flat_number)))
@@ -149,12 +159,14 @@ class DashboardService:
             if not wings or wings[-1]["name"] != wing_name:
                 wings.append({"name": wing_name, "flats": []})
             b = bills.get(f.id)
-            st = status_of(b)
+            owing = open_bills.get(f.id, [])
+            st = status_of(b, owing)
             counts[st] += 1
+            shown = owing[0] if owing else b                # the oldest bill still owing, else this cycle's
             wings[-1]["flats"].append({
                 "id": str(f.id), "number": f.flat_number, "status": st,
-                "bill_id": str(b.id) if b is not None else None,
-                "outstanding": _money(b.outstanding) if b is not None and st in ("partial", "unpaid") else None,
+                "bill_id": str(shown.id) if shown is not None else None,
+                "outstanding": _money(sum((o.outstanding for o in owing), Decimal("0.00"))) if owing else None,
             })
         return {"cycle_name": cycle.name, "counts": counts, "wings": wings}
 
