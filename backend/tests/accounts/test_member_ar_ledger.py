@@ -26,6 +26,17 @@ def _posted_receipt(db, society, flat, amount, d):
     db.commit()
 
 
+def _posted_bill(db, society, flat, amount, d, bill=None):
+    """The voucher Billing posts when a bill is issued: Members' Dues raised for the flat, service charges earned. (Dues can only
+    come from a maintenance bill; a journal that raises them is refused.)"""
+    svc = AccountsService(db)
+    svc.build_voucher(society.id, "bill", date.fromisoformat(d), [
+        Line(svc.system_account(society.id, "members_dues"), debit=amount, flat_id=flat.id),
+        Line(svc.system_account(society.id, "service_charges"), credit=amount)],
+        narration="Maintenance bill", source_type="maintenance_bill", source_id=bill.id if bill is not None else None)
+    db.commit()
+
+
 def _voucher(client, headers, sid, entries, approver, d="2026-04-30", vtype="journal"):
     """A manual voucher. Journals and payments only count in the books once the committee/admin approves them."""
     r = client.post(
@@ -75,10 +86,7 @@ def test_member_ar_reconciles_to_billing_outstanding(client, db):
     db.add(bill)
     db.commit()
 
-    _voucher(client, h, sid, [
-        {"account_id": ledgers["members_dues"]["id"], "debit": "1000", "flat_id": str(flat.id)},
-        {"account_id": ledgers["service_charges"]["id"], "credit": "1000"},
-    ], approver)
+    _posted_bill(db, society, flat, 1000, "2026-04-30")
     _posted_receipt(db, society, flat, 400, "2026-04-30")
 
     r = client.get(f"{API}/members/{sid}/ar-reconciliation", headers=h)
@@ -123,10 +131,7 @@ def test_member_ar_statement_exposes_bill_wise_and_voucher_lines(client, db):
     ))
     db.commit()
 
-    _voucher(client, h, sid, [
-        {"account_id": ledgers["members_dues"]["id"], "debit": "1500", "flat_id": str(flat.id)},
-        {"account_id": ledgers["service_charges"]["id"], "credit": "1500"},
-    ], approver)
+    _posted_bill(db, society, flat, 1500, "2026-04-30")
 
     r = client.get(f"{API}/members/{sid}/{flat.id}/ar-statement", headers=h)
     assert r.status_code == 200, r.text
@@ -173,10 +178,7 @@ def test_member_ar_historical_snapshot_uses_dated_receipts(client, db):
     db.add(bill)
     db.flush()
 
-    _voucher(client, h, sid, [
-        {"account_id": ledgers["members_dues"]["id"], "debit": "1000", "flat_id": str(flat.id)},
-        {"account_id": ledgers["service_charges"]["id"], "credit": "1000"},
-    ], approver, d="2026-06-01")
+    _posted_bill(db, society, flat, 1000, "2026-06-01")
     _posted_receipt(db, society, flat, 400, "2026-06-20")
     db.add(PaymentReceipt(
         society_id=society.id,

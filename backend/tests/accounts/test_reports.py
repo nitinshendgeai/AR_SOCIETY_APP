@@ -58,9 +58,13 @@ def _books(client, db, tag):
     for key, amount in (("bank", "100000"), ("sinking_fund", "60000"), ("ie_surplus", "40000")):
         r = client.patch(f"{API}/ledgers/{L[key]['id']}", json={"opening_balance": amount}, headers=h)
         assert r.status_code == 200, r.text
-    _voucher(client, h, sid, "journal", "2024-04-30", [
-        {"account_id": L["members_dues"]["id"], "debit": "50000", "flat_id": str(flat1.id)},
-        {"account_id": L["service_charges"]["id"], "credit": "50000"}])
+    from datetime import date as _d
+    from app.modules.accounts.services.accounts_service import AccountsService, Line
+    svc = AccountsService(db)                          # the bill's own posting: dues come only from a maintenance bill
+    svc.build_voucher(society.id, "bill", _d(2024, 4, 30), [
+        Line(svc.system_account(society.id, "members_dues"), debit=50000, flat_id=flat1.id),
+        Line(svc.system_account(society.id, "service_charges"), credit=50000)], narration="Maintenance bill")
+    db.commit()
     _voucher(client, h, sid, "receipt", "2024-06-15", [
         {"account_id": L["bank"]["id"], "debit": "45000"},
         {"account_id": L["members_dues"]["id"], "credit": "45000", "flat_id": str(flat1.id)}])
