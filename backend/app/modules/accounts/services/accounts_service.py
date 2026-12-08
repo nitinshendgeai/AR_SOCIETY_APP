@@ -18,6 +18,7 @@ bill or payment is later cancelled is reversed in the open year.
 from dataclasses import dataclass
 from datetime import date, datetime
 from app.utils.local_time import society_today
+from app.utils.date_sanity import check_voucher_date
 from decimal import Decimal
 from typing import Dict, List, Optional
 from uuid import UUID
@@ -271,6 +272,8 @@ class AccountsService:
         group = self._group_for(society_id, data["group_id"])
         self._check_opening(society_id, group.nature, data.get("opening_balance"),
                             changing=bool(money(data.get("opening_balance"))))
+        if not (data.get("name") or "").strip():
+            raise HTTPException(422, "Give the ledger a name")
         self._name_free(society_id, data["name"])
         if data.get("is_bank") and data.get("is_cash"):
             raise HTTPException(422, "A ledger is either a cash or a bank account, not both")
@@ -488,6 +491,7 @@ class AccountsService:
         society_id, vtype = data["society_id"], data["voucher_type"]
         if vtype not in MANUAL_VOUCHER_TYPES:
             raise HTTPException(422, f"Voucher type must be one of: {', '.join(MANUAL_VOUCHER_TYPES)}")
+        check_voucher_date(data["voucher_date"], society_today(self.db, society_id))      # a typo year is not posted
         lines = self._manual_lines(society_id, vtype, data["entries"])
         vendor = self.vendor_in_society(data.get("vendor_id"), society_id)
         if vendor and vtype != "payment":
@@ -648,6 +652,15 @@ class AccountsService:
             raise HTTPException(422, "A contra moves money between cash and bank ledgers only")
         if vtype == "journal" and any(l.account.is_cash_or_bank for l in lines):
             raise HTTPException(422, "A journal doesn't touch cash or bank — use a receipt, payment or contra")
+        # Debiting and crediting the very same account (the same flat or vendor, if tagged) changes nothing: a typo that
+        # would only clutter the books. Two different flats or vendors under one control ledger are fine.
+        def _who(l):
+            return (l.account.id, l.flat_id, l.vendor_id)
+        same = {_who(l) for l in debits} & {_who(l) for l in credits}
+        if same:
+            names = sorted({l.account.name for l in lines if _who(l) in same})
+            raise HTTPException(422, f"{', '.join(names)} is on both the debit and the credit side, which changes nothing. "
+                                     "Remove it, or use two different ledgers (or two different flats or vendors).")
         return lines
 
     def _assert_not_a_billed_receipt(self, society_id: UUID, flat_id) -> None:
@@ -728,6 +741,7 @@ class AccountsService:
         voucher = self.get_voucher(voucher_id)
         self._assert_manual(voucher, "edit")
         society_id, new_date = voucher.society_id, data["voucher_date"]
+        check_voucher_date(new_date, society_today(self.db, society_id))
         self.assert_open(society_id, voucher.voucher_date)
         self.assert_open(society_id, new_date)
         lines, total = self._balanced(society_id, self._manual_lines(society_id, voucher.voucher_type,

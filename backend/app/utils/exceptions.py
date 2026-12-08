@@ -2,10 +2,12 @@
 Global exception handlers — registered in main.py.
 Converts all known error types to standard ErrorResponse format.
 """
+import decimal
+
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
-from sqlalchemy.exc import IntegrityError, OperationalError, ProgrammingError
+from sqlalchemy.exc import DataError, IntegrityError, OperationalError, ProgrammingError
 from app.schemas.common import ErrorResponse, ErrorDetail
 import logging
 
@@ -62,6 +64,19 @@ def error_response(exc: Exception) -> JSONResponse:
                 message="The server's database hasn't been updated for this version of the app. "
                         "Ask the administrator to run the pending database update.",
                 code="SCHEMA_OUTDATED",
+            ).model_dump(mode="json"),
+        )
+    # A number too large for its column, or text too long for it: the person's entry is at fault, not the server. Say so
+    # (and which kind of value) rather than "internal server error". Fields that are known to need a limit declare it in
+    # their request model; this catches the rest.
+    if isinstance(exc, (DataError, decimal.InvalidOperation)):
+        logger.warning("A value was too large or too long for its field: %s", type(exc).__name__)
+        return JSONResponse(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            content=ErrorResponse(
+                message="A number or some text you entered is too large or too long. Amounts are in rupees and paise "
+                        "(up to 12 digits); please shorten the entry and try again.",
+                code="VALUE_OUT_OF_RANGE",
             ).model_dump(mode="json"),
         )
     logger.exception(f"Unhandled exception: {exc}")
