@@ -72,7 +72,9 @@ def test_answer_without_ai_lists_the_clauses_and_flags_model_and_unverified(rig,
     assert db.query(AgentAuditLog).filter(AgentAuditLog.action == "bylaw_question").count() == 1
 
 
-def test_no_library_says_what_to_upload(rig, db):
+def test_no_library_says_what_to_upload(rig, db, monkeypatch, tmp_path):
+    from app.modules.accounts_agent.legal import model_byelaws
+    monkeypatch.setattr(model_byelaws, "PDF_PATH", tmp_path / "none.pdf")      # without the bundled model bye-laws
     out = bylaws.ask(db, rig.sid, "What is the quorum?", rig.admin["user"], get_settings(db, rig.sid))
     assert out["sources"] == [] and "platform administrator uploads the model bye-laws" in out["answer"]
 
