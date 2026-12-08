@@ -68,7 +68,8 @@ void main() {
       '/billing/maintenance/estimate': 'maintenance_billing',
       '/billing/maintenance-elements': 'maintenance_elements',
       '/billing/online-payments': 'online_payments',
-      '/billing/bank-reconciliation': 'bank_reconciliation',
+      '/billing/bank-reconciliation': null,           // the old address: it only redirects to Accounts
+      '/accounts/bank-reconciliation': 'bank_reconciliation',
       '/billing/defaulters': 'defaulters',
       '/billing/advance-report': 'defaulters',
       '/billing/my-bills': null,                      // members' own bills

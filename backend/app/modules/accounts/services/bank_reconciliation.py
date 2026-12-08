@@ -16,7 +16,8 @@ Opening balances are taken as cleared. Only a bank ledger is reconciled — cash
 
 Statement rows (BankStatementEntry, imported from the bank's CSV, credits *and* debits) are matched to those lines by
 amount and nearby date; confirming a match is what clears the line. A line that is a resident's online payment also
-moves that payment from PENDING to RECONCILED, which is the same confirmation the billing screen gives.
+moves that payment from PENDING to RECONCILED (this is the one Bank Reconciliation; the older billing screen that only
+matched online payments is gone).
 
 The proof is the last step: the balance the bank's own statement shows (read from the imported PDF, or typed) must equal
 "balance as per the bank" above. If it does not, the difference is the bank's own items the books do not have yet
@@ -201,13 +202,21 @@ class BankReconciliationService:
         return out
 
     def _bank_only_rows(self, society_id: UUID, account: Account, as_on: date) -> List[BankStatementEntry]:
-        """Statement rows up to the date that are in no line of the books (not matched): the bank's own charges,
-        interest and direct credits, or a transaction the society has not entered yet."""
-        return (self.db.query(BankStatementEntry).filter(
+        """Statement rows up to the date that are in no line of the books *as on that date*: the bank's own charges,
+        interest and direct credits, a transaction the society has not entered yet, and a row matched to a line of the
+        books dated after the date (the bank had the money on the day; the books recorded it later, so on the day it is
+        still the bank's own item -- the same rule that leaves a book line uncleared until the bank's day)."""
+        rows = (self.db.query(BankStatementEntry).filter(
             BankStatementEntry.society_id == society_id, BankStatementEntry.is_active == True,  # noqa: E712
-            BankStatementEntry.match_status != BankStatementMatchStatus.MATCHED,
             BankStatementEntry.txn_date <= as_on, self._belongs_to(society_id, account))
             .order_by(BankStatementEntry.txn_date, BankStatementEntry.created_at).all())
+        matched = [r.matched_entry_id for r in rows
+                   if r.match_status == BankStatementMatchStatus.MATCHED and r.matched_entry_id]
+        dated: Dict[UUID, date] = dict(
+            self.db.query(VoucherEntry.id, Voucher.voucher_date).join(Voucher, Voucher.id == VoucherEntry.voucher_id)
+            .filter(VoucherEntry.id.in_(matched)).all()) if matched else {}
+        return [r for r in rows if r.match_status != BankStatementMatchStatus.MATCHED
+                or (r.matched_entry_id in dated and dated[r.matched_entry_id] > as_on)]
 
     def _proof(self, society_id: UUID, account: Account, as_on: date, per_bank: Decimal,
                typed: Optional[Decimal]) -> dict:
@@ -238,9 +247,11 @@ class BankReconciliationService:
         difference = per_bank - balance
         # the bank holds credits the books lack (the books are short by them) and has paid debits the books lack
         unexplained = difference + credits - debits
+        # Reconciled only when the balances agree AND nothing the bank did is still waiting to be recorded in the books:
+        # a charge and a credit that happen to cancel out leave the totals equal while the books are still incomplete.
         proof.update(statement_balance=str(balance), statement_balance_source=source,
                      difference=str(money(difference)), unexplained=str(money(unexplained)),
-                     status="reconciled" if difference == ZERO else (
+                     status="reconciled" if difference == ZERO and not todo else (
                          "bank_items_to_book" if unexplained == ZERO else "difference"))
         return proof
 

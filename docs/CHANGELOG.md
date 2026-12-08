@@ -2,6 +2,20 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-08 (One Bank Reconciliation, and what "reconciled" means)
+
+### fix: a single Bank Reconciliation screen, reconciled only when it really is
+
+- **One screen.** The Billing "Bank Reconciliation" (bank credits matched to residents' online payments only, no cheques,
+  no charges, no proof against the statement balance) is removed. The menu's *Finance & Maintenance → Bank
+  Reconciliation* and the manager's checklist now open the Accounts Bank Reconciliation, which does all of it: an online
+  payment is already a deposit on the bank ledger there, and clearing it confirms the payment. The old address redirects.
+- **Reconciled means reconciled.** A statement is called Reconciled only when the balances agree *and* nothing the bank
+  did is still waiting to be recorded in the books (a charge and a credit that cancel out no longer pass).
+- **Right on a past date.** As on a date, a bank row matched to a book entry dated later still counts as the bank's own
+  item that day, so the difference is explained instead of shown as unexplained.
+- The matching criteria are written down in *docs/ACCOUNTING_PROCEDURE.md*.
+
 ## 2026-12-08 (Books: automatic entries checked against the standard rules)
 
 ### test: a guard that every automatic entry debits and credits the standard sides

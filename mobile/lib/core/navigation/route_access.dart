@@ -42,7 +42,6 @@ const _prefixToForm = <(String, String?)>[
   ('/staff/checklist-templates', 'checklist_templates'),
   ('/manager-checklist', 'manager_checklist'),
   ('/billing/online-payments', 'online_payments'),
-  ('/billing/bank-reconciliation', 'bank_reconciliation'),
   ('/billing/maintenance-elements', 'maintenance_elements'),
   ('/billing/maintenance', 'maintenance_billing'),
   ('/billing/defaulters', 'defaulters'),
@@ -54,6 +53,7 @@ const _prefixToForm = <(String, String?)>[
   ('/vendors/tds-rules', 'vendor_master'),
   ('/vendors/tds-register', 'vendor_master'),
   ('/vendors', 'vendors'),
+  ('/accounts/bank-reconciliation', 'bank_reconciliation'),   // the one Bank Reconciliation (the menu's own form)
   ('/accounts', 'accounts'),
   ('/assets', 'assets'),
   ('/stores', 'inventory'),

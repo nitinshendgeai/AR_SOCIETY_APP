@@ -27,7 +27,7 @@ void openLink(BuildContext context, String? key, String societyId) {
     'inventory' => AppRoutes.stores,
     'defaulters' => AppRoutes.defaulters,
     'billing' => AppRoutes.maintenanceBilling,
-    'bank_reconciliation' => AppRoutes.bankReconciliation,
+    'bank_reconciliation' => AppRoutes.accountsBankRecon,
     'vendors' => AppRoutes.vendorsWork,
     'meetings' => AppRoutes.meetings,
     'residents' => AppRoutes.residentsList,

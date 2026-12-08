@@ -561,6 +561,29 @@ void main() {
     expect(ago, inInclusiveRange(89, 90)); // from 90 days back
   });
 
+  testWidgets('equal balances with bank items still to record say so, not Reconciled', (t) async {
+    _phone(t);
+    final api = _FakeApi(
+        brs: BankReconciliation.fromJson({
+      ..._brsJson(cleared: true),
+      'statement_balance': '103000.00',
+      'statement_balance_source': 'pdf',
+      'difference': '0.00',
+      'unexplained': '0.00',
+      'status': 'bank_items_to_book',
+      'bank_only_rows': [
+        {'id': 'b1', 'txn_date': '2026-10-10', 'description': 'SMS CHARGES', 'amount': '25.00', 'direction': 'debit',
+         'match_status': 'unmatched'},
+        {'id': 'b2', 'txn_date': '2026-10-11', 'description': 'INTEREST', 'amount': '25.00', 'direction': 'credit',
+         'match_status': 'unmatched'},
+      ],
+    }));
+    await t.pumpWidget(_screen(api));
+    await t.pumpAndSettle();
+    expect(find.textContaining('The balances agree, but the bank\'s own items'), findsOneWidget);
+    expect(find.textContaining('Reconciled — the books agree'), findsNothing);
+  });
+
   testWidgets('without a bank ledger there is nothing to reconcile and it says how to start', (t) async {
     _phone(t);
     await t.pumpWidget(_screen(_FakeApi(), ledgers: const []));
