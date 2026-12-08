@@ -1207,8 +1207,8 @@ class _OpeningItemsSheetState extends ConsumerState<_OpeningItemsSheet> {
           error: (e, _) => AppErrorState(
               compact: true, message: friendlyErrorMessage(e), onRetry: () => ref.invalidate(openingItemsProvider(_key))),
           data: (list) => list.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text('None recorded for this bank.', style: TextStyle(color: AppTheme.textSecondary)))
               : Column(children: [
                   for (final i in list)
