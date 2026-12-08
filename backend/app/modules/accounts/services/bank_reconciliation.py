@@ -12,11 +12,14 @@ bank cleared it leaves the Bank Reconciliation Statement (BRS):
     ─────────────────────────────────────────────
     Balance as per the bank                           (what the statement shows on the day)
 
-Opening balances are taken as cleared. Only a bank ledger is reconciled — cash has no statement.
+The opening balance is taken as cleared, except for the *opening uncleared items* recorded against it (BankOpeningItem):
+cheques issued and deposits made before the books started in the app that the bank had not cleared by then. They are
+listed, totalled, matched and cleared exactly like voucher lines. Only a bank ledger is reconciled — cash has no statement.
 
 Statement rows (BankStatementEntry, imported from the bank's CSV, credits *and* debits) are matched to those lines by
 amount and nearby date; confirming a match is what clears the line. A line that is a resident's online payment also
-moves that payment from PENDING to RECONCILED, which is the same confirmation the billing screen gives.
+moves that payment from PENDING to RECONCILED (this is the one Bank Reconciliation; the older billing screen that only
+matched online payments is gone).
 
 The proof is the last step: the balance the bank's own statement shows (read from the imported PDF, or typed) must equal
 "balance as per the bank" above. If it does not, the difference is the bank's own items the books do not have yet
@@ -38,7 +41,8 @@ from app.models.user import User
 from app.modules.accounts.models.accounts import Account, Voucher, VoucherEntry
 from app.modules.accounts.services.accounts_service import ZERO, AccountsService, money, signed_opening
 from app.modules.billing.models.billing import (
-    BankStatementBalance, BankStatementEntry, BankStatementMatchStatus, OnlinePaymentSubmission, ReconciliationStatus,
+    BankOpeningItem, BankStatementBalance, BankStatementEntry, BankStatementMatchStatus, OnlinePaymentSubmission,
+    ReconciliationStatus,
 )
 from app.services.audit_service import AuditService
 
@@ -161,6 +165,99 @@ class BankReconciliationService:
             "days_pending": max(0, ((as_on or society_today(self.db, v.society_id)) - v.voucher_date).days),
         }
 
+    # ── Opening uncleared items ───────────────────────────────────────────────
+
+    @staticmethod
+    def _item_number(i: BankOpeningItem) -> str:
+        return f"OPENING/{i.item_date:%d%m%y}/{str(i.id)[:4].upper()}"
+
+    def _item_out(self, i: BankOpeningItem, as_on: Optional[date] = None) -> dict:
+        """An opening item in the same shape as a line of the books, so every list and every action takes either."""
+        return {
+            "entry_id": str(i.id), "voucher_id": str(i.id), "voucher_number": self._item_number(i),
+            "voucher_type": "opening", "date": i.item_date.isoformat(), "reference": i.reference,
+            "narration": i.description or "Uncleared when the books started", "party": None,
+            "amount": str(money(i.amount)), "direction": "deposit" if i.direction == "deposit" else "payment",
+            "cleared_date": i.cleared_date.isoformat() if i.cleared_date else None,
+            "days_pending": max(0, ((as_on or society_today(self.db, i.society_id)) - i.item_date).days),
+            "is_opening": True,
+        }
+
+    def _items(self, society_id: UUID, ids: List[UUID]) -> List[BankOpeningItem]:
+        if not ids:
+            return []
+        return (self.db.query(BankOpeningItem).filter(
+            BankOpeningItem.id.in_(list(ids)), BankOpeningItem.society_id == society_id,
+            BankOpeningItem.is_active == True).all())  # noqa: E712
+
+    def _split(self, society_id: UUID, ids: List[UUID]) -> "tuple[List[UUID], List[BankOpeningItem]]":
+        """The ids that are lines of the books, and the opening items among them."""
+        ids = list(dict.fromkeys(ids))
+        items = self._items(society_id, ids)
+        mine = {i.id for i in items}
+        return [x for x in ids if x not in mine], items
+
+    def _open_items(self, society_id: UUID, account_id: UUID, as_on: date) -> List[BankOpeningItem]:
+        """Opening items of the ledger not cleared by the bank as on the date."""
+        return [i for i in self.db.query(BankOpeningItem).filter(
+            BankOpeningItem.society_id == society_id, BankOpeningItem.bank_account_id == account_id,
+            BankOpeningItem.is_active == True, BankOpeningItem.item_date <= as_on)  # noqa: E712
+            .order_by(BankOpeningItem.item_date, BankOpeningItem.created_at).all()
+            if i.cleared_date is None or i.cleared_date > as_on]
+
+    def _release_item(self, i: BankOpeningItem) -> None:
+        i.cleared_date = i.cleared_by = None
+        for row in self.db.query(BankStatementEntry).filter(BankStatementEntry.matched_opening_item_id == i.id):
+            row.match_status, row.matched_opening_item_id = BankStatementMatchStatus.UNMATCHED, None
+            row.matched_by = row.matched_at = None
+
+    def _audit_items(self, items: List[BankOpeningItem], user: Optional[User], **values) -> None:
+        AuditService.log(db=self.db, action=AuditAction.UPDATE, module="accounts", entity_id=str(items[0].id),
+                         entity_type="BankOpeningItem", user=user,
+                         new_values={"items": [self._item_number(i) for i in items], **values})
+
+    def opening_items(self, society_id: UUID, account_id: Optional[UUID] = None) -> List[dict]:
+        account = self.bank_account(society_id, account_id)
+        rows = (self.db.query(BankOpeningItem).filter(
+            BankOpeningItem.society_id == society_id, BankOpeningItem.bank_account_id == account.id,
+            BankOpeningItem.is_active == True)  # noqa: E712
+            .order_by(BankOpeningItem.item_date, BankOpeningItem.created_at).all())
+        return [{**self._item_out(i), "id": str(i.id), "description": i.description} for i in rows]
+
+    def add_opening_item(self, society_id: UUID, account_id: Optional[UUID], item_date: date, direction: str,
+                         amount: Decimal, reference: Optional[str], description: Optional[str], user: User) -> dict:
+        """Record a cheque issued / deposit made before the books started that the bank had not cleared by then."""
+        account = self.bank_account(society_id, account_id)
+        if direction not in ("payment", "deposit"):
+            raise HTTPException(422, "An opening item is a payment (a cheque issued) or a deposit")
+        if money(amount) <= ZERO:
+            raise HTTPException(422, "The amount must be more than zero")
+        if item_date > society_today(self.db, society_id):
+            raise HTTPException(422, "An opening item can't be dated in the future")
+        item = BankOpeningItem(society_id=society_id, bank_account_id=account.id, item_date=item_date,
+                               direction=direction, amount=money(amount), reference=(reference or "").strip() or None,
+                               description=(description or "").strip() or None, created_by=user.id)
+        self.db.add(item)
+        self.db.flush()
+        AuditService.log(db=self.db, action=AuditAction.CREATE, module="accounts", entity_id=str(item.id),
+                         entity_type="BankOpeningItem", user=user,
+                         new_values={"account": account.name, "date": item_date.isoformat(), "direction": direction,
+                                     "amount": str(item.amount), "reference": item.reference})
+        self.db.commit()
+        return {**self._item_out(item), "id": str(item.id), "description": item.description}
+
+    def delete_opening_item(self, society_id: UUID, item_id: UUID, user: User) -> None:
+        (item,) = self._items(society_id, [item_id]) or [None]
+        if item is None:
+            raise HTTPException(404, "Opening item not found in this society")
+        if item.cleared_date is not None:
+            raise HTTPException(409, "The bank has cleared this item: undo the clearing first, then remove it")
+        item.is_active = False
+        AuditService.log(db=self.db, action=AuditAction.DELETE, module="accounts", entity_id=str(item.id),
+                         entity_type="BankOpeningItem", user=user,
+                         new_values={"amount": str(item.amount), "reference": item.reference})
+        self.db.commit()
+
     # ── The statement ─────────────────────────────────────────────────────────
 
     def statement(self, society_id: UUID, account_id: Optional[UUID] = None, as_on: Optional[date] = None,
@@ -178,8 +275,13 @@ class BankReconciliationService:
         pending = [e for e in lines if e.cleared_date is None or e.cleared_date > as_on]
         deposits = [e for e in pending if money(e.debit)]
         payments = [e for e in pending if money(e.credit)]
-        deposits_total = sum((money(e.debit) for e in deposits), ZERO)
-        payments_total = sum((money(e.credit) for e in payments), ZERO)
+        items = self._open_items(society_id, account.id, as_on)          # uncleared when the books started
+        item_deposits = [i for i in items if i.direction == "deposit"]
+        item_payments = [i for i in items if i.direction == "payment"]
+        deposits_total = (sum((money(e.debit) for e in deposits), ZERO)
+                          + sum((money(i.amount) for i in item_deposits), ZERO))
+        payments_total = (sum((money(e.credit) for e in payments), ZERO)
+                          + sum((money(i.amount) for i in item_payments), ZERO))
         per_bank = book + payments_total - deposits_total
 
         unmatched = (self.db.query(BankStatementEntry).filter(
@@ -190,24 +292,34 @@ class BankReconciliationService:
             "account_id": str(account.id), "account_name": account.name, "bank_name": account.bank_name,
             "as_on": as_on.isoformat(),
             "balance_per_books": str(money(book)),
-            "payments_not_cleared": [self._line_out(e, as_on) for e in payments],
+            "payments_not_cleared": [self._item_out(i, as_on) for i in item_payments]
+                                    + [self._line_out(e, as_on) for e in payments],
             "payments_not_cleared_total": str(payments_total),
-            "deposits_not_cleared": [self._line_out(e, as_on) for e in deposits],
+            "deposits_not_cleared": [self._item_out(i, as_on) for i in item_deposits]
+                                    + [self._line_out(e, as_on) for e in deposits],
             "deposits_not_cleared_total": str(deposits_total),
             "balance_per_bank": str(money(per_bank)),
-            "uncleared_count": len(pending), "unmatched_statement_rows": unmatched,
+            "uncleared_count": len(pending) + len(items), "unmatched_statement_rows": unmatched,
         }
         out.update(self._proof(society_id, account, as_on, money(per_bank), bank_balance))
         return out
 
     def _bank_only_rows(self, society_id: UUID, account: Account, as_on: date) -> List[BankStatementEntry]:
-        """Statement rows up to the date that are in no line of the books (not matched): the bank's own charges,
-        interest and direct credits, or a transaction the society has not entered yet."""
-        return (self.db.query(BankStatementEntry).filter(
+        """Statement rows up to the date that are in no line of the books *as on that date*: the bank's own charges,
+        interest and direct credits, a transaction the society has not entered yet, and a row matched to a line of the
+        books dated after the date (the bank had the money on the day; the books recorded it later, so on the day it is
+        still the bank's own item -- the same rule that leaves a book line uncleared until the bank's day)."""
+        rows = (self.db.query(BankStatementEntry).filter(
             BankStatementEntry.society_id == society_id, BankStatementEntry.is_active == True,  # noqa: E712
-            BankStatementEntry.match_status != BankStatementMatchStatus.MATCHED,
             BankStatementEntry.txn_date <= as_on, self._belongs_to(society_id, account))
             .order_by(BankStatementEntry.txn_date, BankStatementEntry.created_at).all())
+        matched = [r.matched_entry_id for r in rows
+                   if r.match_status == BankStatementMatchStatus.MATCHED and r.matched_entry_id]
+        dated: Dict[UUID, date] = dict(
+            self.db.query(VoucherEntry.id, Voucher.voucher_date).join(Voucher, Voucher.id == VoucherEntry.voucher_id)
+            .filter(VoucherEntry.id.in_(matched)).all()) if matched else {}
+        return [r for r in rows if r.match_status != BankStatementMatchStatus.MATCHED
+                or (r.matched_entry_id in dated and dated[r.matched_entry_id] > as_on)]
 
     def _proof(self, society_id: UUID, account: Account, as_on: date, per_bank: Decimal,
                typed: Optional[Decimal]) -> dict:
@@ -238,9 +350,11 @@ class BankReconciliationService:
         difference = per_bank - balance
         # the bank holds credits the books lack (the books are short by them) and has paid debits the books lack
         unexplained = difference + credits - debits
+        # Reconciled only when the balances agree AND nothing the bank did is still waiting to be recorded in the books:
+        # a charge and a credit that happen to cancel out leave the totals equal while the books are still incomplete.
         proof.update(statement_balance=str(balance), statement_balance_source=source,
                      difference=str(money(difference)), unexplained=str(money(unexplained)),
-                     status="reconciled" if difference == ZERO else (
+                     status="reconciled" if difference == ZERO and not todo else (
                          "bank_items_to_book" if unexplained == ZERO else "difference"))
         return proof
 
@@ -271,8 +385,18 @@ class BankReconciliationService:
             q = q.filter(VoucherEntry.cleared_date >= date_from)
         if date_to:
             q = q.filter(VoucherEntry.cleared_date <= date_to)
-        return [self._line_out(e) for e in q.order_by(VoucherEntry.cleared_date.desc(), Voucher.voucher_date.desc())
-                .limit(500).all()]
+        out = [self._line_out(e) for e in q.order_by(VoucherEntry.cleared_date.desc(), Voucher.voucher_date.desc())
+               .limit(500).all()]
+        iq = self.db.query(BankOpeningItem).filter(
+            BankOpeningItem.society_id == society_id, BankOpeningItem.bank_account_id == account.id,
+            BankOpeningItem.is_active == True, BankOpeningItem.cleared_date.isnot(None))  # noqa: E712
+        if date_from:
+            iq = iq.filter(BankOpeningItem.cleared_date >= date_from)
+        if date_to:
+            iq = iq.filter(BankOpeningItem.cleared_date <= date_to)
+        out += [self._item_out(i) for i in iq.all()]
+        out.sort(key=lambda x: (x["cleared_date"], x["date"]), reverse=True)
+        return out[:500]
 
     # ── Clearing ──────────────────────────────────────────────────────────────
 
@@ -305,7 +429,19 @@ class BankReconciliationService:
         """Mark lines of a bank ledger as cleared by the bank on `cleared_date`."""
         if cleared_date > society_today(self.db, society_id):
             raise HTTPException(422, "The bank can't have cleared it in the future")
-        rows = self._lines_to_clear(society_id, entry_ids)
+        entry_ids, items = self._split(society_id, entry_ids)
+        for i in items:
+            if cleared_date < i.item_date:
+                raise HTTPException(422, f"{self._item_number(i)} is dated {i.item_date:%d %b %Y} -- "
+                                         "the bank can't have cleared it earlier")
+        rows = self._lines_to_clear(society_id, entry_ids) if entry_ids else []
+        for i in items:
+            i.cleared_date, i.cleared_by = cleared_date, user.id if user else None
+        if items:
+            self._audit_items(items, user, cleared_date=cleared_date.isoformat())
+        if not rows:
+            self.db.commit()
+            return len(items)
         for e in rows:
             if cleared_date < e.voucher.voucher_date:
                 raise HTTPException(422, f"{e.voucher.voucher_number} is dated {e.voucher.voucher_date:%d %b %Y} — "
@@ -316,11 +452,19 @@ class BankReconciliationService:
         self._audit(rows[0].voucher, user, cleared=[e.voucher.voucher_number for e in rows],
                     cleared_date=cleared_date)
         self.db.commit()
-        return len(rows)
+        return len(rows) + len(items)
 
     def unclear(self, society_id: UUID, entry_ids: List[UUID], user: User) -> int:
         """Take back a clearing made by mistake. A line matched to a statement row is released from it too -- and when
         several lines were cleared together by one row, the whole group goes back."""
+        entry_ids, items = self._split(society_id, entry_ids)
+        for i in items:
+            self._release_item(i)
+        if items:
+            self._audit_items(items, user, uncleared=True)
+        if not entry_ids:
+            self.db.commit()
+            return len(items)
         rows = self._lines_to_clear(society_id, entry_ids)
         group_rows = {e.matched_row_id for e in rows if e.matched_row_id}
         if group_rows:
@@ -339,7 +483,7 @@ class BankReconciliationService:
                 row.matched_by = row.matched_at = None
         self._audit(rows[0].voucher, user, uncleared=[e.voucher.voucher_number for e in rows])
         self.db.commit()
-        return len(rows)
+        return len(rows) + len(items)
 
     def clear_for_source(self, source_type: str, source_id: UUID, on: date, user: Optional[User]) -> Optional[UUID]:
         """Clear the bank line of the voucher posted for a bill or payment (used when the billing screen confirms an
@@ -383,18 +527,27 @@ class BankReconciliationService:
             q = q.filter(VoucherEntry.debit == row.amount) if credit else q.filter(VoucherEntry.credit == row.amount)
             found += q.all()
 
-        def rank(e: VoucherEntry):
-            ref = _ref_agrees(row, e.voucher.reference)
-            return (not ref, abs((e.voucher.voucher_date - row.txn_date).days))
-
-        found.sort(key=rank)
-        return [{**self._line_out(e), "reference_matches": _ref_agrees(row, e.voucher.reference)}
-                for e in found]
+        out = [({**self._line_out(e), "reference_matches": _ref_agrees(row, e.voucher.reference)}, e.voucher.voucher_date)
+               for e in found]
+        # opening items (uncleared when the books started) on the same terms: amount, side and date
+        items = (self.db.query(BankOpeningItem).filter(
+            BankOpeningItem.society_id == society_id, BankOpeningItem.bank_account_id.in_(accounts),
+            BankOpeningItem.is_active == True, BankOpeningItem.cleared_date.is_(None),  # noqa: E712
+            BankOpeningItem.direction == ("deposit" if credit else "payment"),
+            BankOpeningItem.amount == row.amount,
+            BankOpeningItem.item_date >= row.txn_date - timedelta(days=before),
+            BankOpeningItem.item_date <= row.txn_date + timedelta(days=after)).all())
+        out += [({**self._item_out(i), "reference_matches": _ref_agrees(row, i.reference)}, i.item_date) for i in items]
+        out.sort(key=lambda p: (not p[0]["reference_matches"], abs((p[1] - row.txn_date).days)))
+        return [d for d, _ in out]
 
     def confirm_match(self, society_id: UUID, line_id: UUID, entry_id: UUID, user: User) -> BankStatementEntry:
         row = self._line(society_id, line_id)
         if row.match_status != BankStatementMatchStatus.UNMATCHED:
             raise HTTPException(409, f"This statement row is already {row.match_status.value}")
+        items = self._items(society_id, [entry_id])
+        if items:
+            return self._match_item(row, items[0], [row], user)
         (e,) = self._lines_to_clear(society_id, [entry_id])
         if e.cleared_date is not None:
             raise HTTPException(409, f"{e.voucher.voucher_number} is already reconciled")
@@ -409,6 +562,30 @@ class BankReconciliationService:
         self._after_cleared(e, e.cleared_date, user)
         self._audit(e.voucher, user, matched_statement_row=str(row.id), amount=row.amount,
                     cleared_date=e.cleared_date)
+        self.db.commit()
+        self.db.refresh(row)
+        return row
+
+    def _match_item(self, row: BankStatementEntry, item: BankOpeningItem, rows: List[BankStatementEntry],
+                    user: User) -> BankStatementEntry:
+        """Clear an opening item by one or more statement rows of the same side and the same total."""
+        if item.cleared_date is not None:
+            raise HTTPException(409, f"{self._item_number(item)} is already reconciled")
+        credit = item.direction == "deposit"
+        if any((r.direction == "credit") != credit for r in rows):
+            raise HTTPException(422, "A bank credit is matched to an opening deposit, and a bank debit to an opening "
+                                     "payment (a cheque)")
+        if any(r.bank_account_id and r.bank_account_id != item.bank_account_id for r in rows):
+            raise HTTPException(422, "That item is on a different bank account than this statement")
+        total = sum((money(r.amount) for r in rows), ZERO)
+        if total != money(item.amount):
+            raise HTTPException(422, f"The bank rows total {total} but the opening item is {money(item.amount)}")
+        item.cleared_date, item.cleared_by = max(max(r.txn_date for r in rows), item.item_date), user.id
+        for r in rows:
+            r.match_status, r.matched_opening_item_id, r.matched_entry_id = BankStatementMatchStatus.MATCHED, item.id, None
+            r.matched_by, r.matched_at, r.bank_account_id = user.id, datetime.utcnow(), item.bank_account_id
+        self._audit_items([item], user, matched_statement_rows=[str(r.id) for r in rows],
+                          cleared_date=item.cleared_date.isoformat())
         self.db.commit()
         self.db.refresh(row)
         return row
@@ -462,6 +639,12 @@ class BankReconciliationService:
         for r in rows:
             if r.match_status != BankStatementMatchStatus.UNMATCHED:
                 raise HTTPException(409, f"The bank row of {r.txn_date:%d %b %Y} ({r.amount}) is already {r.match_status.value}")
+        line_ids, items = self._split(society_id, entry_ids)
+        if items:
+            if len(entry_ids) != 1:
+                raise HTTPException(422, "An opening item is matched on its own: one item to one or more bank rows")
+            self._match_item(rows[0], items[0], rows, user)
+            return {"rows": len(rows), "lines": 1, "amount": str(money(items[0].amount))}
         entries = self._lines_to_clear(society_id, entry_ids)
         for e in entries:
             if e.cleared_date is not None:
@@ -538,9 +721,9 @@ class BankReconciliationService:
 
     def unmatch(self, society_id: UUID, line_id: UUID, user: User) -> BankStatementEntry:
         row = self._line(society_id, line_id)
-        if row.match_status != BankStatementMatchStatus.MATCHED or not row.matched_entry_id:
+        if row.match_status != BankStatementMatchStatus.MATCHED or not (row.matched_entry_id or row.matched_opening_item_id):
             raise HTTPException(409, "Only a row matched to a line of the books can be taken back here")
-        self.unclear(society_id, [row.matched_entry_id], user)
+        self.unclear(society_id, [row.matched_entry_id or row.matched_opening_item_id], user)
         self.db.refresh(row)
         return row
 
@@ -596,15 +779,27 @@ class BankReconciliationService:
             if date_to:
                 iq = iq.filter(BankStatementEntry.txn_date <= date_to)
             ignored = iq.all()
+        iq = self.db.query(BankOpeningItem).filter(
+            BankOpeningItem.society_id == society_id, BankOpeningItem.bank_account_id == account.id,
+            BankOpeningItem.is_active == True, BankOpeningItem.cleared_date.isnot(None))  # noqa: E712
+        if date_from:
+            iq = iq.filter(BankOpeningItem.cleared_date >= date_from)
+        if date_to:
+            iq = iq.filter(BankOpeningItem.cleared_date <= date_to)
+        items = iq.all()
+        released += [r for r in mine.filter(BankStatementEntry.matched_opening_item_id.in_([i.id for i in items])).all()
+                     if r not in released] if items else []
         online = sum(1 for e in lines if e.voucher.source_type == "online_payment")
-        out = {"dry_run": dry_run, "lines_cleared": len(lines), "rows_released": len(released),
+        out = {"dry_run": dry_run, "lines_cleared": len(lines) + len(items), "rows_released": len(released),
                "rows_unignored": len(ignored), "online_payments_kept_confirmed": online}
-        if dry_run or not (lines or released or ignored):
+        if dry_run or not (lines or released or ignored or items):
             return out
+        for i in items:
+            i.cleared_date = i.cleared_by = None
         for e in lines:
             e.cleared_date = e.cleared_by = e.matched_row_id = None
         for r in released + ignored:
-            r.match_status, r.matched_entry_id = BankStatementMatchStatus.UNMATCHED, None
+            r.match_status, r.matched_entry_id, r.matched_opening_item_id = BankStatementMatchStatus.UNMATCHED, None, None
             r.matched_by = r.matched_at = r.ignore_reason = None
         AuditService.log(db=self.db, action=AuditAction.UPDATE, module="accounts", entity_id=str(account.id),
                          entity_type="BankReconciliation", user=user,

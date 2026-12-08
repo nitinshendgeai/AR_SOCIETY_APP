@@ -72,6 +72,9 @@ class _FakeApi extends BankReconciliationApi {
   final matches = <(String, String)>[];
   final booked = <(String, String)>[];
   final selectedMatches = <(List<String>, List<String>)>[];
+  final openingList = <OpeningItem>[];
+  final addedOpening = <(bool, double, String?)>[]; // (deposit?, amount, reference)
+  final removedOpening = <String>[];
   final rowsFor = <String?>[]; // the bank ledger each rows request was for
   DateTime? clearedFrom; // how far back the Cleared tab asked
   final balances = <(DateTime, double)>[];
@@ -114,6 +117,30 @@ class _FakeApi extends BankReconciliationApi {
   @override
   Future<void> matchSelected(String societyId, {required List<String> rowIds, required List<String> entryIds}) async =>
       selectedMatches.add((rowIds, entryIds));
+
+  @override
+  Future<List<OpeningItem>> openingItems(String societyId, {String? accountId}) async => List.of(openingList);
+
+  @override
+  Future<OpeningItem> addOpeningItem(String societyId,
+      {required String accountId,
+      required DateTime date,
+      required bool isDeposit,
+      required double amount,
+      String? reference,
+      String? description}) async {
+    addedOpening.add((isDeposit, amount, reference));
+    final item = OpeningItem(
+        id: 'o${openingList.length + 1}', date: date, isDeposit: isDeposit, amount: amount, reference: reference);
+    openingList.add(item);
+    return item;
+  }
+
+  @override
+  Future<void> deleteOpeningItem(String societyId, String itemId) async {
+    removedOpening.add(itemId);
+    openingList.removeWhere((i) => i.id == itemId);
+  }
 
   @override
   Future<void> book(String societyId, String rowId, String ledgerId, {String? narration}) async =>
@@ -559,6 +586,80 @@ void main() {
     final asked = api.clearedFrom!;
     final ago = DateTime.now().difference(asked).inDays;
     expect(ago, inInclusiveRange(89, 90)); // from 90 days back
+  });
+
+  testWidgets('equal balances with bank items still to record say so, not Reconciled', (t) async {
+    _phone(t);
+    final api = _FakeApi(
+        brs: BankReconciliation.fromJson({
+      ..._brsJson(cleared: true),
+      'statement_balance': '103000.00',
+      'statement_balance_source': 'pdf',
+      'difference': '0.00',
+      'unexplained': '0.00',
+      'status': 'bank_items_to_book',
+      'bank_only_rows': [
+        {'id': 'b1', 'txn_date': '2026-10-10', 'description': 'SMS CHARGES', 'amount': '25.00', 'direction': 'debit',
+         'match_status': 'unmatched'},
+        {'id': 'b2', 'txn_date': '2026-10-11', 'description': 'INTEREST', 'amount': '25.00', 'direction': 'credit',
+         'match_status': 'unmatched'},
+      ],
+    }));
+    await t.pumpWidget(_screen(api));
+    await t.pumpAndSettle();
+    expect(find.textContaining('The balances agree, but the bank\'s own items'), findsOneWidget);
+    expect(find.textContaining('Reconciled — the books agree'), findsNothing);
+  });
+
+  testWidgets('opening uncleared items: listed, added for the chosen bank, removed while not cleared', (t) async {
+    _phone(t);
+    final api = _FakeApi()
+      ..openingList.addAll([
+        OpeningItem(id: 'o1', date: DateTime(2026, 9, 28), isDeposit: false, amount: 2000, reference: '555'),
+        OpeningItem(
+            id: 'o2', date: DateTime(2026, 9, 29), isDeposit: true, amount: 3000, clearedDate: DateTime(2026, 10, 2)),
+      ]);
+    await t.pumpWidget(_screen(api));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('opening-items')));
+    await t.pumpAndSettle();
+    expect(find.text('Opening uncleared items'), findsWidgets);
+    expect(find.byKey(const ValueKey('opening-o1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('remove-o1')), findsOneWidget); // not cleared: can be removed
+    expect(find.byKey(const ValueKey('remove-o2')), findsNothing); // cleared: stays
+
+    await t.tap(find.byKey(const ValueKey('opening-date')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('opening-amount')), '1500');
+    await t.enterText(find.byKey(const ValueKey('opening-ref')), '777');
+    await t.ensureVisible(find.byKey(const ValueKey('opening-add')));
+    await t.tap(find.byKey(const ValueKey('opening-add')));
+    await t.pumpAndSettle();
+    expect(api.addedOpening.single.$1, isFalse); // a cheque issued, the default
+    expect(api.addedOpening.single.$2, 1500);
+    expect(api.addedOpening.single.$3, '777');
+
+    await t.ensureVisible(find.byKey(const ValueKey('remove-o1')));
+    await t.tap(find.byKey(const ValueKey('remove-o1')));
+    await t.pumpAndSettle();
+    expect(api.removedOpening, ['o1']);
+  });
+
+  testWidgets('an opening item on the statement reads as one, with the payments not yet cleared', (t) async {
+    _phone(t);
+    final json = _brsJson();
+    json['payments_not_cleared'] = [
+      {..._line('OPENING/280926/AB12', '2000.00', 'payment', ref: '555'), 'voucher_type': 'opening', 'is_opening': true},
+      ...(json['payments_not_cleared'] as List),
+    ];
+    final b = BankReconciliation.fromJson(json);
+    expect(b.paymentsNotCleared.first.isOpening, isTrue);
+    expect(b.paymentsNotCleared.last.isOpening, isFalse);
+    await t.pumpWidget(_screen(_FakeApi(brs: b)));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('line-OPENING/280926/AB12')), findsOneWidget);
   });
 
   testWidgets('without a bank ledger there is nothing to reconcile and it says how to start', (t) async {

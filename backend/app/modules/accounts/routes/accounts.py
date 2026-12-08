@@ -863,6 +863,15 @@ class MatchSelectedIn(BaseModel):
     entry_ids: List[UUID] = Field(min_length=1, max_length=200)
 
 
+class OpeningItemIn(BaseModel):
+    account_id: Optional[UUID] = None
+    item_date: date
+    direction: str = Field(pattern="^(payment|deposit)$")
+    amount: Decimal = Field(gt=0)
+    reference: Optional[str] = Field(default=None, max_length=100)
+    description: Optional[str] = Field(default=None, max_length=300)
+
+
 class StatementBalanceIn(BaseModel):
     account_id: Optional[UUID] = None
     as_on: date
@@ -880,7 +889,9 @@ def _statement_row_out(row) -> dict:
         "reference": row.reference, "amount": str(row.amount), "direction": row.direction,
         "bank_account_id": str(row.bank_account_id) if row.bank_account_id else None,
         "match_status": row.match_status.value,
-        "matched_entry_id": str(row.matched_entry_id) if row.matched_entry_id else None,
+        # the line of the books it cleared -- or the opening uncleared item, which the app treats the same way
+        "matched_entry_id": str(row.matched_entry_id or row.matched_opening_item_id)
+        if (row.matched_entry_id or row.matched_opening_item_id) else None,
         "matched_submission_receipt_number": row.matched_submission.receipt_number if row.matched_submission else None,
         "ignore_reason": row.ignore_reason,
     }
@@ -982,6 +993,32 @@ def bank_reconciliation_match_selected(society_id: UUID, data: MatchSelectedIn, 
     """Match the lines of the books and the bank statement rows the treasurer ticked (same side, same total)."""
     assert_society_access(user, society_id)
     return BankReconciliationService(db).match_selected(society_id, data.row_ids, data.entry_ids, user)
+
+
+@router.get("/bank-reconciliation/{society_id}/opening-items")
+def bank_reconciliation_opening_items(society_id: UUID, account_id: Optional[UUID] = None,
+                                      db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Cheques issued and deposits made before the books started that the bank had not cleared by then."""
+    assert_society_access(user, society_id)
+    return BankReconciliationService(db).opening_items(society_id, account_id)
+
+
+@router.post("/bank-reconciliation/{society_id}/opening-items", status_code=201,
+             dependencies=[Depends(require_admin_committee)])
+def bank_reconciliation_add_opening_item(society_id: UUID, data: OpeningItemIn, db: Session = Depends(get_db),
+                                         user: User = Depends(get_current_user)):
+    assert_society_access(user, society_id)
+    return BankReconciliationService(db).add_opening_item(
+        society_id, data.account_id, data.item_date, data.direction, data.amount, data.reference, data.description, user)
+
+
+@router.delete("/bank-reconciliation/{society_id}/opening-items/{item_id}", status_code=204,
+               dependencies=[Depends(require_admin_committee)])
+def bank_reconciliation_delete_opening_item(society_id: UUID, item_id: UUID, db: Session = Depends(get_db),
+                                            user: User = Depends(get_current_user)):
+    assert_society_access(user, society_id)
+    BankReconciliationService(db).delete_opening_item(society_id, item_id, user)
+    return Response(status_code=204)
 
 
 @router.put("/bank-reconciliation/{society_id}/statement-balance", dependencies=[Depends(require_admin_committee)])

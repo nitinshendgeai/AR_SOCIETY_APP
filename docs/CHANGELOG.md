@@ -10,6 +10,31 @@ Format: `[YYYY-MM-DD] type: description`
 - **What** - on the next bill, interest is charged at the society's configured rate and grace days on each earlier bill's principal for the days it was unpaid: a payment lowers the principal from the day it was received. A bill that was paid late and is now settled is included, for the days between its due date (plus grace) and its payment. Waivers, the "leave interest out" choice and the once-only counting (`arrears_interest_upto`) work as before. A bill settled before the flat's previous bill was made is not charged back. Where part of a bill was settled by something with no payment date, its balance is used as before.
 - The working on the bill shows the days that bore interest and the equivalent principal. No database change.
 
+## 2026-12-08 (Bank reconciliation: opening uncleared items)
+
+### feat: cheques and deposits outstanding when the books started
+
+- The opening balance used to count as fully cleared, so a cheque issued before the books started in the app that the bank
+  had not yet paid left a difference the statement could never explain. Now each such cheque or deposit is recorded once
+  (*Statement* tab → **Opening uncleared items**: date, cheque issued or deposit, amount, cheque no.).
+- It is on the statement as a payment / deposit not yet cleared and is cleared like any line: auto-match (by cheque
+  number), Match, ticking with the bank's date, several bank rows to one item; Undo and *Start over* take it back.
+- New table `bank_opening_items` and column `bank_statement_entries.matched_opening_item_id` (migration `c9e5a1b3d7f4`).
+
+## 2026-12-08 (One Bank Reconciliation, and what "reconciled" means)
+
+### fix: a single Bank Reconciliation screen, reconciled only when it really is
+
+- **One screen.** The Billing "Bank Reconciliation" (bank credits matched to residents' online payments only, no cheques,
+  no charges, no proof against the statement balance) is removed. The menu's *Finance & Maintenance → Bank
+  Reconciliation* and the manager's checklist now open the Accounts Bank Reconciliation, which does all of it: an online
+  payment is already a deposit on the bank ledger there, and clearing it confirms the payment. The old address redirects.
+- **Reconciled means reconciled.** A statement is called Reconciled only when the balances agree *and* nothing the bank
+  did is still waiting to be recorded in the books (a charge and a credit that cancel out no longer pass).
+- **Right on a past date.** As on a date, a bank row matched to a book entry dated later still counts as the bank's own
+  item that day, so the difference is explained instead of shown as unexplained.
+- The matching criteria are written down in *docs/ACCOUNTING_PROCEDURE.md*.
+
 ## 2026-12-08 (Books: Members' Dues come only from maintenance bills)
 
 ### fix: a manual journal can no longer raise a flat's dues

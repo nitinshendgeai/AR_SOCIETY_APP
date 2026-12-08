@@ -81,7 +81,6 @@ import 'package:ar_society_app/features/users/presentation/screens/permission_ma
 import 'package:ar_society_app/features/users/presentation/screens/forms_matrix_screen.dart';
 import 'package:ar_society_app/features/staff/presentation/screens/checklist_templates_screen.dart';
 import 'package:ar_society_app/features/billing/presentation/screens/online_payments_list_screen.dart';
-import 'package:ar_society_app/features/billing/presentation/screens/bank_reconciliation_screen.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/bank_reconciliation_statement_screen.dart';
 import 'package:ar_society_app/features/vendor/presentation/screens/vendor_bills_screen.dart';
 import 'package:ar_society_app/features/vendor/presentation/screens/pay_vendor_bills_screen.dart';
@@ -243,6 +242,8 @@ class AppRoutes {
   static const checklistTemplates = '/staff/checklist-templates';
   static const onlinePayments     = '/billing/online-payments';
   static const advanceImport      = '/billing/advance-import';
+  /// The old address of Bank Reconciliation (the Billing screen that matched bank credits to online payments only).
+  /// It now opens the one Bank Reconciliation, under Accounts; kept so old links and bookmarks still work.
   static const bankReconciliation = '/billing/bank-reconciliation';
   static const vendorBills        = '/vendors/bills';
   static const payVendorBills     = '/vendors/bills/pay';
@@ -953,17 +954,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             },
             builder: (_, __) => const OnlinePaymentsListScreen(),
           ),
-          GoRoute(
-            path: AppRoutes.bankReconciliation,
-            redirect: (_, __) {
-              if (authState is AuthAuthenticated) {
-                final user = (authState as AuthAuthenticated).user;
-                if (!(user.isAdminOrCommittee || user.isManager)) return userRoleHome(user);
-              }
-              return null;
-            },
-            builder: (_, __) => const BankReconciliationScreen(),
-          ),
+          // One Bank Reconciliation: the books against the bank statement, under Accounts. The old Billing address opens it.
+          GoRoute(path: AppRoutes.bankReconciliation, redirect: (_, __) => AppRoutes.accountsBankRecon),
           GoRoute(
             path: AppRoutes.vendorBills,
             redirect: (_, __) {

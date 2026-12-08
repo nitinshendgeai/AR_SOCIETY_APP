@@ -33,3 +33,8 @@ typedef RowKey = ({String societyId, String rowId});
 final rowSuggestionsProvider = FutureProvider.autoDispose.family<List<BrsLine>, RowKey>(
   (ref, k) => ref.watch(bankReconciliationApiProvider).suggestions(k.societyId, k.rowId),
 );
+
+/// The opening uncleared items of one bank ledger (cheques and deposits from before the books started in the app).
+final openingItemsProvider = FutureProvider.autoDispose.family<List<OpeningItem>, BrsAccountKey>(
+  (ref, k) => ref.watch(bankReconciliationApiProvider).openingItems(k.societyId, accountId: k.accountId),
+);

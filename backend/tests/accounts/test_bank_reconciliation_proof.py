@@ -223,3 +223,42 @@ def test_the_banks_balance_may_be_kept_for_the_societys_today_even_when_the_serv
 
     assert put(societys_today).status_code == 200
     assert put(societys_today + timedelta(days=1)).status_code == 422
+
+
+# ── as on a date, and what "reconciled" means ────────────────────────────────
+
+def test_a_bank_credit_recorded_in_the_books_later_is_still_the_banks_own_item_on_the_day(client, db):
+    """The bank credited 5,000 on 2 Oct; the treasurer entered the receipt on 4 Oct. As on 3 Oct the books do not have
+    it yet, so the statement's credit is the bank's own item that day -- it explains the difference, it is not hidden."""
+    society, _f, admin, _m, L = _books(client, db, "bp8")
+    h, sid, bank = admin["headers"], str(society.id), L["bank"]["id"]
+    assert _import(client, sid, h, "Date,Description,Amount,Reference\n2026-10-02,NEFT MAINTENANCE,5000.00,UTR9\n",
+                   include_debits="true", bank_account_id=bank).status_code == 201
+    _deposit(client, h, sid, L, 5000, "2026-10-04")
+    auto = client.post(f"{API}/bank-reconciliation/{sid}/auto-match", params={"account_id": bank}, headers=h).json()
+    assert auto["matched"] == 1
+
+    on_3 = _brs_with(client, h, sid, bank, "2026-10-03", "105000")          # the bank holds 1,00,000 + 5,000
+    assert on_3["balance_per_books"] == "100000.00" and on_3["difference"] == "-5000.00"
+    assert on_3["unexplained"] == "0.00" and on_3["status"] == "bank_items_to_book"
+    assert on_3["bank_only_rows"] == []          # it is matched: nothing to record, it only explains the day's gap
+
+    on_4 = _brs_with(client, h, sid, bank, "2026-10-04", "105000")
+    assert on_4["status"] == "reconciled" and on_4["difference"] == "0.00"
+
+
+def test_equal_balances_are_not_reconciled_while_bank_items_wait_to_be_recorded(client, db):
+    """A charge of 25 and a credit of 25 the books do not have cancel out: the balances agree, but the books are
+    incomplete, so the statement is not called reconciled until both are recorded."""
+    society, _f, admin, _m, L = _books(client, db, "bp9")
+    h, sid, bank = admin["headers"], str(society.id), L["bank"]["id"]
+    assert _import(client, sid, h, "Date,Description,Amount,Reference\n2026-10-10,SMS CHARGES,-25.00,C1\n"
+                   "2026-10-11,INTEREST,25.00,I1\n", include_debits="true", bank_account_id=bank).status_code == 201
+    brs = _brs_with(client, h, sid, bank, "2026-10-31", "100000")
+    assert brs["difference"] == "0.00" and len(brs["bank_only_rows"]) == 2
+    assert brs["status"] == "bank_items_to_book"
+    for r in brs["bank_only_rows"]:
+        ledger = L["bank_charges"] if r["direction"] == "debit" else L["interest_sb"]
+        assert client.post(f"{API}/bank-reconciliation/{sid}/rows/{r['id']}/book", json={"account_id": ledger["id"]},
+                           headers=h).status_code == 200
+    assert _brs_with(client, h, sid, bank, "2026-10-31", "100000")["status"] == "reconciled"

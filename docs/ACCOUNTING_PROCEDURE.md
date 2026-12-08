@@ -74,6 +74,32 @@ the bank ledger with the day the bank cleared it leaves the **Bank Reconciliatio
     Less:  deposits not yet cleared
     Balance as per the bank statement
 
+**One Bank Reconciliation.** There is a single Bank Reconciliation screen, under Accounts; the menu's *Finance &
+Maintenance → Bank Reconciliation* opens it too. (An older Billing screen that only matched bank credits to residents'
+online payments has been removed: a resident's online payment is posted to the bank ledger when it is submitted, so it is
+already one of the deposits this screen reconciles, and clearing it here confirms the payment.)
+
+**When a line counts as reconciled -- the criteria.**
+
+- *A line of the books* (a deposit or payment on the bank ledger) is reconciled when the bank has done it: it is **cleared
+  on the bank's date**, by matching it to a statement row or by ticking it with that date. Until that date it is a
+  *deposit not yet cleared* or a *payment not yet cleared* on the statement. Only approved, live vouchers count.
+- *A statement row* is matched to a line of the books only when **the amount is the same, the side agrees** (money the
+  bank received = a deposit in the books; money it paid = a payment) **and the dates are near**: a deposit up to 10 days
+  before the bank's date (in transit) or 5 after (entered late); a payment up to 90 days before (a cheque is valid three
+  months) or 5 after. A line whose **reference** (cheque number or UTR) agrees with the bank's comes first.
+- *Auto-match* only takes a row that can mean one line: the reference agrees with exactly one line, or exactly one line
+  has the amount within 3 days and no other unmatched row has the same amount. Everything else is left for a person.
+- *By hand* (Match tab) one bank row may clear several lines (a deposit slip of cheques) or several rows one line, when
+  the totals are equal; not several against several.
+- *A row the books do not have* (charges, interest, a direct credit) is recorded in the books from the row, cleared at
+  once. A row is ignored only when it is not the society's money.
+- *The statement is* **Reconciled** only when the balance the bank's statement shows equals *balance as per the books
+  + payments not yet cleared − deposits not yet cleared* **and** no row the bank did is still waiting to be recorded in
+  the books. If the balances differ by exactly those rows it says so; anything else is shown as unexplained.
+- *As on a date*: a row matched to a line of the books dated after that date still counts as the bank's own item on that
+  date (the bank had the money; the books recorded it later), so a past date reconciles as it stood.
+
 **In the app:** *Accounts → Books → Bank Reconciliation* (Gateway of Accounts: **K**). Choose the bank account and the date.
 *Statement* shows the Bank Reconciliation Statement; tick the payments and deposits the bank's statement shows and
 *Mark cleared* with the day the bank cleared them. *Bank rows* imports the bank's CSV, lists its rows (credits and debits)
@@ -95,7 +121,15 @@ a transaction of the society is ignored with a reason. *Cleared* lists what is c
   deposits, debits with payments. One bank row may clear several entries (a deposit slip of cheques), or several bank rows one
   entry (a payment the bank took in parts) - not several against several. Taking the match back (*Take back* on the row, or
   *Undo* on any of the entries) releases the whole group. A search box filters both lists by amount, reference or name.
-- Reconcile each bank ledger separately; cash has no statement. Opening balances count as cleared.
+- Reconcile each bank ledger separately; cash has no statement.
+- **Opening uncleared items.** The opening balance counts as cleared *except* for the cheques issued and deposits made
+  before the books started in the app that the bank had not cleared by then. Record each one once, on the *Statement*
+  tab under **Opening uncleared items** (date, cheque issued or deposit, amount, cheque no. or reference). It is then on
+  the statement as a payment or deposit not yet cleared, and is cleared like any line: matched to the bank row (auto-match
+  uses the cheque number), ticked with the bank's date, or with one item cleared by several rows. On the day the books
+  start, *balance as per the books + opening cheques − opening deposits* must equal the bank statement's balance that
+  day. An item can be removed only while it is not cleared. API: `GET|POST /accounts/bank-reconciliation/{society_id}/opening-items`
+  (`account_id`, `item_date`, `direction` payment|deposit, `amount`, `reference`, `description`), `DELETE .../opening-items/{id}`.
 - Only approved, live vouchers appear: a payment waiting for approval, a rejected or a cancelled one is not on it.
 - **Clear a line** by hand (with the date on the bank statement), or **import the statement** (CSV with Date, Description,
   Reference and either Amount — negative is a debit — or Debit and Credit columns) and **match** each row to the books'
