@@ -2,6 +2,13 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-08 (Books: automatic entries checked against the standard rules)
+
+### test: a guard that every automatic entry debits and credits the standard sides
+
+- Bills, member receipts (with an advance), vendor invoices (with GST) and vendor payments were checked: dues, cash and bank, expenses and input GST are debited; income, funds, creditors, GST and TDS payable and member advances are credited, and each entry balances. No posting needed changing.
+- `tests/accounts/test_standard_posting_rules.py` fails if a future change flips a side.
+
 ## 2026-12-08 (Bye-law questions: standard model bye-laws as the fallback)
 
 ### feat: with no bye-laws loaded, the assistant answers from the 2014 Model Bye-laws kept with the app
