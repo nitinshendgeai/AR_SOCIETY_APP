@@ -1021,13 +1021,16 @@ class MaintenanceBill {
 
   String get flatLabel => [wingName, flatNumber].whereType<String>().join(' / ');
   bool get isGenerated => status == 'generated';
-  bool get isPaid => status == 'paid';
+  /// Paid means nothing is left to pay on an issued bill: the balance already has payments and advance adjustments
+  /// taken off, so a bill settled by an advance is paid even if its status never moved.
+  bool get isPaid =>
+      status == 'paid' || (!isCancelled && !isGenerated && status != 'draft' && amountOf(outstanding) <= 0);
   bool get isCancelled => status == 'cancelled';
   bool get canRecordPayment => !isPaid && !isCancelled && amountOf(outstanding) > 0;
 
   /// Overdue is derived server-side from due date + outstanding, since no
   /// job flips bill_status to `overdue` on its own.
-  String get displayStatus => isOverdue ? 'overdue' : status;
+  String get displayStatus => isOverdue ? 'overdue' : (isPaid ? 'paid' : status);
 
   factory MaintenanceBill.fromJson(Map<String, dynamic> j) => MaintenanceBill(
         id: j['id'] as String,
