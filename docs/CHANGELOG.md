@@ -2,6 +2,14 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-08 (Billing: interest follows the days each part of a bill was unpaid)
+
+### fix: a bill paid late carries interest for the days it was late; a part payment stops interest on that part
+
+- **Why** - the bills say "interest will be charged on dues not paid by the due date", but interest was worked only on what was still unpaid on the day the next bill was made. A bill paid in full 20 days late carried no interest, and a part payment made early still left interest on the whole amount until the next bill.
+- **What** - on the next bill, interest is charged at the society's configured rate and grace days on each earlier bill's principal for the days it was unpaid: a payment lowers the principal from the day it was received. A bill that was paid late and is now settled is included, for the days between its due date (plus grace) and its payment. Waivers, the "leave interest out" choice and the once-only counting (`arrears_interest_upto`) work as before. A bill settled before the flat's previous bill was made is not charged back. Where part of a bill was settled by something with no payment date, its balance is used as before.
+- The working on the bill shows the days that bore interest and the equivalent principal. No database change.
+
 ## 2026-12-08 (Books: Members' Dues come only from maintenance bills)
 
 ### fix: a manual journal can no longer raise a flat's dues

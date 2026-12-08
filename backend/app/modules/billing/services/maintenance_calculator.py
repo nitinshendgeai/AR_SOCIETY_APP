@@ -27,7 +27,10 @@ cover RWAs elsewhere):
   additional charges as their own lines.
 - Interest on arrears: simple interest at the society's rate on the
   unpaid principal of earlier issued bills, from their due date (+ grace)
-  or from where it was last billed, up to this bill's date.
+  or from where it was last billed, up to this bill's date. Each part of a
+  bill bears interest only for the days it was unpaid: a payment stops the
+  interest on what it paid from the day it was received, and a bill paid late
+  carries interest for the days it was late, on the next bill.
 """
 import calendar
 from collections import defaultdict
@@ -37,14 +40,14 @@ from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP
 from typing import Dict, List, Optional, Tuple
 from uuid import UUID
 
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, joinedload
 
 from app.models.flat import Flat, OccupancyStatus
 from app.modules.billing.models.billing import (
     BillingCycle, BillStatus, ChargeBasis, ChargeType, CycleFrequency,
     FlatCharge, FlatChargeKind, FlatChargeStatus, InterestWaiver,
-    MaintenanceBill, MaintenanceChargeConfig, MaintenanceSettings,
+    MaintenanceBill, MaintenanceChargeConfig, MaintenanceSettings, ReconciliationStatus,
 )
 from app.modules.billing.services.period_expenses import (
     AREA_BASES, AllocationResult, allocate_exact, is_period_head, method_for, period_spend,
@@ -428,7 +431,7 @@ class MaintenanceCalculator:
             by_flat[a.flat_id].append((own, is_tw))
         return by_flat
 
-    def _open_bills_by_flat(self, exclude_cycle_id: UUID) -> Dict[UUID, List[MaintenanceBill]]:
+    def _open_bills_by_flat(self, exclude_cycle_id: UUID, today: Optional[date] = None) -> Dict[UUID, List[MaintenanceBill]]:
         rows = self.db.query(MaintenanceBill).filter(
             MaintenanceBill.society_id == self.society_id,
             MaintenanceBill.is_active == True,
@@ -439,7 +442,48 @@ class MaintenanceCalculator:
         by_flat: Dict[UUID, List[MaintenanceBill]] = defaultdict(list)
         for b in rows:
             by_flat[b.flat_id].append(b)
+        if today is not None and self.charge_interest and self.settings.interest_rate_pct:
+            for b in self._settled_late(exclude_cycle_id, today):
+                by_flat[b.flat_id].append(b)
         return by_flat
+
+    SETTLED_LOOKBACK_DAYS = 366
+
+    def _settled_late(self, exclude_cycle_id: UUID, today: date) -> List[MaintenanceBill]:
+        """Bills now fully paid whose interest for the days they were late has not been charged yet: paid after the flat's
+        previous bill was made (a bill settled before that was already seen as paid by it, and is not charged back), with
+        interest still owing for the days between its due date (+ grace) or where it was last billed, and the payment."""
+        recent = today - timedelta(days=self.SETTLED_LOOKBACK_DAYS)
+        rows = self.db.query(MaintenanceBill).filter(
+            MaintenanceBill.society_id == self.society_id,
+            MaintenanceBill.is_active == True,
+            MaintenanceBill.cycle_id != exclude_cycle_id,
+            MaintenanceBill.bill_status == BillStatus.PAID,
+            MaintenanceBill.due_date >= recent,
+        ).all()
+        if not rows:
+            return []
+        previous: Dict[UUID, date] = {}
+        for flat_id, made in self.db.query(MaintenanceBill.flat_id, func.max(MaintenanceBill.created_at)).filter(
+                MaintenanceBill.society_id == self.society_id, MaintenanceBill.is_active == True,
+                MaintenanceBill.cycle_id != exclude_cycle_id,
+                MaintenanceBill.bill_status != BillStatus.CANCELLED).group_by(MaintenanceBill.flat_id):
+            previous[flat_id] = made.date() if made else None
+        grace = timedelta(days=self.settings.interest_grace_days or 0)
+        out = []
+        for b in rows:
+            events = self._payment_events(b)
+            if not events or not self._events_explain_payments(b, events):
+                continue
+            last_paid = events[-1][0]
+            counted_to = b.arrears_interest_upto
+            floor = counted_to or previous.get(b.flat_id)
+            if floor is not None and last_paid <= floor:
+                continue
+            if last_paid <= max(b.due_date + grace, counted_to or date.min):
+                continue                                                  # paid within the grace, or already counted
+            out.append(b)
+        return out
 
     def _billed_through(self, exclude_cycle_id: UUID) -> Dict[UUID, date]:
         """For each flat, the last day any of its (not cancelled) bills charged for."""
@@ -635,7 +679,7 @@ class MaintenanceCalculator:
     def calculate(self, cycle: BillingCycle, bill_date: date) -> List[FlatBillDraft]:
         s = self.settings
         self._apply_expense_budgets(bill_date)
-        open_bills = self._open_bills_by_flat(cycle.id)
+        open_bills = self._open_bills_by_flat(cycle.id, bill_date)
         through = self._billed_through(cycle.id) if s.billing_start_date else {}
         drafts: List[FlatBillDraft] = []
         skipped = 0
@@ -745,6 +789,50 @@ class MaintenanceCalculator:
             return False
         return True
 
+    @staticmethod
+    def _payment_events(b: MaintenanceBill) -> List[Tuple[date, Decimal]]:
+        """(date received, amount) of every payment that stands against the bill: receipts not reversed and recorded
+        payments set off against it. Oldest first."""
+        events = [(r.payment_date, money(r.amount)) for r in b.receipts if not r.is_reversed]
+        events += [(a.payment.payment_date, money(a.amount)) for a in b.allocations
+                   if a.released_at is None and a.payment is not None and a.payment.is_active
+                   and a.payment.status != ReconciliationStatus.REJECTED]
+        return sorted(events)
+
+    @staticmethod
+    def _events_explain_payments(b: MaintenanceBill, events: List[Tuple[date, Decimal]]) -> bool:
+        """True when the dated payments add up to what the bill shows as paid. Where something else settled part of it (an
+        adjustment with no payment date), the days cannot be worked out, and the bill's balance is used as it stands."""
+        paid = money(b.total_amount) - money(b.outstanding)
+        return abs(sum((a for _, a in events), ZERO) - paid) <= CENT
+
+    def _bill_interest(self, b: MaintenanceBill, start: date, end: date, waivers: List[InterestWaiver]):
+        """(interest before rounding, rate-days over the interest-bearing days, how many such days, whether a waiver
+        touched them) for one earlier bill from `start` up to `end`. The principal falls as payments come in, each from the
+        day it was received; interest billed on the earlier bill is never itself charged interest."""
+        billed_interest = sum((li.total for li in b.line_items if li.charge_type == ChargeType.PENALTY), ZERO)
+        events = self._payment_events(b)
+        if not self._events_explain_payments(b, events):
+            principal = max(ZERO, money(b.outstanding) - billed_interest)
+            if principal <= 0 or b.bill_status == BillStatus.PAID:
+                return ZERO, ZERO, 0, False
+            rate_days, touched = self._rate_days(start, end, waivers)
+            return principal * rate_days / 100 / 365, rate_days, (end - start).days, touched
+        base = max(ZERO, money(b.total_amount) - billed_interest)
+        cuts = sorted({start, end} | {d for d, _ in events if start < d < end})
+        raw = rate_days_total = ZERO
+        bearing, touched_any = 0, False
+        for a, z in zip(cuts, cuts[1:]):
+            principal = max(ZERO, base - sum((amt for d, amt in events if d <= a), ZERO))
+            if principal <= 0:
+                continue
+            rate_days, touched = self._rate_days(a, z, waivers)
+            raw += principal * rate_days / 100 / 365
+            rate_days_total += rate_days
+            bearing += (z - a).days
+            touched_any = touched_any or touched
+        return raw, rate_days_total, bearing, touched_any
+
     def _rate_days(self, start: date, end: date, waivers: List[InterestWaiver]) -> Tuple[Decimal, bool]:
         """Rate-days (the % p.a. summed over each day) for the days start..end-1, with each day at the society's
         rate unless a waiver covers it: no interest for `waive`, the waiver's own rate for `rate`. Also says
@@ -781,25 +869,21 @@ class MaintenanceCalculator:
             start = b.due_date + timedelta(days=s.interest_grace_days or 0)
             if b.arrears_interest_upto and b.arrears_interest_upto > start:
                 start = b.arrears_interest_upto
-            days = (bill_date - start).days
-            if days <= 0:
+            if (bill_date - start).days <= 0:
                 continue
-            # Interest is simple: charge it on the unpaid principal only,
-            # never on interest billed earlier.
-            billed_interest = sum((li.total for li in b.line_items
-                                   if li.charge_type == ChargeType.PENALTY), ZERO)
-            principal = max(ZERO, b.outstanding - billed_interest)
-            if principal <= 0:
+            # Interest is simple: charge it on the unpaid principal only, never on interest billed earlier, and only for
+            # the days each part was unpaid.
+            raw, rate_days, bearing, touched = self._bill_interest(b, start, bill_date, waivers or [])
+            if bearing <= 0:
                 continue
-            rate_days, touched = self._rate_days(start, bill_date, waivers or [])
             draft.interest_adjusted = draft.interest_adjusted or touched
-            raw = principal * rate_days / 100 / 365
             interest += raw
-            draft.interest_bills.append(b)
+            draft.interest_bills.append(b)       # its days are counted, even when a waiver left them free of interest
+            shown = raw * 100 * 365 / rate_days if rate_days else max(ZERO, money(b.outstanding))
             working.append({
-                "bill": b.invoice_number, "principal": str(money(principal)),
-                "from": start.isoformat(), "to": bill_date.isoformat(), "days": days,
-                "rate": str((rate_days / days).quantize(Decimal("0.01"))), "raw": raw,
+                "bill": b.invoice_number, "principal": str(money(shown)),
+                "from": start.isoformat(), "to": bill_date.isoformat(), "days": bearing,
+                "rate": str((rate_days / bearing).quantize(Decimal("0.01"))), "raw": raw,
             })
         interest = money(interest)
         draft.interest_working = _split_interest(working, interest)
