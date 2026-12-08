@@ -16,6 +16,13 @@ Format: `[YYYY-MM-DD] type: description`
   item that day, so the difference is explained instead of shown as unexplained.
 - The matching criteria are written down in *docs/ACCOUNTING_PROCEDURE.md*.
 
+## 2026-12-08 (Books: Members' Dues come only from maintenance bills)
+
+### fix: a manual journal can no longer raise a flat's dues
+
+- **Why** - a journal that debited Members' Dues made a flat owe money that no bill asked for: no due date, no interest, no reminder, and the books and Billing disagreed.
+- **What** - a Journal with a debit on Members' Dues is refused ("...can only be raised by a maintenance bill. Raise or correct the bill in Billing"). Bills, receipts, advances and their adjustments post as before. A journal that lowers a flat's dues (a waiver) and a payment voucher that refunds a member are still allowed. No database change.
+
 ## 2026-12-08 (Books: automatic entries checked against the standard rules)
 
 ### test: a guard that every automatic entry debits and credits the standard sides

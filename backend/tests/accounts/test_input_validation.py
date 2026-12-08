@@ -116,17 +116,22 @@ def test_a_voucher_cannot_debit_and_credit_the_same_ledger(books):
     assert ok.status_code == 201
 
 
-def test_two_different_flats_under_the_members_dues_ledger_are_two_different_accounts(client, db):
+def test_a_journal_cannot_raise_members_dues_because_dues_come_only_from_bills(client, db):
     society, flat1, flat2, manager, *_ = _rig(db, "inval2")
     h, sid = manager["headers"], str(society.id)
     L = _ledgers(client, h, sid)
     dues = L["members_dues"]["id"]
-    same = _post(client, h, sid, {"voucher_type": "journal", "voucher_date": str(date.today()), "entries": [
-        {"account_id": dues, "debit": "100", "flat_id": str(flat1.id)}, {"account_id": dues, "credit": "100", "flat_id": str(flat1.id)}]})
-    assert same.status_code == 422
-    moved = _post(client, h, sid, {"voucher_type": "journal", "voucher_date": str(date.today()), "entries": [
-        {"account_id": dues, "debit": "100", "flat_id": str(flat1.id)}, {"account_id": dues, "credit": "100", "flat_id": str(flat2.id)}]})
-    assert moved.status_code == 201, moved.text                                      # moving an amount between two members is real
+    before = _vouchers(db, sid)
+    for entries in (
+        [{"account_id": dues, "debit": "100", "flat_id": str(flat1.id)}, {"account_id": L["service_charges"]["id"], "credit": "100"}],
+        [{"account_id": dues, "debit": "100", "flat_id": str(flat1.id)}, {"account_id": dues, "credit": "100", "flat_id": str(flat2.id)}],
+    ):
+        r = _post(client, h, sid, {"voucher_type": "journal", "voucher_date": str(date.today()), "entries": entries})
+        assert r.status_code == 422 and "maintenance bill" in r.text, r.text[:200]
+    assert _vouchers(db, sid) == before
+    waiver = _post(client, h, sid, {"voucher_type": "journal", "voucher_date": str(date.today()), "entries": [
+        {"account_id": L["fines_penalties"]["id"], "debit": "50"}, {"account_id": dues, "credit": "50", "flat_id": str(flat1.id)}]})
+    assert waiver.status_code == 201, waiver.text            # lowering a flat's dues is not what is refused
 
 
 def test_narration_and_reference_have_a_limit(books):

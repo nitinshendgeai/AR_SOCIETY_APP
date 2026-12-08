@@ -635,6 +635,12 @@ class AccountsService:
                     raise HTTPException(422, "Vendor not found in this society")
             if vtype == "payment" and money(e.get("debit")) and account.id == creditors.id:
                 self._assert_not_a_billed_payment(society_id, account, e.get("vendor_id"))
+            if vtype == "journal" and account.id == members_dues.id and money(e.get("debit")):
+                # What a member owes comes from a maintenance bill and nothing else: a journal typed in by hand cannot
+                # raise it, or the flat would owe money no bill asks for (no due date, no interest, no reminder). (A payment
+                # voucher that debits it is a refund to the member, and stays allowed.)
+                raise HTTPException(422, f"{account.name} can only be raised by a maintenance bill. Raise or correct the "
+                                         "bill in Billing (a charge head, or a bill adjustment); the books then follow.")
             if vtype == "receipt" and money(e.get("credit")) and account.id == members_dues.id:
                 self._assert_not_a_billed_receipt(society_id, e["flat_id"])
             lines.append(Line(account, money(e.get("debit")), money(e.get("credit")),
