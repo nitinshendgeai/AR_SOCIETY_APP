@@ -1,10 +1,10 @@
 from datetime import date, datetime
 from decimal import Decimal
-from typing import List, Optional
+from typing import Annotated, List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -45,6 +45,8 @@ from app.modules.billing.services.bill_pdf import flat_label, member_name
 
 # The society's books are kept by those who run it: Admin, the committee
 # (Treasurer, Secretary, Chairman…) and the Manager.
+from app.utils.money_input import MAX_NARRATION, MONEY
+
 router = APIRouter(prefix="/accounts", tags=["Accounts"], dependencies=[Depends(require_manager_above)])
 
 
@@ -131,13 +133,17 @@ def _voucher_out(v: Voucher, closed_years: frozenset = frozenset()) -> dict:
 
 # ── Schemas ───────────────────────────────────────────────────────────────────
 
+# A name of spaces only would be trimmed to nothing.
+NonBlankName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+
+
 class AccountCreate(BaseModel):
     society_id: UUID
     group_id: UUID
-    name: str = Field(min_length=1, max_length=150)
+    name: NonBlankName
     code: Optional[str] = Field(default=None, max_length=20)
     description: Optional[str] = None
-    opening_balance: Decimal = Field(default=Decimal(0), ge=0)
+    opening_balance: Decimal = Field(default=Decimal(0), ge=0, **MONEY)
     opening_type: Optional[str] = Field(default=None, pattern="^(dr|cr)$")
     is_cash: bool = False
     is_bank: bool = False
@@ -151,10 +157,10 @@ class AccountCreate(BaseModel):
 
 class AccountUpdate(BaseModel):
     group_id: Optional[UUID] = None
-    name: Optional[str] = Field(default=None, min_length=1, max_length=150)
+    name: Optional[NonBlankName] = None
     code: Optional[str] = Field(default=None, max_length=20)
     description: Optional[str] = None
-    opening_balance: Optional[Decimal] = Field(default=None, ge=0)
+    opening_balance: Optional[Decimal] = Field(default=None, ge=0, **MONEY)
     opening_type: Optional[str] = Field(default=None, pattern="^(dr|cr)$")
     is_default_bank: Optional[bool] = None
     is_active: Optional[bool] = None
@@ -167,18 +173,18 @@ class AccountUpdate(BaseModel):
 
 class VoucherLineIn(BaseModel):
     account_id: UUID
-    debit: Decimal = Field(default=Decimal(0), ge=0)
-    credit: Decimal = Field(default=Decimal(0), ge=0)
+    debit: Decimal = Field(default=Decimal(0), ge=0, **MONEY)
+    credit: Decimal = Field(default=Decimal(0), ge=0, **MONEY)
     flat_id: Optional[UUID] = None
     vendor_id: Optional[UUID] = None
-    narration: Optional[str] = None
+    narration: Optional[str] = Field(default=None, max_length=MAX_NARRATION)
 
 
 class VoucherCreate(BaseModel):
     society_id: UUID
     voucher_type: str
     voucher_date: date
-    narration: Optional[str] = None
+    narration: Optional[str] = Field(default=None, max_length=MAX_NARRATION)
     reference: Optional[str] = Field(default=None, max_length=100)
     vendor_id: Optional[UUID] = None          # who was paid (a payment), from the Vendor Master
     entries: List[VoucherLineIn] = Field(min_length=2)
@@ -186,7 +192,7 @@ class VoucherCreate(BaseModel):
 
 class VoucherUpdate(BaseModel):
     voucher_date: date
-    narration: Optional[str] = None
+    narration: Optional[str] = Field(default=None, max_length=MAX_NARRATION)
     reference: Optional[str] = Field(default=None, max_length=100)
     vendor_id: Optional[UUID] = None
     entries: List[VoucherLineIn] = Field(min_length=2)
@@ -198,7 +204,7 @@ class RecurringExpenseCreate(BaseModel):
     name: str = Field(min_length=1, max_length=150)
     expense_account_id: UUID
     paid_from_id: Optional[UUID] = None
-    amount: Optional[Decimal] = Field(default=None, ge=0)     # blank: it changes every month
+    amount: Optional[Decimal] = Field(default=None, ge=0, **MONEY)     # blank: it changes every month
     day_of_month: int = Field(default=1, ge=1, le=31)
     start_month: Optional[date] = None
     end_month: Optional[date] = None
@@ -212,7 +218,7 @@ class RecurringExpenseUpdate(BaseModel):
     name: Optional[str] = Field(default=None, max_length=150)
     expense_account_id: Optional[UUID] = None
     paid_from_id: Optional[UUID] = None
-    amount: Optional[Decimal] = Field(default=None, ge=0)
+    amount: Optional[Decimal] = Field(default=None, ge=0, **MONEY)
     day_of_month: Optional[int] = Field(default=None, ge=1, le=31)
     start_month: Optional[date] = None
     end_month: Optional[date] = None
@@ -224,7 +230,7 @@ class RecurringExpenseUpdate(BaseModel):
 
 class RecurringRecordIn(BaseModel):
     month: date
-    amount: Optional[Decimal] = Field(default=None, ge=0)     # needed when the expense has no fixed amount
+    amount: Optional[Decimal] = Field(default=None, ge=0, **MONEY)     # needed when the expense has no fixed amount
     voucher_date: Optional[date] = None                         # default: today
     paid_from_id: Optional[UUID] = None                         # default: the expense's, else cash in hand
     reference: Optional[str] = Field(default=None, max_length=100)
@@ -1157,14 +1163,14 @@ def skip_recurring_expense(recurring_id: UUID, data: RecurringSkipIn, request: R
 
 class PettyCashSettingsIn(BaseModel):
     """Only fields sent change; send null to clear one."""
-    float_amount: Optional[Decimal] = Field(default=None, ge=0)
-    expense_limit: Optional[Decimal] = Field(default=None, ge=0)
+    float_amount: Optional[Decimal] = Field(default=None, ge=0, **MONEY)
+    expense_limit: Optional[Decimal] = Field(default=None, ge=0, **MONEY)
     custodian_name: Optional[str] = Field(default=None, max_length=150)
 
 
 class PettyCashTopUpIn(BaseModel):
     society_id: UUID
-    amount: Decimal = Field(gt=0)
+    amount: Decimal = Field(gt=0, **MONEY)
     voucher_date: Optional[date] = None                 # default: today
     from_account_id: Optional[UUID] = None              # default: the society's default bank
     reference: Optional[str] = Field(default=None, max_length=100)
@@ -1173,7 +1179,7 @@ class PettyCashTopUpIn(BaseModel):
 
 class PettyCashItemIn(BaseModel):
     expense_account_id: UUID
-    amount: Decimal = Field(gt=0)
+    amount: Decimal = Field(gt=0, **MONEY)
     note: Optional[str] = None
 
 
@@ -1186,7 +1192,7 @@ class PettyCashExpensesIn(BaseModel):
 
 class PettyCashCountIn(BaseModel):
     society_id: UUID
-    counted_amount: Decimal = Field(ge=0)
+    counted_amount: Decimal = Field(ge=0, **MONEY)
     count_date: Optional[date] = None                   # default: today
     note: Optional[str] = None
 

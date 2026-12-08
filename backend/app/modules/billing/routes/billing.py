@@ -36,6 +36,7 @@ from app.modules.billing.services.payment_claims import PaymentClaimService
 from app.modules.billing.services.advance_import import AdvanceImportRequest, import_advances
 from app.modules.billing.services.allocations import PaymentAllocator, allocated, payment_counts, unapplied
 from app.schemas.common import OrmBase, TimestampSchema
+from app.utils.money_input import MAX_NARRATION, MAX_REFERENCE, MONEY
 from typing import Optional
 
 router = APIRouter(prefix="/billing", tags=["Maintenance Billing & Finance"])
@@ -58,15 +59,15 @@ class ChargeConfigCreate(OrmBase):
     society_id: UUID
     element_id: Optional[UUID] = None
     charge_type: Optional[ChargeType] = None; name: Optional[str] = None
-    default_amount: Optional[Decimal] = None; is_per_sqft: Optional[bool] = None
+    default_amount: Optional[Decimal] = Field(default=None, ge=0, **MONEY); is_per_sqft: Optional[bool] = None
     basis: Optional[ChargeBasis] = None
     is_service_charge: Optional[bool] = None; gst_applicable: Optional[bool] = None
-    is_mandatory: bool = True; tax_percent: Decimal = Decimal(0)
+    is_mandatory: bool = True; tax_percent: Decimal = Field(default=Decimal(0), ge=0, le=100, max_digits=7, decimal_places=4)
     description: Optional[str] = None; effective_from: Optional[date] = None
     auto_from_expenses: bool = False
     expense_months: int = Field(default=12, ge=1, le=36)
     expense_mode: Literal["trailing", "period"] = "trailing"
-    two_wheeler_rate: Optional[Decimal] = Field(default=None, ge=0)
+    two_wheeler_rate: Optional[Decimal] = Field(default=None, ge=0, **MONEY)
     parking_zone_id: Optional[UUID] = None      # bill only the holders of slots in this parking zone
 
 class CycleCreate(OrmBase):
@@ -102,12 +103,12 @@ class CancelBillRequest(OrmBase):
     reason: str
 
 class PaymentCreate(OrmBase):
-    bill_id: UUID; amount: Decimal; payment_date: date
+    bill_id: UUID; amount: Decimal = Field(gt=0, **MONEY); payment_date: date
     payment_mode: PaymentMode
-    transaction_ref: Optional[str] = None
-    cheque_number:   Optional[str] = None
-    bank_name:       Optional[str] = None
-    notes:           Optional[str] = None
+    transaction_ref: Optional[str] = Field(default=None, max_length=MAX_REFERENCE)
+    cheque_number:   Optional[str] = Field(default=None, max_length=MAX_REFERENCE)
+    bank_name:       Optional[str] = Field(default=None, max_length=MAX_REFERENCE)
+    notes:           Optional[str] = Field(default=None, max_length=MAX_NARRATION)
     is_advance:      bool = False
 
 class PenaltyRuleCreate(OrmBase):
@@ -201,18 +202,18 @@ def list_periods(society_id: UUID, db: Session = Depends(get_db), user: User = D
 class ChargeConfigUpdate(OrmBase):
     name: Optional[str] = None
     charge_type: Optional[ChargeType] = None
-    default_amount: Optional[Decimal] = None
+    default_amount: Optional[Decimal] = Field(default=None, ge=0, **MONEY)
     is_per_sqft: Optional[bool] = None
     basis: Optional[ChargeBasis] = None
     is_service_charge: Optional[bool] = None
     gst_applicable: Optional[bool] = None
-    tax_percent: Optional[Decimal] = None
+    tax_percent: Optional[Decimal] = Field(default=None, ge=0, le=100, max_digits=7, decimal_places=4)
     description: Optional[str] = None
     is_active: Optional[bool] = None
     auto_from_expenses: Optional[bool] = None
     expense_months: Optional[int] = Field(default=None, ge=1, le=36)
     expense_mode: Optional[Literal["trailing", "period"]] = None
-    two_wheeler_rate: Optional[Decimal] = Field(default=None, ge=0)     # null clears it
+    two_wheeler_rate: Optional[Decimal] = Field(default=None, ge=0, **MONEY)     # null clears it
     parking_zone_id: Optional[UUID] = None                              # null clears it
 
 
@@ -298,13 +299,13 @@ class ParkingItemIn(OrmBase):
     code: str
     enabled: bool = True
     mode: Literal["actual", "monthly", "per_slot"] = "actual"
-    amount: Optional[Decimal] = Field(default=None, ge=0)
+    amount: Optional[Decimal] = Field(default=None, ge=0, **MONEY)
 
 
 class ParkingSetupIn(OrmBase):
     zone_id: UUID
-    car_rate: Optional[Decimal] = Field(default=None, ge=0)     # fixed car-parking charge per slot per month
-    bike_rate: Optional[Decimal] = Field(default=None, ge=0)    # once per flat (one bike per flat)
+    car_rate: Optional[Decimal] = Field(default=None, ge=0, **MONEY)     # fixed car-parking charge per slot per month
+    bike_rate: Optional[Decimal] = Field(default=None, ge=0, **MONEY)    # once per flat (one bike per flat)
     items: List[ParkingItemIn] = Field(default_factory=list, max_length=10)
 
 
@@ -332,7 +333,7 @@ class ElementCreate(OrmBase):
     name: str = Field(..., min_length=1, max_length=150)
     category: ChargeType = ChargeType.OTHER
     default_basis: ChargeBasis = ChargeBasis.FIXED
-    default_amount: Optional[Decimal] = Field(None, ge=0)
+    default_amount: Optional[Decimal] = Field(None, ge=0, **MONEY)
     is_service_charge: bool = False
     gst_applicable: bool = True
     description: Optional[str] = None
@@ -343,7 +344,7 @@ class ElementUpdate(OrmBase):
     name: Optional[str] = Field(None, min_length=1, max_length=150)
     category: Optional[ChargeType] = None
     default_basis: Optional[ChargeBasis] = None
-    default_amount: Optional[Decimal] = Field(None, ge=0)
+    default_amount: Optional[Decimal] = Field(None, ge=0, **MONEY)
     is_service_charge: Optional[bool] = None
     gst_applicable: Optional[bool] = None
     description: Optional[str] = None
@@ -354,7 +355,7 @@ class ElementUpdate(OrmBase):
 
 class ChargesFromElementsItem(OrmBase):
     element_id: UUID
-    amount: Optional[Decimal] = Field(None, ge=0)
+    amount: Optional[Decimal] = Field(None, ge=0, **MONEY)
 
 
 class ChargesFromElements(OrmBase):
@@ -438,7 +439,7 @@ def create_charges_from_elements(data: ChargesFromElements, db: Session = Depend
 
 # ── Maintenance rules ─────────────────────────────────────────────────────────
 class MaintenanceSettingsUpdate(OrmBase):
-    construction_cost_per_sqft: Optional[Decimal] = Field(None, ge=0)
+    construction_cost_per_sqft: Optional[Decimal] = Field(None, ge=0, **MONEY)
     # Simple interest on arrears: the 2026 MCS amendment caps it at 12%
     # p.a.; 21% is the older model bye-law ceiling some societies and
     # states still use, so that's the hard limit here.
@@ -448,7 +449,7 @@ class MaintenanceSettingsUpdate(OrmBase):
     non_occupancy_pct: Optional[Decimal] = Field(None, ge=0, le=10)
     gst_enabled: Optional[bool] = None
     gst_rate_pct: Optional[Decimal] = Field(None, ge=0, le=28)
-    gst_threshold_monthly: Optional[Decimal] = Field(None, ge=0)
+    gst_threshold_monthly: Optional[Decimal] = Field(None, ge=0, **MONEY)
     # Payment details printed on bills. Empty text clears a field.
     bank_account_name: Optional[str] = Field(None, max_length=150)
     bank_name: Optional[str] = Field(None, max_length=100)
@@ -1159,14 +1160,14 @@ MAX_SCREENSHOT_BYTES = 8 * 1024 * 1024
 @router.post("/online-payments", status_code=201, dependencies=[Depends(manager_above)])
 def submit_online_payment(
     flat_id: UUID = Form(...),
-    amount: Decimal = Form(...),
+    amount: Decimal = Form(..., gt=0, **MONEY),
     payment_date: date = Form(...),
     payment_mode: PaymentMode = Form(...),
     bill_id: Optional[UUID] = Form(None),
     purpose: ChargeType = Form(ChargeType.MAINTENANCE),
-    transaction_ref: Optional[str] = Form(None),
-    bank_name: Optional[str] = Form(None),
-    notes: Optional[str] = Form(None),
+    transaction_ref: Optional[str] = Form(None, max_length=MAX_REFERENCE),
+    bank_name: Optional[str] = Form(None, max_length=MAX_REFERENCE),
+    notes: Optional[str] = Form(None, max_length=MAX_NARRATION),
     deposit_account_id: Optional[UUID] = Form(None),
     screenshot: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db),
@@ -1728,7 +1729,7 @@ def payment_info(db: Session = Depends(get_db), user: User = Depends(get_current
 
 @router.post("/payment-claims", status_code=201, dependencies=[Depends(any_member)])
 def create_payment_claim(
-    amount: Decimal = Form(...),
+    amount: Decimal = Form(..., gt=0, **MONEY),
     payment_date: date = Form(...),
     payment_mode: PaymentMode = Form(...),
     flat_id: Optional[UUID] = Form(None),
