@@ -2,6 +2,17 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-08 (Books: audit of data entry, posting, dues and advances)
+
+### fix: bad entries are refused with a clear message instead of a server error or a silent change
+
+- **Audit result** - posting, trial balance tie-out, members' dues, payment allocation and advance adjustment were checked against a demo copy and are sound (debits equal credits, ledger = trial balance = bills, an advance is applied once and released when a payment is rejected). The gaps were all in what could be typed in.
+- **Amounts** - every amount field on vouchers, ledgers, charge heads, recurring expenses, petty cash, member payments and claims is held to rupees and paise (up to 12 digits). Huge values used to end in a 500; 3-decimal values were silently rounded; a negative charge head was accepted.
+- **Dates** - a voucher date must be between 2000 and the end of next financial year (a typo such as 2062 posted into a "2062-63" year nobody would look at). A member payment cannot be dated before 2000 or in the future, on entry or when the date is corrected.
+- **Meaningless entries** - a ledger needs a name; a voucher cannot debit and credit the same ledger (two different flats or vendors under one control ledger are still allowed); narration, reference, bank and notes have length limits.
+- **Safety net** - a number or text too big for its database column now returns 422 `VALUE_OUT_OF_RANGE` rather than 500.
+- Tests: `tests/accounts/test_input_validation.py`. No database change.
+
 ## 2026-12-07 (Staff: checklist point descriptions on the duty card)
 
 ### feat: My Duties shows each checklist point's description under its title

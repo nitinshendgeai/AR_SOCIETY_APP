@@ -14,6 +14,7 @@ from typing import Dict, List, Optional
 from uuid import UUID
 from fastapi import HTTPException, Request
 from app.utils.local_time import society_today
+from app.utils.date_sanity import check_payment_date
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -1122,6 +1123,7 @@ class BillingService:
         if not bill: raise HTTPException(404, "Bill not found")
         assert_society_access(user, bill.society_id)
         amount = Decimal(str(data["amount"]))
+        check_payment_date(data["payment_date"], society_today(self.db, bill.society_id))
         self._validate_bill_for_payment(bill, amount)
 
         receipt_number = self.receipt_repo.next_receipt_number(bill.society_id)
@@ -1414,6 +1416,7 @@ class BillingService:
 
         if amount <= 0:
             raise HTTPException(422, "Amount must be greater than zero")
+        check_payment_date(payment_date, society_today(self.db, wing.society_id))
 
         if deposit_account_id is not None:
             from app.modules.accounts.models.accounts import Account
@@ -1529,10 +1532,7 @@ class BillingService:
         sub = self.get_online_payment_submission(submission_id, user)
         if not sub.is_active or sub.status == ReconciliationStatus.REJECTED:
             raise HTTPException(409, "A rejected payment has no date to correct")
-        if new_date > society_today(self.db, sub.society_id):
-            raise HTTPException(422, "The payment date can't be in the future")
-        if new_date < date(2000, 1, 1):
-            raise HTTPException(422, "The payment date is too old")
+        check_payment_date(new_date, society_today(self.db, sub.society_id))
         old_date = sub.payment_date
         if new_date == old_date:
             return sub
