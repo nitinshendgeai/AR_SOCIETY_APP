@@ -22,6 +22,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Keep Gradle's downloads (Kotlin and Android plugins, libraries) between runs: without it every build
+          # fetched them all from Maven Central again, which answered 429 Too Many Requests and failed the build
+          # (bce8b372, 9 Dec). The key is the Gradle files under mobile/android.
+          cache: 'gradle'
 
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
