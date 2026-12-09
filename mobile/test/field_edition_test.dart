@@ -17,6 +17,10 @@ const _everything = {
   'automation', 'my_bills', 'edit_my_info',
 };
 
+// Granted forms with no menu entry of their own: Bank Reconciliation is opened from the Accounts page (Books), and its
+// form still decides who may open it there.
+const _noMenuEntry = {'bank_reconciliation'};
+
 Set<String> _codes(Set<String> granted, UserEntity u, {required bool field}) => {
       for (final c in visibleMenuCategories(granted, user: u, fieldEdition: field))
         for (final i in c.items) i.formCode,
@@ -53,7 +57,7 @@ void main() {
     });
 
     test('the full build is unchanged', () {
-      expect(_codes(_everything, u, field: false), _everything);
+      expect(_codes(_everything, u, field: false), _everything.difference(_noMenuEntry));
     });
   });
 

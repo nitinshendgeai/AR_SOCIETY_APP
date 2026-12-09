@@ -236,7 +236,12 @@ void main() {
     final api = _FakeApi();
     await t.pumpWidget(_screen(api));
     await t.pumpAndSettle();
+    // the lines sit below the upload and Auto reconcile buttons: scroll each into view before ticking it
+    await t.ensureVisible(find.byKey(const ValueKey('line-PV/2026-27/0007')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('line-PV/2026-27/0007')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('line-RV/2026-27/0012')));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('line-RV/2026-27/0012')));
     await t.pumpAndSettle();
