@@ -13,6 +13,12 @@ Format: `[YYYY-MM-DD] type: description`
   days) and says how many it left. The manual ways stay: tick and *Mark cleared*, pick a suggestion on a bank row, or tick
   both sides on the *Match* tab.
 
+## 2026-12-09 (Complaints: raising one from the dashboard shortcut)
+
+### fix: "Raise complaint" on the dashboard no longer fails with "Society id: Input should be a valid UUID"
+
+- The shortcut opened the form without saying which society, so the phone sent an empty society id. The server now treats a blank or missing society as not given and works it out from who is filing (a resident's own flat, or the login's society); the form also uses the user's society when it has one.
+
 ## 2026-12-08 (Billing: interest follows the days each part of a bill was unpaid)
 
 ### fix: a bill paid late carries interest for the days it was late; a part payment stops interest on that part

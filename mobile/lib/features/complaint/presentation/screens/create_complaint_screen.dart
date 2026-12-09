@@ -65,6 +65,10 @@ class _CreateComplaintScreenState
       flatId = resident.flatId;
     }
 
+    // The shortcut on the dashboard opens this form without a society. Use the user's own when there is one; if the
+    // phone does not know it either, leave it out and the server works it out from the account (a resident's flat).
+    final societyId = widget.societyId.isNotEmpty ? widget.societyId : (currentUser?.societyId ?? '');
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -75,7 +79,7 @@ class _CreateComplaintScreenState
       'description': _descCtrl.text.trim(),
       'category': _selectedCategory!.name,
       'priority': _selectedPriority.name,
-      'society_id': widget.societyId,
+      if (societyId.isNotEmpty) 'society_id': societyId,
       if (flatId != null) 'flat_id': flatId,
     };
 

@@ -15,8 +15,15 @@ class ComplaintCreate(OrmBase):
     description: str = Field(max_length=5000)
     category:    ComplaintCategory
     priority:    ComplaintPriority  = ComplaintPriority.MEDIUM
-    society_id:  UUID
+    # Optional: the server works the society out from who is filing (a resident's own flat, or their login's society).
+    # An empty value, as a phone that has not yet learned its society sends, counts as not given.
+    society_id:  Optional[UUID]     = None
     flat_id:     Optional[UUID]     = None
+
+    @field_validator("society_id", "flat_id", mode="before")
+    @classmethod
+    def _blank_id_is_none(cls, v):
+        return None if isinstance(v, str) and not v.strip() else v
 
     _title = field_validator("title", mode="before")(val.line_max(255, required=True))
     _description = field_validator("description", mode="before")(val.note_max(5000, required=True))

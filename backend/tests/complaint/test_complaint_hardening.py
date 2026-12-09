@@ -173,3 +173,18 @@ def test_complaint_shows_who_raised_it_and_who_commented(client, rig):
     client.post(f"{C}/{cid}/comments", json={"body": "On it"}, headers=rig["mgr"]["headers"])
     j = client.get(f"{C}/{cid}", headers=rig["res"]["headers"]).json()
     assert j["raised_by_name"] == "Test User" and [c["author_name"] for c in j["comments"]] == ["Test User"]
+
+
+def test_a_complaint_without_a_society_is_filed_in_the_filers_own(client, rig):
+    """The phone's dashboard shortcut can send no society (or an empty one): the server works it out."""
+    for blank in ("", None):
+        body = _body(rig, title=f"Light not working {blank!r}")
+        body["society_id"] = blank
+        r = client.post(C, json=body, headers=rig["res"]["headers"])
+        assert r.status_code == 201, r.text
+        assert r.json()["society_id"] == str(rig["society"].id)
+    body = _body(rig)
+    del body["society_id"]
+    r = client.post(C, json=body, headers=rig["mgr"]["headers"])        # a manager is filed in their own society too
+    assert r.status_code == 201, r.text
+    assert r.json()["society_id"] == str(rig["society"].id)
