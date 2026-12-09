@@ -88,8 +88,14 @@ already one of the deposits this screen reconciles, and clearing it here confirm
   bank received = a deposit in the books; money it paid = a payment) **and the dates are near**: a deposit up to 10 days
   before the bank's date (in transit) or 5 after (entered late); a payment up to 90 days before (a cheque is valid three
   months) or 5 after. A line whose **reference** (cheque number or UTR) agrees with the bank's comes first.
-- *Auto-match* only takes a row that can mean one line: the reference agrees with exactly one line, or exactly one line
-  has the amount within 3 days and no other unmatched row has the same amount. Everything else is left for a person.
+- *Auto-match* (Auto reconcile) scores each line of the same amount, side and dates: **2** when a reference agrees — the
+  cheque no. / UTR of the bank row is the voucher's reference, the payment's own transaction ref or cheque no., or a
+  number written in the narration ("vide Bank Transfer Ref. 615155222331"); **1** when the payer's name agrees (two words
+  of the name in the narration or party name appear in the bank's description); **0** on amount and date alone. A row is
+  matched to its single best line only when that line has no other row scoring as well for it (many ₹15,000 receipts on
+  the same days are told apart by UTR or name). On amount and date alone a row is matched only when it is the one row
+  and the one line of that amount, within 3 days. It runs again until nothing more matches, and says how many were left
+  because no entry of that amount was found and how many because more than one entry could be meant.
 - *By hand* (Match tab) one bank row may clear several lines (a deposit slip of cheques) or several rows one line, when
   the totals are equal; not several against several.
 - *A row the books do not have* (charges, interest, a direct credit) is recorded in the books from the row, cleared at

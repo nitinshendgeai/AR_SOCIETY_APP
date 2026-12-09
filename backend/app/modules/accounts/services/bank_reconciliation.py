@@ -71,6 +71,42 @@ def _ref_agrees(row: BankStatementEntry, voucher_ref: Optional[str]) -> bool:
     return len(ref) >= 6 and ref in _squash(f"{row.reference or ''}{row.description or ''}")
 
 
+# Words that say nothing about who paid: how the money came, bank names and the receipt's own wording.
+_NOT_A_NAME = {
+    "received", "from", "wing", "vide", "bank", "transfer", "cheque", "account", "against", "bill", "maintenance",
+    "payment", "paid", "online", "neft", "imps", "rtgs", "inward", "outward", "upi", "towards", "flat", "society",
+    "limited", "cash", "deposit", "deposited", "clearing", "chq", "shri", "smt", "with", "this", "that", "their",
+    "hdfc", "icici", "axis", "kotak", "sbin", "state", "india", "bharat", "union", "canara", "baroda", "punjab",
+    "national", "karnataka", "idbi", "yesb", "yes", "indusind", "federal", "ratnakar", "bandhan", "saraswat",
+    "cosmos", "janata", "sahakari", "cooperative", "coop", "credit", "debit", "ref", "reference", "utr", "number",
+    "charges", "interest", "opening", "uncleared", "when", "books", "started", "being", "amount", "rupees", "only",
+}
+
+
+def _identifiers(text: Optional[str]) -> List[str]:
+    """Cheque numbers, UTRs and bank references written in a piece of text: runs of letters and digits with at least
+    four digits ("Cheque No. 493249", "Ref. FT-B65YXE6080", "UTR 615155222331")."""
+    out = []
+    for token in re.findall(r"[A-Za-z0-9]+(?:[-/][A-Za-z0-9]+)*", text or ""):
+        if sum(ch.isdigit() for ch in token) >= 4:
+            out.append(token)
+    return out
+
+
+def _name_words(text: Optional[str]) -> set:
+    return {w for w in re.findall(r"[a-z]{4,}", (text or "").lower()) if w not in _NOT_A_NAME}
+
+
+def _names_agree(row: BankStatementEntry, words: set) -> bool:
+    """At least two words of the payer's / payee's name in the books are in the bank's description ("Pravin Krishna
+    Rawool" in "NEFT/PRAVIN KRISHNA RAWOOLUTIB..."). A long word may run into the next one, as banks print them."""
+    desc = (row.description or "").lower()
+    squashed = re.sub(r"[^a-z]", "", desc)
+    bank_words = set(re.findall(r"[a-z]+", desc))
+    hits = {w for w in words if w in bank_words or (len(w) >= 5 and w in squashed)}
+    return len(hits) >= 2
+
+
 def statement_line_key(txn_date, amount, direction, reference, description) -> tuple:
     """What makes two statement lines the same line: the bank's reference identifies it; without one, what it says does."""
     return (txn_date, Decimal(amount), direction, reference or "", "" if reference else (description or "")[:500])
@@ -81,6 +117,7 @@ class BankReconciliationService:
     def __init__(self, db: Session, accounts: Optional[AccountsService] = None):
         self.db = db
         self.accounts = accounts or AccountsService(db)
+        self._source_refs: Dict[UUID, List[str]] = {}       # payment id -> its UTR / cheque no. (see _clues)
 
     # ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -508,17 +545,15 @@ class BankReconciliationService:
             raise HTTPException(404, "Bank statement row not found")
         return row
 
-    def suggestions(self, society_id: UUID, line_id: UUID) -> List[dict]:
-        """The books' own lines this statement row could be: same amount, the opposite side of the bank ledger
-        (money the bank received is a debit in the books), not cleared yet, dated near the row. The ones whose
-        reference agrees come first."""
-        row = self._line(society_id, line_id)
+    def _candidates(self, society_id: UUID, row: BankStatementEntry) -> list:
+        """The books' lines (and opening items) a statement row could be: same amount, the opposite side of the bank
+        ledger (money the bank received is a debit in the books), not cleared yet, dated near the row."""
         accounts = [row.bank_account_id] if row.bank_account_id else [a.id for a in self.bank_accounts(society_id)]
         if not accounts:
             return []
         credit = row.direction == "credit"
         before, after = (CREDIT_WINDOW_BEFORE, CREDIT_WINDOW_AFTER) if credit else (DEBIT_WINDOW_BEFORE, DEBIT_WINDOW_AFTER)
-        found = []
+        found: list = []
         for account_id in accounts:
             q = (self._live_lines(society_id, account_id).filter(
                 VoucherEntry.cleared_date.is_(None),
@@ -526,20 +561,54 @@ class BankReconciliationService:
                 Voucher.voucher_date <= row.txn_date + timedelta(days=after)))
             q = q.filter(VoucherEntry.debit == row.amount) if credit else q.filter(VoucherEntry.credit == row.amount)
             found += q.all()
-
-        out = [({**self._line_out(e), "reference_matches": _ref_agrees(row, e.voucher.reference)}, e.voucher.voucher_date)
-               for e in found]
-        # opening items (uncleared when the books started) on the same terms: amount, side and date
-        items = (self.db.query(BankOpeningItem).filter(
+        found += (self.db.query(BankOpeningItem).filter(
             BankOpeningItem.society_id == society_id, BankOpeningItem.bank_account_id.in_(accounts),
             BankOpeningItem.is_active == True, BankOpeningItem.cleared_date.is_(None),  # noqa: E712
             BankOpeningItem.direction == ("deposit" if credit else "payment"),
             BankOpeningItem.amount == row.amount,
             BankOpeningItem.item_date >= row.txn_date - timedelta(days=before),
             BankOpeningItem.item_date <= row.txn_date + timedelta(days=after)).all())
-        out += [({**self._item_out(i), "reference_matches": _ref_agrees(row, i.reference)}, i.item_date) for i in items]
-        out.sort(key=lambda p: (not p[0]["reference_matches"], abs((p[1] - row.txn_date).days)))
-        return [d for d, _ in out]
+        return found
+
+    @staticmethod
+    def _day_of(c) -> date:
+        return c.item_date if isinstance(c, BankOpeningItem) else c.voucher.voucher_date
+
+    def _clues(self, c) -> "tuple[List[str], set]":
+        """What the books know about a line that the bank may print too: its references (the voucher's, the cheque
+        number and UTR of the payment it records, and any written in the narration) and the words of the name."""
+        if isinstance(c, BankOpeningItem):
+            return [x for x in [c.reference] if x] + _identifiers(c.description), _name_words(c.description)
+        v = c.voucher
+        refs = [x for x in [v.reference] if x]
+        if v.source_type in ("payment_receipt", "online_payment") and v.source_id:
+            cache = self._source_refs
+            if v.source_id not in cache:
+                from app.modules.billing.models.billing import PaymentReceipt
+                src = (self.db.get(PaymentReceipt, v.source_id) if v.source_type == "payment_receipt"
+                       else self.db.get(OnlinePaymentSubmission, v.source_id))
+                cache[v.source_id] = [x for x in [getattr(src, "transaction_ref", None),
+                                                  getattr(src, "cheque_number", None)] if x] if src else []
+            refs += cache[v.source_id]
+        text = " ".join(x for x in [c.narration, v.narration, v.vendor.company_name if v.vendor else None] if x)
+        return refs + _identifiers(text), _name_words(text)
+
+    def _score(self, row: BankStatementEntry, c) -> int:
+        """2: a reference agrees (cheque no. / UTR); 1: the name agrees; 0: only the amount and the date agree."""
+        refs, words = self._clues(c)
+        if any(_ref_agrees(row, r) for r in refs):
+            return 2
+        return 1 if _names_agree(row, words) else 0
+
+    def suggestions(self, society_id: UUID, line_id: UUID) -> List[dict]:
+        """The books' own lines this statement row could be (see _candidates). The ones whose reference agrees come
+        first, then the ones whose name agrees, then the nearest in date."""
+        row = self._line(society_id, line_id)
+        scored = [(self._score(row, c), abs((self._day_of(c) - row.txn_date).days), c)
+                  for c in self._candidates(society_id, row)]
+        scored.sort(key=lambda t: (-t[0], t[1]))
+        return [{**(self._item_out(c) if isinstance(c, BankOpeningItem) else self._line_out(c)),
+                 "reference_matches": sc == 2, "name_matches": sc == 1} for sc, _d, c in scored]
 
     def confirm_match(self, society_id: UUID, line_id: UUID, entry_id: UUID, user: User) -> BankStatementEntry:
         row = self._line(society_id, line_id)
@@ -591,9 +660,17 @@ class BankReconciliationService:
         return row
 
     def auto_match(self, society_id: UUID, account_id: Optional[UUID], user: User) -> dict:
-        """Match every statement row that can only mean one line of the books: the bank's reference agrees with the
-        voucher's, or a single line has the amount within a few days and no other statement row competes for it.
-        Anything doubtful is left for a person to choose."""
+        """Match every statement row that can only mean one line of the books. A row and a line are paired when each
+        is the other's single best candidate, best meaning, in order:
+
+          * the bank's reference agrees with one the books hold (the voucher's, the cheque number or UTR of the
+            payment it records, or one written in its narration);
+          * the payer's / payee's name in the books is in the bank's description;
+          * only the amount and side agree -- then the line must be within 3 days of the row and be the only line
+            that row could be, and the row the only one that line could be.
+
+        Anything doubtful is left for a person. Pairs found free other rows, so it looks again until nothing changes.
+        The answer says how many were left, and why: no line of that amount near the date, or more than one."""
         rows = (self.db.query(BankStatementEntry).filter(
             BankStatementEntry.society_id == society_id, BankStatementEntry.is_active == True,  # noqa: E712
             BankStatementEntry.match_status == BankStatementMatchStatus.UNMATCHED)
@@ -602,27 +679,42 @@ class BankReconciliationService:
             account = self.bank_account(society_id, account_id)
             home_is_default = self.accounts.default_bank(society_id).id == account.id
             rows = [r for r in rows if r.bank_account_id == account.id or (r.bank_account_id is None and home_is_default)]
-        matched = left = 0
-        taken: set = set()
-        for row in rows:
-            options = [s for s in self.suggestions(society_id, row.id) if UUID(s["entry_id"]) not in taken]
-            pick = None
-            by_ref = [s for s in options if s["reference_matches"]]
-            if len(by_ref) == 1:
-                pick = by_ref[0]
-            elif not by_ref and len(options) == 1:
-                near = abs((date.fromisoformat(options[0]["date"]) - row.txn_date).days) <= AUTO_WINDOW_DAYS
-                rivals = [r for r in rows if r.id != row.id and r.amount == row.amount
-                          and r.direction == row.direction and r.match_status == BankStatementMatchStatus.UNMATCHED]
-                if near and not rivals:
-                    pick = options[0]
-            if pick is None:
-                left += 1
-                continue
-            taken.add(UUID(pick["entry_id"]))
-            self.confirm_match(society_id, row.id, UUID(pick["entry_id"]), user)
-            matched += 1
-        return {"matched": matched, "left_for_a_person": left}
+        matched = 0
+        for _pass in range(5):
+            open_rows = [r for r in rows if r.match_status == BankStatementMatchStatus.UNMATCHED]
+            options: Dict[UUID, list] = {}               # row -> [(score, days, candidate)]
+            claims: Dict[UUID, list] = {}                # candidate -> [(score, days, row)]
+            for r in open_rows:
+                opts = [(self._score(r, c), abs((self._day_of(c) - r.txn_date).days), c)
+                        for c in self._candidates(society_id, r)]
+                options[r.id] = opts
+                for sc, days, c in opts:
+                    claims.setdefault(c.id, []).append((sc, days, r))
+            pairs = []
+            for r in open_rows:
+                opts = options[r.id]
+                if not opts:
+                    continue
+                top = max(sc for sc, _d, _c in opts)
+                best = [(sc, d, c) for sc, d, c in opts if sc == top]
+                if len(best) != 1:
+                    continue                                # two lines are equally likely
+                sc, days, c = best[0]
+                rivals = [x for x in claims[c.id] if x[2].id != r.id and x[0] >= sc]
+                if rivals:
+                    continue                                # another row is as likely for that line
+                if sc == 0 and (len(opts) != 1 or len(claims[c.id]) != 1 or days > AUTO_WINDOW_DAYS):
+                    continue                                # amount and date alone: only when nothing else could be meant
+                pairs.append((r, c))
+            if not pairs:
+                break
+            for r, c in pairs:
+                self.confirm_match(society_id, r.id, c.id, user)
+                matched += 1
+        left = [r for r in rows if r.match_status == BankStatementMatchStatus.UNMATCHED]
+        none = sum(1 for r in left if not self._candidates(society_id, r))
+        return {"matched": matched, "left_for_a_person": len(left),
+                "left_no_entry": none, "left_more_than_one": len(left) - none}
 
     def match_selected(self, society_id: UUID, row_ids: List[UUID], entry_ids: List[UUID], user: User) -> dict:
         """Match what the treasurer ticked on both sides: lines of the books and rows of the bank statement. The two

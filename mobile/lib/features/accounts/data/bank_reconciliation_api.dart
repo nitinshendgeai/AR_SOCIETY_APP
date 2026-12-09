@@ -196,7 +196,11 @@ class ResetResult {
 class AutoMatchResult {
   final int matched;
   final int leftForAPerson;
-  const AutoMatchResult({required this.matched, required this.leftForAPerson});
+  /// of those left: rows with no entry of that amount in the books, and rows more than one entry could be
+  final int leftNoEntry;
+  final int leftMoreThanOne;
+  const AutoMatchResult(
+      {required this.matched, required this.leftForAPerson, this.leftNoEntry = 0, this.leftMoreThanOne = 0});
 }
 
 /// The bank reconciliation endpoints: the statement and clearing in `/accounts/bank-reconciliation`, and the imported
@@ -290,7 +294,10 @@ class BankReconciliationApi {
     final r = await _dio.post('/accounts/bank-reconciliation/$societyId/auto-match',
         queryParameters: {if (accountId != null) 'account_id': accountId});
     return AutoMatchResult(
-        matched: (r.data['matched'] as num).toInt(), leftForAPerson: (r.data['left_for_a_person'] as num).toInt());
+        matched: (r.data['matched'] as num).toInt(),
+        leftForAPerson: (r.data['left_for_a_person'] as num).toInt(),
+        leftNoEntry: (r.data['left_no_entry'] as num?)?.toInt() ?? 0,
+        leftMoreThanOne: (r.data['left_more_than_one'] as num?)?.toInt() ?? 0);
   }
 
   /// Matches the lines of the books and the bank statement rows the treasurer ticked (same side, same total): one bank
