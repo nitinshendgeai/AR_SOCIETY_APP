@@ -216,7 +216,8 @@ def test_auto_match_takes_only_the_unambiguous(client, db):
                 "2025-01-12,CHQ,,2000.00,\n")
     assert _import(client, sid, h, csv_text, bank_account_id=L["bank"]["id"]).status_code == 201
     r = client.post(f"{API}/bank-reconciliation/{sid}/auto-match", headers=h)
-    assert r.status_code == 200 and r.json() == {"matched": 1, "left_for_a_person": 1}
+    assert r.status_code == 200 and r.json() == {"matched": 1, "left_for_a_person": 1,
+                                                  "left_no_entry": 0, "left_more_than_one": 1}
     brs = _brs(client, h, sid, "2025-01-31")
     assert brs["deposits_not_cleared"] == [] and len(brs["payments_not_cleared"]) == 2
     assert dep["voucher_number"] in {c["voucher_number"] for c in client.get(

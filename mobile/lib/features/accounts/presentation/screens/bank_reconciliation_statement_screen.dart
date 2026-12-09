@@ -186,9 +186,14 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
 
   Future<void> _autoMatch(String societyId) => _run(societyId, () async {
         final r = await ref.read(bankReconciliationApiProvider).autoMatch(societyId, accountId: _accountId);
+        final why = [
+          if (r.leftNoEntry > 0) '${r.leftNoEntry} with no entry in the books',
+          if (r.leftMoreThanOne > 0) '${r.leftMoreThanOne} could be more than one entry',
+        ];
+        final reasons = why.isEmpty ? '' : ' (${why.join(', ')})';
         return r.matched == 0
-            ? 'Nothing could be matched on its own — choose the lines yourself'
-            : '${r.matched} matched on their own${r.leftForAPerson > 0 ? ' · ${r.leftForAPerson} left for you' : ''}';
+            ? 'Nothing could be matched on its own — choose the lines yourself$reasons'
+            : '${r.matched} matched on their own${r.leftForAPerson > 0 ? ' · ${r.leftForAPerson} left for you$reasons' : ''}';
       });
 
   /// Undo every clearing of this bank ledger so the reconciliation can be done again. Nothing is deleted.

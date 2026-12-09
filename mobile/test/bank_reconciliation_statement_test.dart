@@ -79,6 +79,7 @@ class _FakeApi extends BankReconciliationApi {
   DateTime? clearedFrom; // how far back the Cleared tab asked
   final balances = <(DateTime, double)>[];
   var autoMatched = 0;
+  AutoMatchResult autoResult = const AutoMatchResult(matched: 2, leftForAPerson: 1);
   var imported = 0;
 
   @override
@@ -154,7 +155,7 @@ class _FakeApi extends BankReconciliationApi {
   @override
   Future<AutoMatchResult> autoMatch(String societyId, {String? accountId}) async {
     autoMatched++;
-    return const AutoMatchResult(matched: 2, leftForAPerson: 1);
+    return autoResult;
   }
 
   @override
@@ -677,6 +678,18 @@ void main() {
     await t.pumpAndSettle();
     expect(api.autoMatched, 1);
     expect(find.text('2 matched on their own · 1 left for you'), findsOneWidget);
+  });
+
+  testWidgets('Auto reconcile says why rows were left', (t) async {
+    _phone(t);
+    final api = _FakeApi()
+      ..autoResult = const AutoMatchResult(matched: 3, leftForAPerson: 2, leftNoEntry: 1, leftMoreThanOne: 1);
+    await t.pumpWidget(_screen(api));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('auto-reconcile')));
+    await t.pumpAndSettle();
+    expect(find.text('3 matched on their own · 2 left for you (1 with no entry in the books, 1 could be more than one entry)'),
+        findsOneWidget);
   });
 
   testWidgets('Match tab: each grid has its own search, and it filters only its own list', (t) async {

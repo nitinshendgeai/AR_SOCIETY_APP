@@ -2,6 +2,18 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-09 (Bank reconciliation: Auto reconcile matches by UTR, cheque no. and payer name)
+
+### fix: Auto reconcile left nearly every row for a person
+
+- It compared the bank's reference only with the voucher's reference (for a resident's receipt, the receipt number), so a
+  UTR never agreed; and any second unmatched row of the same amount anywhere blocked the amount-only match, so with many
+  ₹15,000 maintenance receipts nothing was taken.
+- Now the UTR / cheque no. is looked for in the payment's own transaction ref and cheque no. and in the narration, and the
+  payer's name in the bank description also counts. A row is matched when its best line is clearly its own; amount and
+  date alone still need a single row and a single line within 3 days. Passes repeat until nothing more matches.
+- The message says why rows were left: no entry of that amount in the books, or more than one entry could be meant.
+
 ## 2026-12-09 (Bank reconciliation: a search in each grid, cleared dates in the bank book)
 
 ### feat: find each side separately, and see what is reconciled in the Cash & Bank Book
