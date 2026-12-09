@@ -147,6 +147,53 @@ void main() {
     expect(find.textContaining('Entered by Meera Manager'), findsOneWidget);
   });
 
+  testWidgets('approvals: an accounts entry person\'s voucher waits for the Treasurer; the admin has no buttons', (t) async {
+    _size(t, const Size(420, 2000));
+    await t.pumpWidget(_wrap(const ApprovalsScreen(), 'Society Admin', [
+      pendingApprovalsProvider('s1').overrideWith((ref) async =>
+          [Voucher.fromJson({..._voucher(canApprove: false), 'needs_treasurer': true})]),
+    ]));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('waiting-for-treasurer')), findsOneWidget);
+    expect(find.textContaining('Committee Treasurer'), findsWidgets);
+    expect(find.text('Approve'), findsNothing);
+    expect(find.text('Reject'), findsNothing);
+  });
+
+  testWidgets('approvals: the Treasurer sees Approve and Reject on the accounts entry person\'s voucher', (t) async {
+    _size(t, const Size(420, 2000));
+    await t.pumpWidget(_wrap(const ApprovalsScreen(), 'Committee Treasurer', [
+      pendingApprovalsProvider('s1').overrideWith((ref) async =>
+          [Voucher.fromJson({..._voucher(), 'needs_treasurer': true})]),
+    ]));
+    await t.pumpAndSettle();
+    expect(find.text('Approve'), findsOneWidget);
+    expect(find.text('Reject'), findsOneWidget);
+    expect(find.byKey(const ValueKey('waiting-for-treasurer')), findsNothing);
+  });
+
+  testWidgets('approvals: the accounts entry person sees that their entry waits for the Treasurer', (t) async {
+    _size(t, const Size(420, 2000));
+    await t.pumpWidget(_wrap(const ApprovalsScreen(), 'Accounts Entry', [
+      pendingApprovalsProvider('s1').overrideWith((ref) async =>
+          [Voucher.fromJson({..._voucher(canApprove: false), 'needs_treasurer': true})]),
+    ]));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('waiting-for-treasurer')), findsOneWidget);
+    expect(find.text('Approve'), findsNothing);
+  });
+
+  test('a voucher says what the signed-in person may do with it, and allows it when the server says nothing', () {
+    final plain = Voucher.fromJson(_voucher());
+    expect(plain.youCanEdit, isTrue);
+    expect(plain.youCanCancel, isTrue);
+    expect(plain.needsTreasurer, isFalse);
+    final limited = Voucher.fromJson({..._voucher(), 'you_can_edit': false, 'you_can_cancel': false, 'needs_treasurer': true});
+    expect(limited.youCanEdit, isFalse);
+    expect(limited.youCanCancel, isFalse);
+    expect(limited.needsTreasurer, isTrue);
+  });
+
   testWidgets('approvals: the admin sees Approve and Reject on what is waiting', (t) async {
     _size(t, const Size(420, 2000));
     await t.pumpWidget(_wrap(const ApprovalsScreen(), 'Society Admin', [

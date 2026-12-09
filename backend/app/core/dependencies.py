@@ -1,3 +1,5 @@
+import re
+
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
@@ -163,6 +165,61 @@ require_security = require_permission("security")
 
 # Any authenticated member (everyone)
 require_any_member = require_permission("any_member")
+
+# ── The accounts data-entry person ───────────────────────────────────────────
+# A society gives its Accounts entry role the `accounts_entry` permission. It is deliberately narrow: it does NOT make
+# the holder a Manager. It opens only what `require_accounts_access` and the two guards below name; everything else
+# keeps the guard it has.
+
+ACCOUNTS_ENTRY = "accounts_entry"
+
+# What an accounts-entry person may WRITE under /accounts (reading is open): enter a voucher, correct one, and file or
+# remove a document on one. Whose voucher, and in what state, the service decides.
+_ACCOUNTS_ENTRY_WRITES = (
+    ("POST", re.compile(r"^/vouchers$")),
+    ("PUT", re.compile(r"^/vouchers/[0-9a-fA-F-]{36}$")),
+    ("POST", re.compile(r"^/vouchers/[0-9a-fA-F-]{36}/documents$")),
+    ("DELETE", re.compile(r"^/voucher-documents/[0-9a-fA-F-]{36}$")),
+)
+
+
+def user_can_enter_accounts(user: User) -> bool:
+    return _user_has_permission(user, ACCOUNTS_ENTRY)
+
+
+def require_accounts_access(request: Request, current_user: User = Depends(get_current_user)) -> User:
+    """The Accounts router: Manager and above as always; an accounts-entry person may read everything in it and write only
+    what `_ACCOUNTS_ENTRY_WRITES` lists."""
+    if _user_has_permission(current_user, "manager_above"):
+        return current_user
+    if user_can_enter_accounts(current_user):
+        path = request.url.path
+        relative = path.split("/accounts", 1)[1] if "/accounts" in path else path
+        if request.method in ("GET", "HEAD", "OPTIONS"):
+            return current_user
+        if any(request.method == method and pattern.match(relative) for method, pattern in _ACCOUNTS_ENTRY_WRITES):
+            return current_user
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Accounts data entry covers entering vouchers and viewing the books; this is for the committee or a manager",
+        )
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access requires permission: manager_above")
+
+
+def require_admin_committee_or_accounts_entry(current_user: User = Depends(get_current_user)) -> User:
+    """Registers that are plain records (the cheque and FD registers): the committee as before, and the accounts-entry
+    person to enter and correct them."""
+    if _user_has_permission(current_user, "admin_committee") or user_can_enter_accounts(current_user):
+        return current_user
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access requires permission: admin_committee")
+
+
+def require_manager_above_or_accounts_entry(current_user: User = Depends(get_current_user)) -> User:
+    """For READ-ONLY routes the accounts-entry person must see (vendor bills): Manager and above, or accounts entry."""
+    if _user_has_permission(current_user, "manager_above") or user_can_enter_accounts(current_user):
+        return current_user
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access requires permission: manager_above")
+
 
 # Backwards-compatible aliases (used by existing route imports)
 require_committee = require_admin_committee

@@ -238,7 +238,7 @@ class _VoucherFormScreenState extends ConsumerState<VoucherFormScreen> {
         AppToast.success(
             context,
             '${_isEdit ? '${v.voucherNumber} updated' : '${v.voucherNumber} saved'}'
-            '${v.isPending ? ' — it counts in the books once the admin or committee approves it' : ''}');
+            '${v.isPending ? (v.needsTreasurer ? ' — it counts in the books once the Committee Treasurer approves it' : ' — it counts in the books once the admin or committee approves it') : ''}');
         if (another && !_isEdit) {
           _startNext();
         } else {

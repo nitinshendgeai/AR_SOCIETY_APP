@@ -29,6 +29,11 @@ PERMISSION_DEFINITIONS = [
     ("any_staff",        "Any Staff",             "Supervisor-and-above plus all staff roles"),
     ("security",         "Security",              "Admin, committee, manager, and the security department only"),
     ("any_member",       "Any Member",            "Everyone, including residents and tenants"),
+    # The accounts data-entry person: enters vouchers and the cheque and FD registers, and can view the books, vendor
+    # bills and the bank reconciliation. Cannot approve, reject, cancel, reverse, post a vendor payment, match or clear a
+    # bank row, close a year or change the chart or settings. Every voucher they enter waits for the Committee
+    # Treasurer. Granted to no standard role: a society gives it to its own "Accounts entry" role.
+    ("accounts_entry",   "Accounts data entry",   "Enter vouchers and view the books; entries wait for the Treasurer to approve"),
     # Developer maintenance advance (Accounts). View and the import/verify steps are for the people who run the books
     # day to day; approving, posting, recording a recovery, allocating it and reversing are kept to the Admin and the
     # committee, so the person who imports the data is not the one who approves and posts it.
@@ -59,6 +64,7 @@ PERMISSION_ROLE_GRANTS = {
     "any_staff":        (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER, *_SUPERVISORS, *_STAFF),
     "security":         (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER, "Security Supervisor", "Security Staff"),
     "any_member":       (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER, *_SUPERVISORS, *_STAFF, *_RESIDENTS),
+    "accounts_entry":   (),          # no standard role: a society gives it to its own Accounts entry role
     "view_developer_advance":      (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),
     "import_developer_advance":    (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),
     "verify_developer_advance":    (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),

@@ -83,7 +83,7 @@ class _ApprovalsScreenState extends ConsumerState<ApprovalsScreen> {
 
     return AppPage(
       title: 'Approvals',
-      subtitle: 'Payments and journals wait here until the admin or committee approves them',
+      subtitle: 'Entries wait here until the admin, committee or Treasurer approves them',
       maxWidth: 960,
       body: RefreshIndicator(
         onRefresh: () async => ref.invalidate(pendingApprovalsProvider(societyId)),
@@ -172,7 +172,11 @@ class _ApprovalCard extends StatelessWidget {
             child: Text('Reference ${v.reference}', style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary)),
           ),
         const SizedBox(height: 12),
-        if (!mayApprove)
+        if (v.needsTreasurer && !(mayApprove && v.canApprove))
+          Text('Entered by accounts data entry: waiting for the Committee Treasurer to approve.',
+              key: const ValueKey('waiting-for-treasurer'),
+              style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary))
+        else if (!mayApprove)
           Text('Waiting for the admin or a committee member.',
               style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary))
         else if (!v.canApprove)
