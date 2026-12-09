@@ -2,6 +2,12 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-09 (App: a page that cannot be opened now says why)
+
+### fix: the "Route not found" screen shows the address and the reason, with a "Go to my home" button
+
+- Instead of a blank page with one line, the person sees which address failed and the underlying reason, and a button to their own dashboard (or "Sign in again" when their dashboard is the page that failed). Needs a new APK.
+
 ## 2026-12-09 (Bank reconciliation: one way in, Auto reconcile button)
 
 ### fix: a single menu entry, and auto / manual reconciliation on the Statement tab
