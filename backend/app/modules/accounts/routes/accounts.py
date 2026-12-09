@@ -341,8 +341,9 @@ def _statement_out(st: dict, date_from: Optional[date], date_to: Optional[date])
         "closing": _amount(st["closing"]), "closing_dr_cr": dr_cr(st["closing"]),
         "lines": [{
             **{k: (str(v) if k == "voucher_id" else v) for k, v in l.items()
-               if k not in ("debit", "credit", "balance", "date")},
+               if k not in ("debit", "credit", "balance", "date", "cleared_date")},
             "date": l["date"].isoformat(), "debit": _amount(l["debit"]), "credit": _amount(l["credit"]),
+            "cleared_date": l["cleared_date"].isoformat() if l.get("cleared_date") else None,
             "balance": _amount(l["balance"]), "balance_dr_cr": dr_cr(l["balance"]),
         } for l in st["lines"]],
     }

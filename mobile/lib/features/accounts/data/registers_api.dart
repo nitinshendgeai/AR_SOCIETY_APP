@@ -26,6 +26,9 @@ class BookLine {
   final String? approvedBy;
   final bool isAuto;
 
+  /// A bank line the bank has cleared (bank reconciliation), with the bank's date; null while not cleared, and for cash.
+  final DateTime? clearedDate;
+
   const BookLine({
     required this.voucherId,
     required this.date,
@@ -40,6 +43,7 @@ class BookLine {
     this.enteredBy,
     this.approvedBy,
     required this.isAuto,
+    this.clearedDate,
   });
 
   factory BookLine.fromJson(Map<String, dynamic> j) => BookLine(
@@ -56,6 +60,7 @@ class BookLine {
         enteredBy: j['entered_by'] as String?,
         approvedBy: j['approved_by'] as String?,
         isAuto: j['is_auto'] as bool? ?? false,
+        clearedDate: DateTime.tryParse('${j['cleared_date'] ?? ''}'),
       );
 
   /// Who approved it; for what the app posted itself, that it posted it.

@@ -986,6 +986,8 @@ class AccountsService:
                 "entered_by": voucher.creator.full_name if voucher.creator else None,
                 "approved_by": voucher.approver.full_name if voucher.approver else None,
                 "is_auto": voucher.source_type is not None,
+                # the day the bank cleared this line (bank reconciliation); None while it is not cleared
+                "cleared_date": entry.cleared_date,
             })
         return {"account": account, "opening": opening, "lines": lines,
                 "total_debit": total_dr, "total_credit": total_cr, "closing": running}

@@ -55,7 +55,9 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
   final _pickedEntries = <String>{};
   final _pickedRows = <String>{};
   final _today = DateTime.now();
-  String _gridSearch = '';
+  // the Match tab: one search box in each grid
+  String _entrySearch = '';
+  String _rowSearch = '';
   String? _rowFilter = 'unmatched';
   bool _busy = false;
 
@@ -463,8 +465,8 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
 
   // ── Match: two grids ───────────────────────────────────────────────────────
 
-  bool _hit(List<String?> parts, double amount) {
-    final q = _gridSearch.trim().toLowerCase();
+  bool _hit(String search, List<String?> parts, double amount) {
+    final q = search.trim().toLowerCase();
     if (q.isEmpty) return true;
     return parts.any((p) => (p ?? '').toLowerCase().contains(q)) || amount.toStringAsFixed(2).contains(q);
   }
@@ -490,11 +492,17 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
               .toList()
             ..sort((a, c) => a.txnDate.compareTo(c.txnDate));
           final shownEntries = entries
-              .where((l) => _hit([l.voucherNumber, l.party, l.narration, l.reference], l.amount))
+              .where((l) => _hit(_entrySearch, [l.voucherNumber, l.party, l.narration, l.reference], l.amount))
               .toList();
-          final shownRows = rows.where((r) => _hit([r.description, r.reference], r.amount)).toList();
+          final shownRows = rows.where((r) => _hit(_rowSearch, [r.description, r.reference], r.amount)).toList();
           final entriesPanel = _GridPanel(
             title: 'Our bank entries',
+            search: TextField(
+              key: const ValueKey('entry-search'),
+              decoration: const InputDecoration(
+                  hintText: 'Search entries: amount, voucher, name, cheque no.', prefixIcon: Icon(Icons.search_rounded), isDense: true),
+              onChanged: (v) => setState(() => _entrySearch = v),
+            ),
             subtitle: 'From your books',
             icon: Icons.menu_book_rounded,
             accent: _appColor,
@@ -527,6 +535,12 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
           );
           final rowsPanel = _GridPanel(
             title: 'Bank statement rows',
+            search: TextField(
+              key: const ValueKey('row-search'),
+              decoration: const InputDecoration(
+                  hintText: 'Search bank rows: amount, description, UTR', prefixIcon: Icon(Icons.search_rounded), isDense: true),
+              onChanged: (v) => setState(() => _rowSearch = v),
+            ),
             subtitle: 'From the bank statement',
             icon: Icons.account_balance_rounded,
             accent: _bankColor,
@@ -550,17 +564,7 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
             ],
           );
           return Column(children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: TextField(
-                key: const ValueKey('grid-search'),
-                decoration: const InputDecoration(
-                    hintText: 'Search both lists: amount, reference, name',
-                    prefixIcon: Icon(Icons.search_rounded),
-                    isDense: true),
-                onChanged: (v) => setState(() => _gridSearch = v),
-              ),
-            ),
+            const SizedBox(height: 4),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -896,6 +900,8 @@ class _SideBanner extends StatelessWidget {
 
 /// One of the two grids of the Match tab: a titled card with a scrolling list of tick rows.
 class _GridPanel extends StatelessWidget {
+  /// The grid's own search box (each grid is searched on its own).
+  final Widget? search;
   final String title;
   final String subtitle;
   final IconData icon;
@@ -913,6 +919,7 @@ class _GridPanel extends StatelessWidget {
     required this.count,
     required this.empty,
     required this.children,
+    this.search,
   });
 
   @override
@@ -937,6 +944,7 @@ class _GridPanel extends StatelessWidget {
             ),
           ]),
         ),
+        if (search != null) Container(color: soft, padding: const EdgeInsets.fromLTRB(10, 0, 10, 8), child: search),
         Divider(height: 1, color: accent.withValues(alpha: 0.5)),
         Expanded(
           child: children.isEmpty

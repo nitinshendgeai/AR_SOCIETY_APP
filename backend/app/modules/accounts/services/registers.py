@@ -64,6 +64,8 @@ class RegistersService:
                     "particulars": l["particulars"], "narration": l["narration"], "reference": l["reference"],
                     "receipt": _s(l["debit"]), "payment": _s(l["credit"]), "balance": _s(l["balance"]),
                     "entered_by": l["entered_by"], "approved_by": l["approved_by"], "is_auto": l["is_auto"],
+                    # a bank line the bank has cleared (reconciled), with the bank's date; cash has no bank
+                    "cleared_date": l["cleared_date"].isoformat() if a.is_bank and l.get("cleared_date") else None,
                 } for l in st["lines"]],
             })
             opening += st["opening"]

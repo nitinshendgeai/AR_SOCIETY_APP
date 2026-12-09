@@ -70,6 +70,37 @@ void main() {
     expect(find.textContaining('Approved by Asha Admin'), findsOneWidget);
   });
 
+  testWidgets('the bank book shows which bank lines the reconciliation cleared, and when; cash shows nothing', (t) async {
+    _size(t, const Size(420, 2000));
+    Map<String, dynamic> line(String no, String receipt, String payment, String? cleared) => {
+          'voucher_id': 'v-$no', 'date': '2026-10-01', 'voucher_number': no, 'voucher_type': 'receipt',
+          'particulars': 'Maintenance', 'narration': null, 'reference': null, 'receipt': receipt, 'payment': payment,
+          'balance': '0.00', 'entered_by': 'Asha Admin', 'approved_by': null, 'is_auto': false, 'cleared_date': cleared,
+        };
+    final book = CashBankBook.fromJson({
+      'sections': [
+        {
+          'account_id': 'b1', 'account_name': 'SBI Savings', 'kind': 'bank', 'opening': '0.00', 'receipts': '7000.00',
+          'payments': '0.00', 'closing': '7000.00',
+          'lines': [line('RV/2026-27/0001', '5000.00', '0.00', '2026-10-03'), line('RV/2026-27/0002', '2000.00', '0.00', null)],
+        },
+        {
+          'account_id': 'c1', 'account_name': 'Cash in Hand', 'kind': 'cash', 'opening': '0.00', 'receipts': '100.00',
+          'payments': '0.00', 'closing': '100.00',
+          'lines': [line('RV/2026-27/0003', '100.00', '0.00', null)],
+        },
+      ],
+      'totals': {'opening': '0.00', 'receipts': '7100.00', 'payments': '0.00', 'closing': '7100.00'},
+    });
+    expect(book.sections.first.lines.first.clearedDate, DateTime(2026, 10, 3));
+    await t.pumpWidget(_wrap(const CashBankBookScreen(), 'Society Admin', [
+      cashBankBookProvider.overrideWith((ref, key) async => book),
+    ]));
+    await t.pumpAndSettle();
+    expect(find.text('Cleared 3 Oct 2026'), findsOneWidget); // reconciled on the bank's date
+    expect(find.text('Not cleared'), findsOneWidget); // the other bank line; the cash line shows neither
+  });
+
   testWidgets('the invoice register lists each invoice with who generated it, and its totals', (t) async {
     _size(t, const Size(420, 2000));
     final reg = Register.fromJson<InvoiceRow>({
