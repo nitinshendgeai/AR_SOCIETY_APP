@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import func
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.core.dependencies import get_current_user, require_admin_committee, require_manager_above
+from app.core.dependencies import get_current_user, require_accounts_access, require_admin_committee, require_manager_above
 from app.core.tenant_scope import assert_society_access, resolve_create_society_id
 from app.utils.local_time import society_today
 from app.db.session import get_db
@@ -47,7 +47,7 @@ from app.modules.billing.services.bill_pdf import flat_label, member_name
 # (Treasurer, Secretary, Chairman…) and the Manager.
 from app.utils.money_input import MAX_NARRATION, MONEY
 
-router = APIRouter(prefix="/accounts", tags=["Accounts"], dependencies=[Depends(require_manager_above)])
+router = APIRouter(prefix="/accounts", tags=["Accounts"], dependencies=[Depends(require_accounts_access)])
 
 
 def _amount(v) -> str:
@@ -83,6 +83,17 @@ def _account_out(a: Account, balance: Optional[Decimal] = None) -> dict:
     if balance is not None:
         out["balance"] = _amount(balance)
         out["balance_dr_cr"] = dr_cr(balance)
+    return out
+
+
+def _voucher_for(v: Voucher, user: User, svc: "AccountsService", closed_years: frozenset = frozenset()) -> dict:
+    """The voucher, plus what THIS person may do with it: an accounts data-entry person corrects only their own entries
+    until they are approved, and never cancels."""
+    out = _voucher_out(v, closed_years)
+    entry_only = svc.is_entry_only(user)
+    out["needs_treasurer"] = svc.entered_by_accounts_entry(v)
+    out["you_can_cancel"] = not entry_only
+    out["you_can_edit"] = (not entry_only) or (v.created_by == user.id and v.approval_status in ("pending", "rejected"))
     return out
 
 
@@ -582,8 +593,9 @@ def day_book_pdf(society_id: UUID, voucher_type: Optional[str] = None,
 def create_voucher(data: VoucherCreate, request: Request, db: Session = Depends(get_db),
                    user: User = Depends(get_current_user)):
     assert_society_access(user, data.society_id)
-    v = AccountsService(db).create_manual_voucher(data.model_dump(), user, request)
-    return _voucher_out(v)
+    svc = AccountsService(db)
+    v = svc.create_manual_voucher(data.model_dump(), user, request)
+    return _voucher_for(v, user, svc)
 
 
 @router.get("/vouchers/{society_id}/pending-approvals")
@@ -597,7 +609,11 @@ def pending_voucher_approvals(society_id: UUID, db: Session = Depends(get_db), u
                     Voucher.is_cancelled == False)  # noqa: E712
             .order_by(Voucher.voucher_date, Voucher.created_at).all())
     others = svc.other_approver_exists(society_id, user.id) if rows else False
-    return [{**_voucher_out(v), "can_approve": svc.can_approve(v, user, others)} for v in rows]
+    by_entry = {c: svc.is_entry_only(creator) for c, creator in
+                {v.created_by: v.creator for v in rows if v.created_by and v.creator}.items()}
+    return [{**_voucher_out(v), "can_approve": svc.can_approve(v, user, others),
+             # entered by the accounts data-entry person: only the Committee Treasurer decides it
+             "needs_treasurer": bool(by_entry.get(v.created_by))} for v in rows]
 
 
 class ApprovePendingIn(BaseModel):
@@ -635,7 +651,7 @@ def get_voucher(voucher_id: UUID, db: Session = Depends(get_db), user: User = De
     svc = AccountsService(db)
     v = svc.get_voucher(voucher_id)
     assert_society_access(user, v.society_id)
-    out = _voucher_out(v, frozenset(svc.closed_years(v.society_id)))
+    out = _voucher_for(v, user, svc, frozenset(svc.closed_years(v.society_id)))
     out["documents"] = [document_out(d) for d in VoucherDocumentService(db).list_for(v.id)]
     return out
 
@@ -644,8 +660,11 @@ def get_voucher(voucher_id: UUID, db: Session = Depends(get_db), user: User = De
 def add_voucher_document(voucher_id: UUID, file: UploadFile = File(...), db: Session = Depends(get_db),
                          user: User = Depends(get_current_user)):
     """File a bill, receipt or photo against a voucher (PDF, JPG, PNG, WEBP or HEIC; up to 8 MB; ten a voucher)."""
-    v = AccountsService(db).get_voucher(voucher_id)
+    svc = AccountsService(db)
+    v = svc.get_voucher(voucher_id)
     assert_society_access(user, v.society_id)
+    if svc.is_entry_only(user):
+        svc.assert_entry_may_change(v, user)
     data = file.file.read(8 * 1024 * 1024 + 1)
     return document_out(VoucherDocumentService(db).add(v, file.filename, file.content_type, data, user))
 
@@ -665,6 +684,9 @@ def remove_voucher_document(document_id: UUID, db: Session = Depends(get_db), us
     svc = VoucherDocumentService(db)
     doc = svc.get(document_id)
     assert_society_access(user, doc.society_id)
+    accounts = AccountsService(db)
+    if accounts.is_entry_only(user):
+        accounts.assert_entry_may_change(accounts.get_voucher(doc.voucher_id), user)
     svc.remove(doc)
     return Response(status_code=204)
 
@@ -687,7 +709,7 @@ def update_voucher(voucher_id: UUID, data: VoucherUpdate, request: Request, db: 
     svc = AccountsService(db)
     assert_society_access(user, svc.get_voucher(voucher_id).society_id)
     v = svc.update_manual_voucher(voucher_id, data.model_dump(), user, request)
-    return _voucher_out(v, frozenset(svc.closed_years(v.society_id)))
+    return _voucher_for(v, user, svc, frozenset(svc.closed_years(v.society_id)))
 
 
 @router.post("/vouchers/{voucher_id}/cancel")

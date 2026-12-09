@@ -496,7 +496,8 @@ class AccountsService:
         vendor = self.vendor_in_society(data.get("vendor_id"), society_id)
         if vendor and vtype != "payment":
             raise HTTPException(422, "Only a payment can be made to a vendor")
-        requires_approval = keep_pending or vtype in ("payment", "journal")
+        entry_only = self.is_entry_only(user)           # the accounts data-entry person: every voucher waits for the Treasurer
+        requires_approval = keep_pending or entry_only or vtype in ("payment", "journal")
         posts_directly = (not keep_pending and requires_approval and vtype == "payment"
                           and self._posts_without_second_approver(society_id, user))
         voucher = self.build_voucher(
@@ -505,6 +506,8 @@ class AccountsService:
             vendor_id=vendor.id if vendor else None, user=user,
             approval_status="pending" if requires_approval and not posts_directly else "approved",
             approval_note=(approval_note if keep_pending and approval_note else
+                           "Entered by accounts data entry: waiting for the Committee Treasurer to approve"
+                           if entry_only else
                            "Posted directly: this society lets admin / committee payments skip the second approval"
                            if posts_directly else
                            "Manual voucher submitted for committee/admin approval" if requires_approval else None),
@@ -540,9 +543,54 @@ class AccountsService:
                         Permission.code == "admin_committee", User.id != user_id)
                 .first()) is not None
 
+    # ── The accounts data-entry person ────────────────────────────────────────
+    TREASURER_ROLE = "Committee Treasurer"
+    TREASURER_ONLY = ("Entries made by accounts data entry are approved by the Committee Treasurer only")
+
+    @staticmethod
+    def is_entry_only(user) -> bool:
+        """Holds the accounts data-entry permission without being admin or committee."""
+        from app.core.dependencies import _user_has_permission
+        return (user is not None and _user_has_permission(user, "accounts_entry")
+                and not _user_has_permission(user, "admin_committee"))
+
+    def entered_by_accounts_entry(self, voucher: Voucher) -> bool:
+        creator = self.db.get(User, voucher.created_by) if voucher.created_by else None
+        return creator is not None and self.is_entry_only(creator)
+
+    def active_treasurer_exists(self, society_id: UUID) -> bool:
+        from app.models.role import Role
+        from app.models.user import UserRole
+        return (self.db.query(User.id).join(UserRole, UserRole.user_id == User.id)
+                .join(Role, Role.id == UserRole.role_id)
+                .filter(User.society_id == society_id, User.is_active == True,  # noqa: E712
+                        Role.name == self.TREASURER_ROLE).first()) is not None
+
+    def treasurer_may_decide(self, society_id: UUID, user: User) -> bool:
+        """Who may approve or reject an accounts-entry person's voucher: the Committee Treasurer; or, only while the
+        society has no active Committee Treasurer, the Society Admin (so those entries never get stuck)."""
+        from app.core.dependencies import _user_has_permission
+        if self.TREASURER_ROLE in {ur.role.name for ur in user.user_roles if ur.role}:
+            return True
+        return _user_has_permission(user, "admin") and not self.active_treasurer_exists(society_id)
+
+    def _assert_treasurer_decides(self, voucher: Voucher, user: User) -> None:
+        if self.entered_by_accounts_entry(voucher) and not self.treasurer_may_decide(voucher.society_id, user):
+            raise HTTPException(403, self.TREASURER_ONLY)
+
+    def assert_entry_may_change(self, voucher: Voucher, user: User) -> None:
+        """An accounts-entry person corrects, and files documents on, only their own vouchers, and only until the
+        Treasurer has decided on them."""
+        if voucher.created_by != user.id:
+            raise HTTPException(403, "You can change only the entries you made")
+        if voucher.approval_status not in ("pending", "rejected"):
+            raise HTTPException(403, "This entry has been approved: ask the Treasurer or a manager to change it")
+
     def can_approve(self, voucher: Voucher, user: User, others_exist: Optional[bool] = None) -> bool:
         """Maker and checker are two people: whoever entered a voucher does not approve it, unless nobody else in
-        the society can (then the approval says so)."""
+        the society can (then the approval says so). An accounts-entry person's vouchers are the Treasurer's to decide."""
+        if self.entered_by_accounts_entry(voucher):
+            return self.treasurer_may_decide(voucher.society_id, user)
         if voucher.created_by != user.id:
             return True
         if others_exist is None:
@@ -554,6 +602,7 @@ class AccountsService:
         self._assert_manual(voucher, "approve")
         if voucher.approval_status != "pending":
             raise HTTPException(409, "Voucher is not pending approval")
+        self._assert_treasurer_decides(voucher, user)
         if not self.can_approve(voucher, user):
             raise HTTPException(403, "The person who entered a voucher can't approve it: another admin or "
                                      "committee member must")
@@ -602,6 +651,7 @@ class AccountsService:
         self._assert_manual(voucher, "reject")
         if voucher.approval_status != "pending":
             raise HTTPException(409, "Voucher is not pending approval")
+        self._assert_treasurer_decides(voucher, user)
         voucher.approval_status = "rejected"
         voucher.approval_note = reason
         self._audit(AuditAction.UPDATE, voucher, user, new_values={"approval_status": "rejected", "approval_note": reason})
@@ -746,6 +796,9 @@ class AccountsService:
         to another financial year; the version before the edit is kept."""
         voucher = self.get_voucher(voucher_id)
         self._assert_manual(voucher, "edit")
+        entry_edit = self.is_entry_only(user)
+        if entry_edit:
+            self.assert_entry_may_change(voucher, user)
         society_id, new_date = voucher.society_id, data["voucher_date"]
         check_voucher_date(new_date, society_today(self.db, society_id))
         self.assert_open(society_id, voucher.voucher_date)
@@ -774,13 +827,15 @@ class AccountsService:
         self._set_entries(voucher, lines)
         voucher.edited_at = datetime.utcnow()
         voucher.edited_by = user.id if user else None
-        if voucher.voucher_type in ("payment", "journal"):
+        if voucher.voucher_type in ("payment", "journal") or entry_edit or voucher.approval_status == "rejected":
             voucher.approval_status = "pending"
             voucher.submitted_at = datetime.utcnow()
             voucher.submitted_by = user.id if user else None
             voucher.approved_at = None
             voucher.approved_by = None
-            voucher.approval_note = "Edited voucher resubmitted for committee/admin approval"
+            voucher.approval_note = ("Edited entry resubmitted: waiting for the Committee Treasurer to approve"
+                                     if entry_edit or self.entered_by_accounts_entry(voucher)
+                                     else "Edited voucher resubmitted for committee/admin approval")
         self._audit(AuditAction.UPDATE, voucher, user, request,
                     old_values={"number": before["voucher_number"], "date": before["voucher_date"],
                                 "amount": before["amount"]},

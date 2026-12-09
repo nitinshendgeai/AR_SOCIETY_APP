@@ -198,6 +198,7 @@ user's roles against the `role_permissions` table:
 | `require_any_staff` | `any_staff` | + Security/Housekeeping/Technical Staff, Gym Trainer |
 | `require_any_member` | `any_member` | + Resident, Tenant |
 | `require_security` | `security` | Platform Admin, Society Admin, Committee, Manager, Security Supervisor, Security Staff |
+| `require_accounts_access` (and two smaller guards) | `accounts_entry` | no standard role: a society gives it to its own "Accounts entry" role |
 
 `require_platform_admin` is unaffected by the matrix — it checks the
 `is_superadmin` boolean flag on the user record directly, not a role grant.
@@ -282,3 +283,18 @@ All default users have `must_change_password = true` and `terms_accepted = false
 | Security Supervisor / Housekeeping Supervisor | `/supervisor` (SupervisorDashboardScreen) |
 | Security Staff / Housekeeping Staff / Technical Staff | `/staff` (StaffHomeScreen) |
 | Resident / Tenant | `/resident` (ResidentDashboardScreen) |
+
+### The Accounts entry role (`accounts_entry`)
+
+For the person who does the accounts data entry. The permission is narrower than Manager, which is why it exists: Manager and
+above would also open billing, residents and staff. A holder may enter vouchers, correct and file documents on their own entries
+until they are approved, view the Accounts area, Vendor Bills and Bank Reconciliation, and enter the Cheque and FD registers
+(plain records). They may not approve, reject, cancel, reverse, close a year, change the chart or any setting, record a vendor
+payment or invoice, or match, clear or book a bank row (those post to the books at once with no approval step).
+
+Every voucher they enter, receipts and contras included, is saved as *pending*, and only the **Committee Treasurer** can approve
+or reject it. While a society has no active Committee Treasurer, the Society Admin can. The guard is `require_accounts_access`
+(it reads everything under `/accounts` and writes only voucher entry, correction and documents); the Treasurer rule is in
+`AccountsService.can_approve` / `treasurer_may_decide`. To give a person this role: Users & Roles, open the role, tick **Accounts
+data entry** in the Permission Matrix and the screens Accounts, Vendor Bills, Bank Reconciliation, Cheque Register and FD
+Register in the Forms Matrix, then assign the role. Make sure one user holds **Committee Treasurer**.

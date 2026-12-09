@@ -157,6 +157,31 @@ Format: `[YYYY-MM-DD] type: description`
 
 ---
 
+## 2026-12-09 (Accounts entry role)
+
+### feat: an Accounts data-entry role whose entries the Committee Treasurer approves
+
+- **Why** - the person who does the accounts data entry should enter everything but approve nothing, and what they enter should be
+  checked by the Treasurer, not by any committee member.
+- **New permission "Accounts data entry"** (`accounts_entry`, migration `d1f3b5a7c9e2`). It is given to no standard role. It is narrower
+  than Manager: it does not open billing, residents, staff or anything else a Manager can reach.
+- **What it allows** - enter vouchers (receipt, payment, journal, contra); correct and file documents on *their own* entries until
+  they are approved; view the whole Accounts area (ledgers, day book, cash and bank book, registers, reports), the Vendor Bills and
+  the Bank Reconciliation; enter and edit the Cheque register and the FD register (plain records that post nothing to the books).
+- **What it does not allow** - approve or reject, cancel or reverse a voucher, close or reopen a year, change the chart of accounts or
+  any setting, record a vendor payment or invoice, match, clear or book a bank row, or post a petty-cash or recurring entry. Vendor
+  payments and bank booking post to the books at once with no approval step, so they stay with Manager and above.
+- **Treasurer approval** - every voucher the role enters, receipts and contras too, waits as *pending*. Only a user with the role
+  **Committee Treasurer** can approve or reject it; the Society Admin and the other committee members cannot. If the society has no
+  active Committee Treasurer, the Society Admin can, so entries never get stuck. Approving all waiting payments skips them for anyone
+  but the Treasurer. A rejected entry goes back to the Treasurer when he corrects it.
+- **App** - the Approvals screen says "waiting for the Committee Treasurer"; the voucher sheet hides Edit and Cancel where he may not
+  use them; the saved message names the Treasurer.
+- **To set it up** (Users & Roles, as the Society Admin): open the **Accounts entry** role, tick the permission **Accounts data entry**,
+  and tick the screens **Accounts**, **Vendor Bills**, **Bank Reconciliation**, **Cheque Register** and **FD Register**; then give
+  the role to the person. Make sure one user has the role **Committee Treasurer**.
+- Tests: `backend/tests/accounts/test_accounts_entry.py` (20), `mobile/test/registers_test.dart` (4 new).
+
 ## 2026-12-05 (Accounts Agent: the accounting skill)
 
 ### feat: the agent sorts an entry the person gives it, or asks, or says where it belongs

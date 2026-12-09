@@ -715,12 +715,13 @@ class _VoucherSheetState extends ConsumerState<_VoucherSheet> {
               icon: const Icon(Icons.ios_share_rounded, size: 18),
               label: const Text('Share'),
             ),
-            if (v.canEdit) ...[
+            if (v.canEdit && v.youCanEdit)
               OutlinedButton.icon(
                 onPressed: _busy ? null : () => _edit(v),
                 icon: const Icon(Icons.edit_outlined, size: 18),
                 label: const Text('Edit'),
               ),
+            if (v.canEdit && v.youCanCancel) ...[
               OutlinedButton.icon(
                 style: OutlinedButton.styleFrom(foregroundColor: AppTheme.error),
                 onPressed: _busy ? null : () => _cancel(v),

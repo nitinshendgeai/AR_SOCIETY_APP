@@ -5,14 +5,15 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_admin_committee
+from app.core.dependencies import get_current_user, require_admin_committee_or_accounts_entry
 from app.db.session import get_db
 from app.models.user import User
 from app.modules.cheque_register.schemas.cheque import ActionIn, BookIn, BookOut, ChequeIn, ChequeOut, RegisterOut
 from app.modules.cheque_register.services.cheque_service import ChequeService
 
 router = APIRouter(prefix="/cheques", tags=["Cheque register"])
-_deps = [Depends(require_admin_committee)]
+# The committee, and the accounts-entry person: these two registers are plain records and post nothing to the books
+_deps = [Depends(require_admin_committee_or_accounts_entry)]
 _DIR = "^(issued|received)$"
 
 

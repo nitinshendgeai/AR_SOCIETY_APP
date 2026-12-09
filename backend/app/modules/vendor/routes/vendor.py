@@ -15,7 +15,7 @@ from app.db.session import get_db
 from app.core.dependencies import (
     get_current_user, require_roles,
     require_admin_committee, require_supervisor_above, require_any_member,
-    require_manager_above,
+    require_manager_above, require_manager_above_or_accounts_entry,
 )
 from app.models.user import User
 from app.modules.vendor.models.vendor import (
@@ -32,6 +32,8 @@ admin_committee = require_admin_committee
 staff_above     = require_supervisor_above
 any_member      = require_any_member
 manager_above   = require_manager_above
+# READ-ONLY routes the Vendor Bills screen needs: also open to the accounts-entry person, who may look but not record a payment
+manager_or_entry_read = require_manager_above_or_accounts_entry
 
 
 def _vendor_out(v) -> dict:
@@ -697,7 +699,7 @@ def tds_register(society_id: UUID, from_date: Optional[date] = None, to_date: Op
 
 
 @router.get("/{vendor_id}")
-def get_vendor(vendor_id: UUID, db: Session = Depends(get_db), user: User = Depends(manager_above)):
+def get_vendor(vendor_id: UUID, db: Session = Depends(get_db), user: User = Depends(manager_or_entry_read)):
     return _vendor_out(VendorService_(db).get_vendor(vendor_id, user))
 
 @router.patch("/{vendor_id}")
@@ -712,7 +714,7 @@ def delete_vendor(vendor_id: UUID, request: Request, db: Session = Depends(get_d
 
 @router.get("/society/{society_id}")
 def list_vendors(society_id: UUID, skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=500),
-                 db: Session = Depends(get_db), user: User = Depends(manager_above)):
+                 db: Session = Depends(get_db), user: User = Depends(manager_or_entry_read)):
     assert_society_access(user, society_id)
     return [_vendor_out(v) for v in VendorService_(db).list_vendors(society_id, skip, limit)]
 
@@ -836,11 +838,11 @@ def create_invoice(data: VendorInvoiceCreate, db: Session = Depends(get_db),
     return _invoice_out(VendorService_(db).create_vendor_invoice(data.model_dump(), user))
 
 @router.get("/invoices/{inv_id}")
-def get_invoice(inv_id: UUID, db: Session = Depends(get_db), user: User = Depends(manager_above)):
+def get_invoice(inv_id: UUID, db: Session = Depends(get_db), user: User = Depends(manager_or_entry_read)):
     return _invoice_out(VendorService_(db).get_vendor_invoice(inv_id, user))
 
 @router.get("/invoices/{inv_id}/pdf")
-def invoice_pdf(inv_id: UUID, db: Session = Depends(get_db), user: User = Depends(manager_above)):
+def invoice_pdf(inv_id: UUID, db: Session = Depends(get_db), user: User = Depends(manager_or_entry_read)):
     """The vendor bill to print: vendor, amounts with GST and TDS, payments made, and signature lines."""
     from app.models.society import Society
     from app.modules.vendor.services.vendor_bill_pdf import render_vendor_bill_pdf
@@ -853,7 +855,7 @@ def invoice_pdf(inv_id: UUID, db: Session = Depends(get_db), user: User = Depend
 @router.get("/invoices/{inv_id}/payment-preview")
 def payment_preview(inv_id: UUID, amount: Decimal = Query(..., gt=0, max_digits=12, decimal_places=2),
                     paid_date: date = Query(default_factory=date.today),
-                    db: Session = Depends(get_db), user: User = Depends(manager_above)):
+                    db: Session = Depends(get_db), user: User = Depends(manager_or_entry_read)):
     """The TDS a payment would carry, from the vendor's type and section, so it is shown before it is made."""
     return VendorService_(db).payment_preview(inv_id, amount, paid_date, user)
 
@@ -867,7 +869,7 @@ def record_payment(inv_id: UUID, data: RecordPaymentRequest, db: Session = Depen
 
 @router.get("/invoices/{inv_id}/payments")
 def invoice_payments(inv_id: UUID, db: Session = Depends(get_db),
-                     user: User = Depends(manager_above)):
+                     user: User = Depends(manager_or_entry_read)):
     inv = VendorService_(db).get_vendor_invoice(inv_id, user)
     return _invoice_out(inv)["payments"]
 
@@ -919,14 +921,14 @@ def cancel_invoice(inv_id: UUID, data: CancelInvoiceRequest, db: Session = Depen
 
 
 @router.get("/invoices/vendor/{vendor_id}")
-def vendor_invoices(vendor_id: UUID, db: Session = Depends(get_db), user: User = Depends(manager_above)):
+def vendor_invoices(vendor_id: UUID, db: Session = Depends(get_db), user: User = Depends(manager_or_entry_read)):
     return [_invoice_out(i) for i in VendorService_(db).get_vendor_invoices(vendor_id, user)]
 
 @router.get("/invoices/society/{society_id}")
 def list_society_invoices(
     society_id: UUID, is_paid: Optional[bool] = None,
     skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=500), db: Session = Depends(get_db),
-    user: User = Depends(manager_above),
+    user: User = Depends(manager_or_entry_read),
 ):
     assert_society_access(user, society_id)
     rows = VendorService_(db).list_invoices_by_society(society_id, is_paid=is_paid, skip=skip, limit=limit)

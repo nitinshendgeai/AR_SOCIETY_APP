@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_admin_committee
+from app.core.dependencies import get_current_user, require_admin_committee_or_accounts_entry
 from app.db.session import get_db
 from app.models.user import User
 from app.modules.fd_register.schemas.fd import (
@@ -14,7 +14,8 @@ from app.modules.fd_register.schemas.fd import (
 from app.modules.fd_register.services.fd_service import FdService
 
 router = APIRouter(prefix="/fixed-deposits", tags=["Fixed deposit register"])
-_deps = [Depends(require_admin_committee)]
+# The committee, and the accounts-entry person: these two registers are plain records and post nothing to the books
+_deps = [Depends(require_admin_committee_or_accounts_entry)]
 
 
 @router.post("", response_model=FdOut, status_code=201, dependencies=_deps)

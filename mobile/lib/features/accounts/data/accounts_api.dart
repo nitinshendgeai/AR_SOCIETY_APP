@@ -288,6 +288,14 @@ class Voucher {
   /// Only on the list of vouchers waiting for approval: may the signed-in person approve this one? (Not their own
   /// entry, unless nobody else could.)
   final bool canApprove;
+
+  /// Entered by the accounts data-entry person: only the Committee Treasurer decides it (on the approvals list).
+  final bool needsTreasurer;
+
+  /// What the signed-in person may do with this voucher (an accounts data-entry person corrects only their own
+  /// unapproved entries and never cancels). The server decides; true when it says nothing.
+  final bool youCanEdit;
+  final bool youCanCancel;
   final DateTime? editedAt;
   final String? editedByName;
 
@@ -324,6 +332,9 @@ class Voucher {
     this.approvedAt,
     this.approvalNote,
     this.canApprove = true,
+    this.needsTreasurer = false,
+    this.youCanEdit = true,
+    this.youCanCancel = true,
     this.editedAt,
     this.editedByName,
     this.revisions = const [],
@@ -357,6 +368,9 @@ class Voucher {
         approvedAt: parseStampOrNull(j['approved_at']),
         approvalNote: j['approval_note'] as String?,
         canApprove: j['can_approve'] as bool? ?? true,
+        needsTreasurer: j['needs_treasurer'] as bool? ?? false,
+        youCanEdit: j['you_can_edit'] as bool? ?? true,
+        youCanCancel: j['you_can_cancel'] as bool? ?? true,
         editedAt: parseStampOrNull(j['edited_at']),
         editedByName: j['edited_by_name'] as String?,
         revisions: (j['revisions'] as List? ?? const [])
