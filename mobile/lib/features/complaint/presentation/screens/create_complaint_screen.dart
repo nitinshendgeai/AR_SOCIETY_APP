@@ -65,6 +65,13 @@ class _CreateComplaintScreenState
       flatId = resident.flatId;
     }
 
+    // The shortcut on the dashboard opens this form without a society, so fall back to the one the user is in.
+    final societyId = widget.societyId.isNotEmpty ? widget.societyId : (currentUser?.societyId ?? '');
+    if (societyId.isEmpty) {
+      setState(() => _errorMessage = 'Your account is not linked to a society yet — contact your society admin.');
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -75,7 +82,7 @@ class _CreateComplaintScreenState
       'description': _descCtrl.text.trim(),
       'category': _selectedCategory!.name,
       'priority': _selectedPriority.name,
-      'society_id': widget.societyId,
+      'society_id': societyId,
       if (flatId != null) 'flat_id': flatId,
     };
 
