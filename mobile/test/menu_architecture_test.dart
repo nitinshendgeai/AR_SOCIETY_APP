@@ -58,7 +58,7 @@ void main() {
           "Manager's Checklist", 'Checklist Templates', 'Stores', 'Lights check', 'Gym attendance', 'Vendors & Work', 'Vendor Master',
         ],
         'Finance & Maintenance': [
-          'Maintenance Billing', 'Maintenance Elements', 'Online Payments', 'Defaulters', 'Advance Report', 'Vendor Bills', 'Bank Reconciliation', 'Special Levy', 'Dues Recovery', 'FD Register', 'Cheque Register',
+          'Maintenance Billing', 'Maintenance Elements', 'Online Payments', 'Defaulters', 'Advance Report', 'Vendor Bills', 'Special Levy', 'Dues Recovery', 'FD Register', 'Cheque Register',
         ],
         'Accounts & Financial Reports': [
           'Accounts', 'Day Book', 'Cash & Bank Book', "Members' Ledger", 'Financial Statements', 'Registers',
@@ -74,7 +74,7 @@ void main() {
 
     test('no duplicate labels, routes or icons; every item has a route', () {
       final items = [for (final c in appMenuCategories) ...c.items];
-      expect(items.length, 60); // the Accounts group lists the main books and reports; the Gym's attendance book was added
+      expect(items.length, 59); // Bank Reconciliation is only under Accounts (Books), not also in Finance & Maintenance
       expect(items.map((i) => i.label).toSet().length, items.length, reason: 'duplicate label');
       expect(items.map((i) => i.route).toSet().length, items.length, reason: 'duplicate route');
       expect(items.map((i) => i.icon.codePoint).toSet().length, items.length, reason: 'duplicate icon');
@@ -117,7 +117,7 @@ void main() {
         'Accounts & Financial Reports', 'Administration & Settings',
       ]);
       expect(t['Administration & Settings'], contains('Users & Roles'));
-      expect(t.values.expand((x) => x).length, 55);
+      expect(t.values.expand((x) => x).length, 54);
     });
 
     test('Committee has no Users, Permission Matrix or Forms Matrix', () {

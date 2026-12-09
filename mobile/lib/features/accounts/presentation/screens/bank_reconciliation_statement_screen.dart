@@ -396,6 +396,21 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
           Text(
               'Any bank\'s PDF (downloaded from net banking) or a CSV. It is read, checked, matched with your books and compared with the balance below.',
               style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
+          const SizedBox(height: 10),
+          // Step two: reconcile automatically what can only mean one entry; the rest is done by hand.
+          FilledButton.icon(
+            key: const ValueKey('auto-reconcile'),
+            onPressed: _busy ? null : () => _autoMatch(societyId),
+            icon: const Icon(Icons.auto_fix_high_rounded),
+            label: const Text('Auto reconcile'),
+          ),
+          const SizedBox(height: 4),
+          Text(
+              'Matches each bank row that can only be one entry of your books: same amount and side, and the same cheque '
+              'no. / UTR, or the only such entry within 3 days. Anything doubtful is left for you: tick lines below and '
+              'Mark cleared with the bank\'s date, or tick both sides on the Match tab.',
+              key: const ValueKey('auto-reconcile-hint'),
+              style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
         ]),
       );
 

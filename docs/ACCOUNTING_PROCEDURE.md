@@ -74,8 +74,8 @@ the bank ledger with the day the bank cleared it leaves the **Bank Reconciliatio
     Less:  deposits not yet cleared
     Balance as per the bank statement
 
-**One Bank Reconciliation.** There is a single Bank Reconciliation screen, under Accounts; the menu's *Finance &
-Maintenance → Bank Reconciliation* opens it too. (An older Billing screen that only matched bank credits to residents'
+**One Bank Reconciliation.** There is a single Bank Reconciliation screen and a single way in: *Accounts → Books → Bank
+Reconciliation* (Gateway key **K**). It is not listed under *Finance & Maintenance*. (An older Billing screen that only matched bank credits to residents'
 online payments has been removed: a resident's online payment is posted to the bank ledger when it is submitted, so it is
 already one of the deposits this screen reconciles, and clearing it here confirms the payment.)
 
@@ -101,6 +101,9 @@ already one of the deposits this screen reconciles, and clearing it here confirm
   date (the bank had the money; the books recorded it later), so a past date reconciles as it stood.
 
 **In the app:** *Accounts → Books → Bank Reconciliation* (Gateway of Accounts: **K**). Choose the bank account and the date.
+On the *Statement* tab: **Upload bank statement**, then **Auto reconcile** (it matches every row that can only be one entry
+of the books, by the rules above, and says how many it left). What is left is done by hand: tick lines and **Mark cleared**
+with the bank's date, open a bank row and pick the suggested entry, or tick both sides on the *Match* tab.
 *Statement* shows the Bank Reconciliation Statement; tick the payments and deposits the bank's statement shows and
 *Mark cleared* with the day the bank cleared them. *Bank rows* imports the bank's CSV, lists its rows (credits and debits)
 for that account and matches each to a line of the books (*Match*), or *Auto-match* the unambiguous ones; a row that is not
