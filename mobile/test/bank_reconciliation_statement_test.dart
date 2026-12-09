@@ -662,6 +662,18 @@ void main() {
     expect(find.byKey(const ValueKey('line-OPENING/280926/AB12')), findsOneWidget);
   });
 
+  testWidgets('Auto reconcile is a button on the Statement tab and says what it did and what it left', (t) async {
+    _phone(t);
+    final api = _FakeApi();
+    await t.pumpWidget(_screen(api));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('auto-reconcile-hint')), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('auto-reconcile')));
+    await t.pumpAndSettle();
+    expect(api.autoMatched, 1);
+    expect(find.text('2 matched on their own · 1 left for you'), findsOneWidget);
+  });
+
   testWidgets('without a bank ledger there is nothing to reconcile and it says how to start', (t) async {
     _phone(t);
     await t.pumpWidget(_screen(_FakeApi(), ledgers: const []));

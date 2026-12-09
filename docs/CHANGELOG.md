@@ -2,6 +2,17 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-09 (Bank reconciliation: one way in, Auto reconcile button)
+
+### fix: a single menu entry, and auto / manual reconciliation on the Statement tab
+
+- Bank Reconciliation is opened only from **Accounts → Books → Bank Reconciliation** (Gateway key K); the duplicate
+  entry under *Finance & Maintenance* is removed. The old addresses still open it.
+- The *Statement* tab has an **Auto reconcile** button under *Upload bank statement*: it matches every bank row that can
+  only be one entry of the books (same amount and side, and the same cheque no. / UTR, or the only such entry within 3
+  days) and says how many it left. The manual ways stay: tick and *Mark cleared*, pick a suggestion on a bank row, or tick
+  both sides on the *Match* tab.
+
 ## 2026-12-08 (Billing: interest follows the days each part of a bill was unpaid)
 
 ### fix: a bill paid late carries interest for the days it was late; a part payment stops interest on that part
