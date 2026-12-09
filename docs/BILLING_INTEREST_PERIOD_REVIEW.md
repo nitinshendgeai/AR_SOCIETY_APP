@@ -41,3 +41,7 @@ The L-CHG-INT-02 finding reads the bill's own interest working and says whether 
 2. If it should stop at the bill date: change `calculate()`/`_add_arrears()` to use the bill's date for the interest period. Then check `arrears_interest_upto`, so the next bill neither double-counts nor skips any days.
 3. If the generation date is intended: print the interest period clearly on the bill. The agent can then be configured to bound interest by the working's own end date.
 4. Decide whether bills already issued need a credit note. That is a committee decision, and the change must go through Billing with its normal approvals.
+
+## Update 2026-12-08: late payments
+
+Separate from the question above (where a back-dated bill's interest stops), the committee decided that interest follows the society's configuration for **late payments** too. `MaintenanceCalculator._bill_interest` now works the interest on each earlier bill over the days each part was unpaid: a payment lowers the principal from the day it was received, and a bill that was paid late (and so is no longer outstanding) carries interest for the days between its due date (plus grace) and its payment, on the next bill generated. Bills settled before the flat's previous bill was made are not charged back. The question of the generation date versus the bill date is unchanged and still open.
