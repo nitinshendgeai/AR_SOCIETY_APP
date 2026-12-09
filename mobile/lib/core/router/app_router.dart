@@ -1,5 +1,6 @@
 import 'package:ar_society_app/core/navigation/menu_hub_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:ar_society_app/core/router/route_error_screen.dart';
 import 'package:ar_society_app/features/visitor/domain/entities/visitor_entities.dart' show VisitorEntity;
 import 'package:ar_society_app/features/automation/presentation/screens/automation_screen.dart';
 import 'package:ar_society_app/features/certificates/presentation/screens/certificates_screen.dart';
@@ -1304,8 +1305,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
     ],
-    errorBuilder: (context, state) =>
-        Scaffold(body: Center(child: Text('Route not found: ${state.uri}'))),
+    errorBuilder: (context, state) {
+      final auth = authState;
+      return RouteErrorScreen(
+        location: state.uri.toString(),
+        error: state.error,
+        home: auth is AuthAuthenticated ? userRoleHome(auth.user) : AppRoutes.login,
+        onSignInAgain: () => ref.read(authProvider.notifier).logout(),
+      );
+    },
   );
 
   ref.onDispose(() {
