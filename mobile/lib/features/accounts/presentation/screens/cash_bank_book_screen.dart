@@ -116,7 +116,7 @@ class _CashBankBookScreenState extends ConsumerState<CashBankBookScreen> {
                       child: Column(children: [
                         for (final (i, l) in s.lines.indexed) ...[
                           if (i > 0) const Divider(height: 1),
-                          _LineTile(line: l, onTap: () => showVoucherSheet(context, l.voucherId)),
+                          _LineTile(line: l, isBank: !s.isCash, onTap: () => showVoucherSheet(context, l.voucherId)),
                         ],
                       ]),
                     ),
@@ -185,6 +185,14 @@ class _SectionTable extends StatelessWidget {
             cell: (l) => EnteredBy(l.approvedBy ?? (l.isAuto ? 'Auto-posted' : null))),
         AppDataColumn.text('Receipts', (l) => inr(l.receipt), numeric: true, width: 120, sortKey: (l) => l.receipt),
         AppDataColumn.text('Payments', (l) => inr(l.payment), numeric: true, width: 120, sortKey: (l) => l.payment),
+        // A bank line the bank reconciliation has cleared shows the bank's date (cash has no bank)
+        if (!section.isCash)
+          AppDataColumn(
+            label: 'Bank cleared',
+            width: 130,
+            sortKey: (l) => l.clearedDate,
+            cell: (l) => _ClearedText(l.clearedDate),
+          ),
         AppDataColumn(
           label: 'Balance',
           numeric: true,
@@ -196,10 +204,27 @@ class _SectionTable extends StatelessWidget {
   }
 }
 
+/// "Cleared 3 Oct 2026" (green) for a bank line the bank reconciliation has cleared, else "Not cleared".
+class _ClearedText extends StatelessWidget {
+  final DateTime? cleared;
+  const _ClearedText(this.cleared);
+
+  @override
+  Widget build(BuildContext context) {
+    final d = cleared;
+    return Text(d == null ? 'Not cleared' : 'Cleared ${formatAccountsDate(d)}',
+        style: TextStyle(
+            fontSize: 12.5,
+            fontWeight: d == null ? FontWeight.w400 : FontWeight.w600,
+            color: d == null ? AppTheme.textTertiary : AppTheme.success));
+  }
+}
+
 class _LineTile extends StatelessWidget {
   final BookLine line;
+  final bool isBank;
   final VoidCallback onTap;
-  const _LineTile({required this.line, required this.onTap});
+  const _LineTile({required this.line, required this.onTap, this.isBank = false});
 
   @override
   Widget build(BuildContext context) {
@@ -218,6 +243,7 @@ class _LineTile extends StatelessWidget {
                   style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
               Text('Entered by ${line.enteredBy ?? '—'}${line.approvedBy != null ? ' · Approved by ${line.approvedBy}' : line.isAuto ? ' · Auto-posted' : ''}',
                   style: TextStyle(fontSize: 12, color: AppTheme.textTertiary)),
+              if (isBank) ...[const SizedBox(height: 2), _ClearedText(line.clearedDate)],
             ]),
           ),
           const SizedBox(width: 10),

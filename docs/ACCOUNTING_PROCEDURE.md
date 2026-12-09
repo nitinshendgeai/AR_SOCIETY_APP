@@ -104,6 +104,13 @@ already one of the deposits this screen reconciles, and clearing it here confirm
 On the *Statement* tab: **Upload bank statement**, then **Auto reconcile** (it matches every row that can only be one entry
 of the books, by the rules above, and says how many it left). What is left is done by hand: tick lines and **Mark cleared**
 with the bank's date, open a bank row and pick the suggested entry, or tick both sides on the *Match* tab.
+On the *Match* tab each grid has its own search box (the entries of your books by amount, voucher, name or cheque no.; the
+bank rows by amount, description or UTR), so you can find the two sides separately and tick them.
+
+**The bank book shows the result.** In *Accounts → Cash & Bank Book*, each line of a bank account shows **Cleared <the
+bank's date>** once it is reconciled (matched, ticked, auto-reconciled or recorded from a bank row), and **Not cleared**
+until then; *Undo* turns it back to Not cleared. The bank's ledger account shows the same date (`cleared_date` on each
+line of `GET /accounts/ledgers/{id}/statement` and `GET /accounts/registers/cash-bank/{society_id}`).
 *Statement* shows the Bank Reconciliation Statement; tick the payments and deposits the bank's statement shows and
 *Mark cleared* with the day the bank cleared them. *Bank rows* imports the bank's CSV, lists its rows (credits and debits)
 for that account and matches each to a line of the books (*Match*), or *Auto-match* the unambiguous ones; a row that is not

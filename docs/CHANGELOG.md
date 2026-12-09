@@ -2,6 +2,16 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-09 (Bank reconciliation: a search in each grid, cleared dates in the bank book)
+
+### feat: find each side separately, and see what is reconciled in the Cash & Bank Book
+
+- The *Match* tab has a **search box in each grid**: entries of the books (amount, voucher, name, cheque no.) and bank
+  rows (amount, description, UTR) are searched separately, so the two sides of a manual match can each be found.
+- The **Cash & Bank Book** shows, on each bank line, **Cleared <date>** once the bank reconciliation has cleared it (on
+  the bank's date) and **Not cleared** until then; Undo turns it back. Cash lines show nothing. The bank's ledger
+  account carries the same `cleared_date`.
+
 ## 2026-12-09 (App: a page that cannot be opened now says why)
 
 ### fix: the "Route not found" screen shows the address and the reason, with a "Go to my home" button

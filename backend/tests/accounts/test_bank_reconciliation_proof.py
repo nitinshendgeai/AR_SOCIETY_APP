@@ -262,3 +262,36 @@ def test_equal_balances_are_not_reconciled_while_bank_items_wait_to_be_recorded(
         assert client.post(f"{API}/bank-reconciliation/{sid}/rows/{r['id']}/book", json={"account_id": ledger["id"]},
                            headers=h).status_code == 200
     assert _brs_with(client, h, sid, bank, "2026-10-31", "100000")["status"] == "reconciled"
+
+
+# ── the bank book shows what the reconciliation cleared ──────────────────────
+
+def test_the_bank_book_shows_each_line_cleared_on_the_banks_date_once_reconciled(client, db):
+    from tests.accounts.test_bank_reconciliation_books import _clear, _entry_id
+    society, _f, admin, _m, L = _books(client, db, "bp10")
+    h, sid, bank = admin["headers"], str(society.id), L["bank"]["id"]
+    dep = _deposit(client, h, sid, L, 5000, "2026-10-01")
+    chq = _cheque(client, h, sid, L, 2000, "2026-10-05")
+    brs = _brs(client, h, sid, "2026-10-31", bank)
+    _clear(client, h, sid, [_entry_id(brs, dep["voucher_number"])], "2026-10-03")
+
+    def book():
+        r = client.get(f"{API}/registers/cash-bank/{sid}", params={"account_id": bank}, headers=h)
+        assert r.status_code == 200, r.text
+        (section,) = r.json()["sections"]
+        return {l["voucher_number"]: l["cleared_date"] for l in section["lines"]}
+
+    assert book() == {dep["voucher_number"]: "2026-10-03", chq["voucher_number"]: None}   # reconciled / not yet
+    led = client.get(f"{API}/ledgers/{bank}/statement", headers=h)
+    assert led.status_code == 200, led.text                                # the bank's own ledger account says the same
+    assert {l["voucher_number"]: l["cleared_date"] for l in led.json()["lines"]} == book()
+    # taking the clearing back shows it as not cleared again
+    back = client.post(f"{API}/bank-reconciliation/{sid}/unclear", headers=h,
+                       json={"entry_ids": [_cleared_entry(client, h, sid, bank, dep["voucher_number"])]})
+    assert back.status_code == 200, back.text
+    assert book() == {dep["voucher_number"]: None, chq["voucher_number"]: None}
+
+
+def _cleared_entry(client, h, sid, bank, voucher_number):
+    cleared = client.get(f"{API}/bank-reconciliation/{sid}/cleared", params={"account_id": bank}, headers=h).json()
+    return next(c["entry_id"] for c in cleared if c["voucher_number"] == voucher_number)

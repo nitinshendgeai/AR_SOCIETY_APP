@@ -679,6 +679,33 @@ void main() {
     expect(find.text('2 matched on their own · 1 left for you'), findsOneWidget);
   });
 
+  testWidgets('Match tab: each grid has its own search, and it filters only its own list', (t) async {
+    _phone(t);
+    StatementRow bankRow(String id, String description) => StatementRow.fromJson({
+          'id': id, 'txn_date': '2026-10-20', 'description': description, 'amount': '2000.00', 'direction': 'debit',
+          'bank_account_id': 'sbi', 'match_status': 'unmatched',
+        });
+    await t.pumpWidget(_screen(_FakeApi(rowList: [bankRow('ra', 'NEFT ASHA KULKARNI'), bankRow('rb', 'CHQ PAID 555')])));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Match'));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('entry-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey('row-search')), findsOneWidget);
+
+    await t.enterText(find.byKey(const ValueKey('row-search')), 'asha');
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('match-row-ra')), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-row-rb')), findsNothing);
+    expect(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0007')), findsOneWidget); // the books are not filtered
+    expect(find.byKey(const ValueKey('match-entry-e-RV/2026-27/0012')), findsOneWidget);
+
+    await t.enterText(find.byKey(const ValueKey('entry-search')), 'RV/2026');
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('match-entry-e-RV/2026-27/0012')), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0007')), findsNothing);
+    expect(find.byKey(const ValueKey('match-row-ra')), findsOneWidget); // the bank rows keep their own search
+  });
+
   testWidgets('without a bank ledger there is nothing to reconcile and it says how to start', (t) async {
     _phone(t);
     await t.pumpWidget(_screen(_FakeApi(), ledgers: const []));
