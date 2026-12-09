@@ -65,12 +65,9 @@ class _CreateComplaintScreenState
       flatId = resident.flatId;
     }
 
-    // The shortcut on the dashboard opens this form without a society, so fall back to the one the user is in.
+    // The shortcut on the dashboard opens this form without a society. Use the user's own when there is one; if the
+    // phone does not know it either, leave it out and the server works it out from the account (a resident's flat).
     final societyId = widget.societyId.isNotEmpty ? widget.societyId : (currentUser?.societyId ?? '');
-    if (societyId.isEmpty) {
-      setState(() => _errorMessage = 'Your account is not linked to a society yet — contact your society admin.');
-      return;
-    }
 
     setState(() {
       _isLoading = true;
@@ -82,7 +79,7 @@ class _CreateComplaintScreenState
       'description': _descCtrl.text.trim(),
       'category': _selectedCategory!.name,
       'priority': _selectedPriority.name,
-      'society_id': societyId,
+      if (societyId.isNotEmpty) 'society_id': societyId,
       if (flatId != null) 'flat_id': flatId,
     };
 
