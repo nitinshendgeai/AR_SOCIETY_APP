@@ -34,18 +34,22 @@ refreshed every 15 seconds).
 4. Tokens FCM reports as unregistered (app uninstalled, browser data cleared)
    are switched off. Signing out unregisters the device.
 
-## The visitor ring
+## The visitor alert
 
 A visitor at the gate is an **urgent** push (`NotificationService.send(..., urgent=True)`), which the app answers
 differently from the ordinary chime:
 
-- **App closed or in the background (Android):** the push goes to the `visitor_alerts` notification channel at top
-  priority with a ring sound (`mobile/android/app/src/main/res/raw/visitor_ring.wav`, a double ring, about 3.4 s),
-  vibration and lock-screen visibility. The channel is created in `MainActivity.kt` when the app starts; Android takes
-  sound and importance from the channel, so the id (`URGENT_CHANNEL_ID` in `push_service.py`) must match. The user's own
-  channel settings win once it exists (Settings → Apps → DUX OS → Notifications → Visitor at the gate), so changing the
-  sound later needs a new channel id. A phone on silent or Do Not Disturb stays quiet; that is the phone's setting.
-- **App open:** Android shows nothing for a push in the foreground, so the app rings itself (the same sound, repeated
+- **App closed or in the background (Android):** the push goes to the `visitor_alerts_v2` notification channel at top
+  priority (a heads-up notification) with **the phone's own default notification tone**, played as a notification at the
+  volume the person set for notifications, the phone's standard vibration, and lock-screen visibility. It is not a
+  bundled ring sound and not a ringtone: it follows whatever tone the person chose in the phone's settings. The channel is
+  created in `MainActivity.kt` when the app starts; Android takes sound and importance from the channel, so the id
+  (`URGENT_CHANNEL_ID` in `push_service.py`) must match. The user's own channel settings win once it exists (Settings → Apps →
+  DUX OS → Notifications → Visitor at the gate), so changing the sound later needs a new channel id; that is why the
+  first channel, `visitor_alerts`, which had a bundled 3.4 s ring, was replaced by `_v2` and is deleted at start-up. For
+  phones older than Android 8 (no channels) the push asks for the default sound. A phone on silent or Do Not Disturb
+  stays quiet; that is the phone's setting.
+- **App open:** Android shows nothing for a push in the foreground, so the app plays the same tone itself (repeated
   up to 3 times, plus a buzz) and puts a blocking alert on screen with **Review** (opens the approvals) and **Later**.
 - **Web app (browser):** a browser cannot ring for a push notification, so the open page rings itself
   (`web/visitor_ring.wav`, played by `web_ring_web.dart`), with the same alert. This works while the tab is open,

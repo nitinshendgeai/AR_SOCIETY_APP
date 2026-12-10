@@ -97,9 +97,11 @@ def test_visitor_at_the_gate_is_pushed_to_the_flat_residents_devices(client, db,
     assert "John Visitor (guest) is at the gate for Tower B-302" in m["notification"]["body"]
     assert m["data"] == {"module": "visitor", "entity_id": r.json()["id"], "route": "/visitors/pending",
                          "urgent": "1"}
-    # Android: the ring-style channel at top priority, not the default chime
+    # Android: the visitor channel (the phone's standard notification tone) at top priority; `sound` is for phones too old
+    # for channels
     assert m["android"]["priority"] == "high"
-    assert m["android"]["notification"]["channel_id"] == "visitor_alerts"
+    assert m["android"]["notification"]["channel_id"] == "visitor_alerts_v2"
+    assert m["android"]["notification"]["sound"] == "default"
     assert m["android"]["notification"]["notification_priority"] == "PRIORITY_MAX"
     assert m["webpush"]["fcm_options"]["link"] == "https://society.duxos.in/#/visitors/pending"
     # Web: delivered at once and kept on screen until answered (a browser cannot ring for a push)
@@ -122,16 +124,20 @@ def test_other_pushes_keep_the_default_chime(client, db, fcm):
     assert m["android"]["notification"] == {"sound": "default"}
 
 
-def test_the_ring_channel_and_sound_exist_in_the_android_app():
-    """The channel id the server names must be created by the app, with the ring sound it ships."""
+def test_the_visitor_channel_exists_in_the_android_app_with_the_standard_tone():
+    """The channel id the server names must be created by the app, with the phone's own notification tone as a
+    notification (not a bundled ring sound played as a ringtone), and the in-app sound must be the same tone."""
     from pathlib import Path
     from app.services.push_service import URGENT_CHANNEL_ID
     android = Path(__file__).resolve().parents[3] / "mobile" / "android" / "app" / "src" / "main"
     activity = (android / "kotlin" / "in" / "duxos" / "society" / "MainActivity.kt").read_text()
-    assert f'"{URGENT_CHANNEL_ID}"' in activity
-    assert "R.raw.visitor_ring" in activity
-    sound = android / "res" / "raw" / "visitor_ring.wav"
-    assert sound.read_bytes()[:4] == b"RIFF" and 20_000 < sound.stat().st_size < 600_000
+    assert URGENT_CHANNEL_ID == "visitor_alerts_v2" and f'"{URGENT_CHANNEL_ID}"' in activity
+    assert "Settings.System.DEFAULT_NOTIFICATION_URI" in activity                       # the phone's own tone
+    assert "RingtoneManager.TYPE_NOTIFICATION" in activity                              # in-app: the same tone
+    assert activity.count("USAGE_NOTIFICATION") >= 1 and "USAGE_NOTIFICATION_RINGTONE" not in activity
+    assert "R.raw." not in activity and "MediaPlayer" not in activity                   # nothing bundled is played
+    assert 'deleteNotificationChannel("visitor_alerts")' in activity                    # the old ring channel is removed
+    assert not (android / "res" / "raw" / "visitor_ring.wav").exists()
 
 
 def test_guard_is_pushed_the_residents_decision(client, db, fcm):
