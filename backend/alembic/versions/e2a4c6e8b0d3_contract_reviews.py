@@ -1,14 +1,14 @@
 """Accounts Agent: contract and document reviews
 
 Revision ID: e2a4c6e8b0d3
-Revises: d1f3b5a7c9e2
+Revises: e3a5c7d9b1f4
 """
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import UUID
 
 revision = 'e2a4c6e8b0d3'
-down_revision = 'd1f3b5a7c9e2'
+down_revision = 'e3a5c7d9b1f4'
 branch_labels = None
 depends_on = None
 
