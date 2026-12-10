@@ -320,6 +320,7 @@ String? subPageLabel(String path) {
     AppRoutes.accountsAgentLearning: 'Learning & Settings',
     AppRoutes.accountsAgentCompliance: 'Bye-law Intelligence',
     AppRoutes.accountsAgentLegalLibrary: 'Legal Library',
+    AppRoutes.accountsAgentContractReview: 'Contract Review',
     AppRoutes.accountsAgentSocietyRuleNew: 'New Society Rule',
     AppRoutes.accountsAgentLedgerMap: 'Element → Ledger Map',
     AppRoutes.accountsAgentResolutions: 'Resolutions',

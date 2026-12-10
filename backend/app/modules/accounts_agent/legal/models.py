@@ -344,3 +344,29 @@ class VendorBankRecord(Base, TimestampMixin):
     is_baseline   = Column(Boolean, nullable=False, default=False)   # the details the agent first saw: not a change
     source        = Column(String(20), nullable=False, default="scan")  # scan | audit_log
     changed_by    = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
+class ContractReview(Base, TimestampMixin):
+    """A draft contract (or any document) uploaded for a checklist review: the original file, the text read from it,
+    the findings (quoted wording + page + suggested change) and the related bye-law clauses. Society-owned."""
+    __tablename__ = "accounts_agent_contract_reviews"
+    __table_args__ = (Index("ix_agent_contract_reviews_scope", "society_id", "created_at"),)
+
+    society_id         = _soc()
+    created_by         = _user()
+    title              = Column(String(300), nullable=False)
+    contract_kind      = Column(String(20), nullable=True)
+    file_name          = Column(String(300), nullable=False)
+    mime_type          = Column(String(100), nullable=True)
+    size_bytes         = Column(Integer, nullable=False, default=0)
+    sha256             = Column(String(64), nullable=False)
+    data               = Column(LargeBinary, nullable=True)
+    page_count         = Column(Integer, nullable=False, default=0)
+    extraction_quality = Column(String(20), nullable=True)
+    extraction_issues  = Column(JSON, nullable=True)
+    language           = Column(String(20), nullable=True)
+    pages              = Column(JSON, nullable=True)      # [{page, text}] as read
+    findings           = Column(JSON, nullable=True)
+    summary            = Column(JSON, nullable=True)
+    ai_used            = Column(Boolean, nullable=False, default=False)
+    ai_note            = Column(String(400), nullable=True)
