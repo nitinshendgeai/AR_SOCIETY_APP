@@ -198,7 +198,7 @@ user's roles against the `role_permissions` table:
 | `require_any_staff` | `any_staff` | + Security/Housekeeping/Technical Staff, Gym Trainer |
 | `require_any_member` | `any_member` | + Resident, Tenant |
 | `require_security` | `security` | Platform Admin, Society Admin, Committee, Manager, Security Supervisor, Security Staff |
-| `require_accounts_access` (and two smaller guards) | `accounts_entry` | no standard role: a society gives it to its own "Accounts entry" role |
+| `require_accounts_access` (and two smaller guards) | `accounts_entry` | Accounts Entry |
 
 `require_platform_admin` is unaffected by the matrix — it checks the
 `is_superadmin` boolean flag on the user record directly, not a role grant.
@@ -298,3 +298,9 @@ or reject it. While a society has no active Committee Treasurer, the Society Adm
 `AccountsService.can_approve` / `treasurer_may_decide`. To give a person this role: Users & Roles, open the role, tick **Accounts
 data entry** in the Permission Matrix and the screens Accounts, Vendor Bills, Bank Reconciliation, Cheque Register and FD
 Register in the Forms Matrix, then assign the role. Make sure one user holds **Committee Treasurer**.
+
+Every society gets this ready-made: **Accounts Entry** is a standard role (shared, like Manager), created with the permissions
+`accounts_entry` and `any_member` and the screens Accounts, Vendor Bills, Bank Reconciliation, Cheque Register and FD Register,
+plus the screens every member has. It is created with the first society that registers, by a migration for societies that
+exist already, and by `initialize_society` for a society a platform admin sets up, so a society only has to give it to the
+person. A society that built its own role for this (any name) can keep it: ticking `accounts_entry` on it behaves the same.

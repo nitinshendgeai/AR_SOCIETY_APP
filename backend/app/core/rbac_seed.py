@@ -32,7 +32,7 @@ PERMISSION_DEFINITIONS = [
     # The accounts data-entry person: enters vouchers and the cheque and FD registers, and can view the books, vendor
     # bills and the bank reconciliation. Cannot approve, reject, cancel, reverse, post a vendor payment, match or clear a
     # bank row, close a year or change the chart or settings. Every voucher they enter waits for the Committee
-    # Treasurer. Granted to no standard role: a society gives it to its own "Accounts entry" role.
+    # Treasurer. Granted to the standard role "Accounts Entry", which every society has.
     ("accounts_entry",   "Accounts data entry",   "Enter vouchers and view the books; entries wait for the Treasurer to approve"),
     # Developer maintenance advance (Accounts). View and the import/verify steps are for the people who run the books
     # day to day; approving, posting, recording a recovery, allocating it and reversing are kept to the Admin and the
@@ -55,6 +55,9 @@ _MANAGER     = ("Manager",)
 _SUPERVISORS = ("Security Supervisor", "Housekeeping Supervisor", "Technical Supervisor")
 _STAFF       = ("Security Staff", "Housekeeping Staff", "Technical Staff", "Gym Trainer")
 _RESIDENTS   = ("Resident", "Tenant")
+# The accounts data-entry role every society gets: enters vouchers and the cheque and FD registers, views the books, and
+# has its entries approved by the Committee Treasurer. See `accounts_entry` above.
+_ACCOUNTS_ENTRY = ("Accounts Entry",)
 
 PERMISSION_ROLE_GRANTS = {
     "admin":            (*_PLATFORM, *_SOCIETY),
@@ -63,8 +66,8 @@ PERMISSION_ROLE_GRANTS = {
     "supervisor_above": (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER, *_SUPERVISORS),
     "any_staff":        (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER, *_SUPERVISORS, *_STAFF),
     "security":         (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER, "Security Supervisor", "Security Staff"),
-    "any_member":       (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER, *_SUPERVISORS, *_STAFF, *_RESIDENTS),
-    "accounts_entry":   (),          # no standard role: a society gives it to its own Accounts entry role
+    "any_member":       (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER, *_SUPERVISORS, *_STAFF, *_RESIDENTS, *_ACCOUNTS_ENTRY),
+    "accounts_entry":   _ACCOUNTS_ENTRY,
     "view_developer_advance":      (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),
     "import_developer_advance":    (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),
     "verify_developer_advance":    (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),
@@ -207,7 +210,7 @@ _RESIDENT_ONLY_ROLE = ("Resident",)
 # two matrices can't drift out of sync with EXTENDED_DEFAULT_ROLES.
 _ALL_CANONICAL_ROLES = (
     *_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER,
-    *_SUPERVISORS, *_STAFF, *_RESIDENTS,
+    *_SUPERVISORS, *_STAFF, *_RESIDENTS, *_ACCOUNTS_ENTRY,
 )
 
 FORM_ROLE_GRANTS = {
@@ -221,8 +224,8 @@ FORM_ROLE_GRANTS = {
     "structural_audit":         _ADMIN_OR_COMMITTEE_ROLES,
     "special_levy":             _ADMIN_OR_COMMITTEE_ROLES,
     "dues_recovery":            _ADMIN_OR_COMMITTEE_ROLES,
-    "fd_register":              _ADMIN_OR_COMMITTEE_ROLES,
-    "cheque_register":          _ADMIN_OR_COMMITTEE_ROLES,
+    "fd_register":              tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_ACCOUNTS_ENTRY))),
+    "cheque_register":          tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_ACCOUNTS_ENTRY))),
     "automation":               _ADMIN_OR_COMMITTEE_ROLES,
     "manager_checklist":        tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
     "meetings":                 _ALL_CANONICAL_ROLES,
@@ -244,14 +247,14 @@ FORM_ROLE_GRANTS = {
     "setup_wizard":             _ADMIN_OR_COMMITTEE_ROLES,
     "checklist_templates":      tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
     "online_payments":          tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
-    "bank_reconciliation":      tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
-    "vendor_bills":             tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
+    "bank_reconciliation":      tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER) | set(_ACCOUNTS_ENTRY))),
+    "vendor_bills":             tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER) | set(_ACCOUNTS_ENTRY))),
     "vendors":                  tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
     "vendor_master":            tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
     "maintenance_billing":      tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
     "my_bills":                 _RESIDENT_ONLY_ROLE,
     "maintenance_elements":     tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
-    "accounts":                 tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
+    "accounts":                 tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER) | set(_ACCOUNTS_ENTRY))),
     "defaulters":               tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
     "notices":                  _ALL_CANONICAL_ROLES,
     "assets":                   tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),

@@ -8,6 +8,7 @@ from app.db.session import get_db
 from app.schemas.society import SocietyCreate, SocietyUpdate, SocietyOut
 from app.services.society_service import SocietyService
 from app.services.society_setup_service import SocietySetupService
+from app.services.registration_notice import notify_new_society
 from app.core.dependencies import require_admin, require_committee, get_current_user
 from app.models.user import User
 
@@ -20,7 +21,7 @@ router = APIRouter(prefix="/societies", tags=["Societies"])
 def create_society(data: SocietyCreate, request: Request,
                    db: Session = Depends(get_db),
                    user: User = Depends(require_admin)):
-    society = SocietyService(db).create(data)
+    society = SocietyService(db).create(data, created_by=user)
     return society
 
 
@@ -40,8 +41,10 @@ def register_and_initialize(data: SocietyCreate, request: Request,
                               db: Session = Depends(get_db),
                               user: User = Depends(require_admin)):
     """One-shot: register society + auto-initialize roles and default users."""
-    society = SocietyService(db).create(data)
+    society = SocietyService(db).create(data, notify=False)
     result  = SocietySetupService(db).initialize_society(society, user)
+    notify_new_society(society, how="Created and initialized by a platform administrator", by=user,
+                       logins=result.get("credentials"))
     result["society"] = {
         "id":           str(society.id),
         "name":         society.name,

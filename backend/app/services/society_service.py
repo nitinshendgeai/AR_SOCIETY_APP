@@ -7,19 +7,22 @@ from app.models.society import Society
 from app.repositories.society_repo import SocietyRepository
 from app.schemas.society import SocietyCreate, SocietyUpdate
 from app.modules.accounts.services.chart_of_accounts import seed_society_defaults
+from app.services.registration_notice import notify_new_society
 
 
 class SocietyService:
     def __init__(self, db: Session):
         self.repo = SocietyRepository(db)
 
-    def create(self, data: SocietyCreate) -> Society:
+    def create(self, data: SocietyCreate, created_by=None, notify: bool = True) -> Society:
         if self.repo.get_by_name(data.name):
             raise HTTPException(status_code=400, detail="Society name already exists")
         society = Society(**data.model_dump())
         society = self.repo.create(society)
         seed_society_defaults(self.repo.db, society.id)  # chart of accounts, maintenance elements and their links
         self.repo.db.commit()
+        if notify:           # `register-and-initialize` sends its own, with the default logins
+            notify_new_society(society, how="Created by a platform administrator", by=created_by)
         return society
 
     def get_or_404(self, id: UUID, caller_society_id: Optional[UUID] = None) -> Society:

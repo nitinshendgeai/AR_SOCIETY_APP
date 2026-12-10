@@ -91,6 +91,20 @@ credentials are still returned once in the API response either way. Delivery
 runs on a background thread so a slow or failing SMTP call never blocks the
 registration request.
 
+### Societies a platform admin creates
+
+A society created by a platform admin (`POST /societies/`, or `POST /societies/register-and-initialize`) sends the same address a
+shorter notice from `app/services/registration_notice.py`: the society, how it was registered and by whom, its contact and
+location, and (for register-and-initialize) the default logins created. **It never contains a password**: those are shown once
+to the platform admin who created the society. One notice per society. A mail problem never undoes the registration.
+
+## What every new society gets
+
+Besides the default users, every society has the standard roles, including **Accounts Entry** (enters vouchers and the cheque and
+FD registers; the Committee Treasurer approves what the role enters). It is created with its permissions (`accounts_entry`,
+`any_member`) and screens (Accounts, Vendor Bills, Bank Reconciliation, Cheque Register, FD Register and the member screens), so
+nothing has to be ticked: a society only gives the role to the person. See `docs/USERS_AND_ROLES.md`.
+
 ## Security Notes
 
 - Endpoint is rate-limited (10 req/min per IP — to be enforced via middleware)

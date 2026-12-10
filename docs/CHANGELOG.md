@@ -169,6 +169,29 @@ Format: `[YYYY-MM-DD] type: description`
 
 ---
 
+## 2026-12-10 (New societies: the Accounts Entry role, and a notice of every registration)
+
+### feat: "Accounts Entry" is a standard role every society gets, ready to use
+
+- **What** - **Accounts Entry** is now a standard role, shared by all societies like Manager, created with its permissions
+  (`accounts_entry` and `any_member`) and its screens (Accounts, Vendor Bills, Bank Reconciliation, Cheque Register, FD
+  Register, and the screens every member has). A society no longer has to build the role and tick its permissions and screens:
+  it only gives the role to the person. It has no Manager powers; the Committee Treasurer approves what it enters.
+- **Every way a society starts** - self-registration, `register-and-initialize` and `initialize` create it (with the grants);
+  migration `e3a5c7d9b1f4` creates it for the societies that exist already. A society's own custom role of the same name or any
+  other name is left alone; ticking `accounts_entry` on it behaves the same.
+
+### feat: a notice to admin@duxos.in for every society registered
+
+- **Self-registration** already emailed `ADMIN_NOTIFICATION_EMAIL` (admin@duxos.in); that is unchanged.
+- **New:** a society a platform admin creates (`POST /societies/`, `POST /societies/register-and-initialize`) now sends the same
+  address a notice: society, how and by whom, contact, location, and the default logins created. It never contains a password.
+  One notice per society; a mail problem never undoes a registration.
+- **Mail must be set up.** While `SMTP_HOST` is empty no email is sent (the app logs that it skipped). Set `SMTP_HOST`,
+  `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_FROM_EMAIL` and `SMTP_USE_TLS` on the server; `ADMIN_NOTIFICATION_EMAIL`
+  already defaults to admin@duxos.in.
+- Tests: `backend/tests/onboarding/test_new_society_defaults.py` (10).
+
 ## 2026-12-09 (Accounts entry role)
 
 ### feat: an Accounts data-entry role whose entries the Committee Treasurer approves

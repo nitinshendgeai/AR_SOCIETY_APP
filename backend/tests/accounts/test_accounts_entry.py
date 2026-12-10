@@ -19,10 +19,13 @@ PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08
 
 
 def _grant_entry(db, role_name="Accounts Entry"):
+    """The standard "Accounts Entry" role gets the permission when it is created (rbac_seed); a society's own custom role
+    of any other name is given it by hand, as here."""
     role = db.query(Role).filter(Role.name == role_name).one()
     perm = db.query(Permission).filter(Permission.code == "accounts_entry").one()
-    db.add(RolePermission(role_id=role.id, permission_id=perm.id))
-    db.commit()
+    if not db.query(RolePermission).filter_by(role_id=role.id, permission_id=perm.id).first():
+        db.add(RolePermission(role_id=role.id, permission_id=perm.id))
+        db.commit()
 
 
 def _team(db, tag, *, treasurer=True):
@@ -242,12 +245,24 @@ def test_he_enters_the_fd_and_cheque_registers_but_a_resident_cannot(client, db)
 
 # ── The permission itself ────────────────────────────────────────────────────
 
-def test_the_permission_is_listed_and_granted_to_no_standard_role(client, db):
+def test_the_permission_is_listed_and_only_the_accounts_entry_role_has_it_by_default(client, db):
     team = _team(db, "perm")
     listed = {p["code"]: p for p in client.get("/api/v1/roles/permissions", headers=team["admin"]).json()}
     assert "accounts_entry" in listed and listed["accounts_entry"]["name"] == "Accounts data entry"
     from app.core.rbac_seed import default_role_permission_codes
-    assert not any("accounts_entry" in codes for codes in default_role_permission_codes().values())
+    holders = [role for role, codes in default_role_permission_codes().items() if "accounts_entry" in codes]
+    assert holders == ["Accounts Entry"]
+
+
+def test_a_societys_own_role_can_be_given_the_permission_too(client, db):
+    """A society that built its own role (any name) gets the same behaviour by ticking the permission."""
+    team = _team(db, "custom")
+    own = place_in(db, make_user(db, "own@custom.test", role="Bookkeeper"), team["society"])["headers"]
+    _grant_entry(db, "Bookkeeper")
+    ledgers = _books(client, team)
+    r = client.post(f"{API}/vouchers", headers=own, json={
+        "society_id": team["sid"], "voucher_type": "receipt", "voucher_date": TODAY, "entries": _entries("receipt", ledgers)})
+    assert r.status_code == 201 and r.json()["approval_status"] == "pending"
 
 
 def test_the_voucher_says_what_this_person_may_do_with_it(client, db):

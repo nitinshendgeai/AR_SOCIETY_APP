@@ -32,7 +32,7 @@ from app.modules.staff.models.staff import (
 
 TRIAL_DAYS = 30
 
-# 16 default roles for self-registered societies
+# The standard roles every society gets (shared; created once, with their permissions and screens)
 EXTENDED_DEFAULT_ROLES = [
     ("Platform Admin",          "AR Society internal cross-society management"),
     ("Society Admin",           "Full society-level administration"),
@@ -50,6 +50,7 @@ EXTENDED_DEFAULT_ROLES = [
     ("Gym Trainer",             "Gym and fitness operations"),
     ("Resident",                "Flat owner or permanent occupant"),
     ("Tenant",                  "Rented flat occupant"),
+    ("Accounts Entry",          "Enters vouchers and the cheque and FD registers; the Committee Treasurer approves what they enter"),
 ]
 
 # RBAC group mapping for require_roles() dependency
