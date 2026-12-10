@@ -5,8 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ar_society_app/core/push/web_ring.dart';
 
-/// The sound and buzz of a visitor alert. On Android it plays the same ring the notification channel uses
-/// (MainActivity.kt, channel `ar_society/visitor_ring`); Flutter's own system alert sound is silent there.
+/// The sound and buzz of a visitor alert. On Android it plays the phone's own notification tone, the same one the
+/// notification channel uses, at the person's notification volume (MainActivity.kt, channel `ar_society/visitor_ring`);
+/// Flutter's own system alert sound is silent there.
 /// In a browser it plays the same ring from the open page (the person must have tapped the page once since it
 /// loaded, which browsers require; see [unlockWebAudio]). Elsewhere it falls back to the system alert sound.
 class VisitorRinger {

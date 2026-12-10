@@ -190,6 +190,23 @@ Format: `[YYYY-MM-DD] type: description`
 
 ---
 
+## 2026-12-10 (Visitor alert: the phone's standard tone)
+
+### fix: the visitor-at-the-gate alert uses the phone's standard notification tone at the normal volume
+
+- **Before** - the alert played a bundled 3.4-second ring, marked as a ringtone, with a long custom vibration; with the app open it
+  played that ring three times.
+- **Now** - Android plays the phone's own default notification tone, as a notification: at the volume the person set for
+  notifications (not forced louder, silent and vibrate respected), with the phone's standard vibration. It follows whatever tone
+  they choose in the phone's settings. Still a heads-up notification at top priority with a lock-screen alert; with the app open it
+  still shows the **Review / Later** alert and plays the same tone.
+- **How** - a new notification channel `visitor_alerts_v2` (Android keeps a channel's sound once created, so the old
+  `visitor_alerts` channel is deleted); the push names it, and sets the default sound for phones older than Android 8. The bundled
+  `visitor_ring.wav` is removed from the Android app. The web app's ring is unchanged.
+- **To get it** - install the new app version and deploy the server together. An old app on the new server (or the reverse) falls
+  back to Android's default notification channel, which also uses the standard tone.
+- Tests: `backend/tests/notifications/test_push.py` (the channel, the sound and the Android source are kept in step).
+
 ## 2026-12-10 (New societies: the Accounts Entry role, and a notice of every registration)
 
 ### feat: "Accounts Entry" is a standard role every society gets, ready to use
