@@ -2,6 +2,27 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-10 (Accounts Agent: contract and document review)
+
+### feat: Upload a draft contract or any document and get legal-terms points with a highlighted PDF
+
+- New screen (Accounts Agent → Contract & document review) and API (`/accounts-agent/legal/contract-reviews`). The
+  committee uploads a PDF, Word, text or scanned document; the app reads it against a checklist for housing-society
+  contracts: risky wording that is present (automatic renewal, no cancellation, one-sided termination, heavy penalty or
+  interest, wide indemnity, vendor-chosen arbitrator, price rises at the vendor's discretion, large advance, assignment,
+  one-sided changes, waivers, society made liable for the vendor's staff), missing protections (term, termination, scope,
+  payment, GST/TDS, legal compliance, insurance, disputes, notices, written amendment, security/warranty, police
+  verification for staff, approval and signing authority, stamp duty, signatures) and blanks left in the draft.
+- Each point quotes the exact words and page, explains why it matters, suggests a change and suggests clause wording.
+  Related bye-law clauses (the society's own, else the model bye-laws) are attached to approval and spending points.
+- Download or share a PDF in which the flagged passages are highlighted (red / amber / blue by severity) and numbered,
+  followed by the findings and suggested wording. The PDF is rebuilt from the text read from the upload, so a scan shows
+  its OCR text; Marathi/Hindi text is not shown in it and the checklist reads English wording only (the screen says so).
+- Optional AI reading (when the society's AI is on and within its allowance) may add extra points, but only those whose
+  quoted words are really in the document. Without AI the checklist alone runs.
+- Society scoped, 15 MB limit, original file kept with its fingerprint; every page says this is an automated checklist and
+  not legal advice. New table `accounts_agent_contract_reviews` (migration `e2a4c6e8b0d3`).
+
 ## 2026-12-09 (Bank reconciliation: Auto reconcile matches by UTR, cheque no. and payer name)
 
 ### fix: Auto reconcile left nearly every row for a person

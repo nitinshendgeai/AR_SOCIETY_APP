@@ -105,6 +105,7 @@ import 'package:ar_society_app/features/accounts_agent/presentation/screens/agen
 import 'package:ar_society_app/features/accounts_agent/presentation/screens/compliance_hub_screen.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/screens/ledger_map_screen.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/screens/legal_library_screen.dart';
+import 'package:ar_society_app/features/accounts_agent/presentation/screens/contract_review_screen.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/screens/recovery_screen.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/screens/resolutions_screen.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/screens/rule_revision_screen.dart';
@@ -308,6 +309,7 @@ class AppRoutes {
   static const accountsAgentLearning  = '/accounts-agent/learning';
   static const accountsAgentCompliance   = '/accounts-agent/compliance';
   static const accountsAgentLegalLibrary = '/accounts-agent/legal-library';
+  static const accountsAgentContractReview = '/accounts-agent/contract-review';
   static const accountsAgentSocietyRuleNew = '/accounts-agent/legal-library/rules/new';
   static const accountsAgentLedgerMap = '/accounts-agent/ledger-map';
   static const accountsAgentRuleRevise = '/accounts-agent/legal-library/rules/:id/revise';
@@ -1047,6 +1049,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             (AppRoutes.accountsAgentLearning, (_) => const AgentLearningScreen()),
             (AppRoutes.accountsAgentCompliance, (_) => const ComplianceHubScreen()),
             (AppRoutes.accountsAgentLegalLibrary, (_) => const LegalLibraryScreen()),
+            (AppRoutes.accountsAgentContractReview, (_) => const ContractReviewScreen()),
             (AppRoutes.accountsAgentSocietyRuleNew, (_) => const SocietyRuleFormScreen()),
             (AppRoutes.accountsAgentLedgerMap, (_) => const LedgerMapScreen()),
             (AppRoutes.accountsAgentRuleRevise, (s) => RuleRevisionScreen(ruleId: s.pathParameters['id']!)),

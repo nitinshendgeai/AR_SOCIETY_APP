@@ -24,7 +24,8 @@ from app.modules.accounts_agent.assist import entitlement as plans
 from app.modules.accounts_agent.models.agent import AgentAiAnswer, AgentAiUsage
 from app.utils.local_time import society_today
 
-FEATURES = {"bylaw_answer": "Bye-law answers", "entry_reading": "Reading entry descriptions"}
+FEATURES = {"bylaw_answer": "Bye-law answers", "entry_reading": "Reading entry descriptions",
+            "contract_review": "Contract reviews"}
 DEFAULT_BUDGET = 300_000
 KEEP_FOR_DAYS = 90            # a kept answer older than this is asked afresh (the library may have been corrected)
 
