@@ -7,6 +7,7 @@ from uuid import UUID
 from app.modules.accounts.models.accounts import Voucher
 from app.modules.billing.models.billing import MaintenanceBill, OnlinePaymentSubmission
 from app.modules.billing.services.allocations import PaymentAllocator
+from app.utils.local_time import local_today, zone
 from tests.billing.test_advance_import import _post, _row
 from tests.billing.test_maintenance_billing import _charge, _cycle, _rig
 from tests.conftest import make_user, place_in
@@ -24,6 +25,12 @@ def _redate(client, h, sub_id, new, reason="Day and month were entered the wrong
     return client.patch(f"{PAY}/{sub_id}/date", json={"payment_date": str(new), "reason": reason}, headers=h)
 
 
+def _today():
+    """The society's own today (Asia/Kolkata unless it says otherwise), which is what the app checks dates against. The
+    server's date.today() is UTC, a day behind India from 18:30 to midnight UTC: a test using it failed in that window."""
+    return local_today(zone(None))
+
+
 def _live_vouchers(db, sub_id):
     db.expire_all()
     return [v for v in db.query(Voucher).filter_by(source_type="online_payment", source_id=sub_id)
@@ -33,7 +40,7 @@ def _live_vouchers(db, sub_id):
 def test_an_advance_receipt_moves_to_the_right_date_and_keeps_its_amount(client, db):
     society, flat1, _f2, manager, *_ = _rig(db, "pd1")
     admin = _admin(db, society, "pd1")
-    old, new = date.today() - timedelta(days=100), date.today() - timedelta(days=10)
+    old, new = _today() - timedelta(days=100), _today() - timedelta(days=10)
     r = _post(client, manager["headers"], [_row(2, "101", "15000", payment_date=str(old))], society=society)
     assert r.json()[0]["status"] == "recorded", r.text
     sub = db.query(OnlinePaymentSubmission).filter_by(flat_id=flat1.id).one()
@@ -42,7 +49,7 @@ def test_an_advance_receipt_moves_to_the_right_date_and_keeps_its_amount(client,
 
     # a manager cannot move dates in the books
     assert _redate(client, manager["headers"], sub.id, new).status_code == 403
-    assert _redate(client, admin["headers"], sub.id, date.today() + timedelta(days=1)).status_code == 422
+    assert _redate(client, admin["headers"], sub.id, _today() + timedelta(days=1)).status_code == 422
     assert _redate(client, admin["headers"], sub.id, new, reason="x").status_code == 422
 
     res = _redate(client, admin["headers"], sub.id, new)
@@ -65,7 +72,7 @@ def test_a_payment_already_set_off_against_a_bill_is_set_off_again_for_the_same_
     society, flat1, _f2, manager, *_ = _rig(db, "pd2")
     admin = _admin(db, society, "pd2")
     h = manager["headers"]
-    old, new = date.today() - timedelta(days=100), date.today() - timedelta(days=10)
+    old, new = _today() - timedelta(days=100), _today() - timedelta(days=10)
     _post(client, h, [_row(2, "101", "6000", payment_date=str(old))], society=society)
     _charge(client, h, society.id, amount="2500.00")
     cycle_id = _cycle(client, h, society.id).json()["id"]
