@@ -32,6 +32,7 @@ DEFAULT_ROLES = [
     ("Security",       "Gate and security operations"),
     ("Staff",          "General staff operations"),
     ("Resident",       "Resident access"),
+    ("Accounts Entry", "Enters vouchers and the cheque and FD registers; the Committee Treasurer approves what they enter"),
 ]
 
 
