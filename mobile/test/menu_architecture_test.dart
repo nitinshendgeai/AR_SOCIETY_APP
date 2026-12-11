@@ -305,7 +305,7 @@ void main() {
       expect(find.text('Accounts & Financial Reports'), findsWidgets);
     });
 
-    testWidgets('the brand block is the DUX OS logo, with the society under the name', (t) async {
+    testWidgets('the brand block is the DuxOS wordmark, with the society under the name', (t) async {
       const user = UserEntity(
         id: 'u', email: 'a@b.c', fullName: 'A B', roles: ['Society Admin'], societyId: 's1', termsAccepted: true,
         societies: [
@@ -314,21 +314,27 @@ void main() {
         ],
       );
       await boot(t, user, _admin, start: '/residents');
-      expect(find.byType(DuxLogo), findsOneWidget);
-      final image = t.widget<Image>(find.descendant(of: find.byType(DuxLogo), matching: find.byType(Image)));
-      expect((image.image as AssetImage).assetName, 'assets/branding/duxos_logo.png');
-      expect(find.text('DUX OS'), findsOneWidget);
+      // At sidebar size the badge logo's lettering can't be read, so the brand is the text wordmark (DD-013).
+      expect(find.byType(DuxWordmark), findsOneWidget);
+      expect(find.byType(DuxLogo), findsNothing);
+      expect(find.text('DuxOS'), findsOneWidget);
       expect(find.text('Green Park CHS'), findsOneWidget);
       expect(find.text('Other Society'), findsNothing);
     });
 
-    testWidgets('with a single society the subtitle stays "Society ERP"; collapsed shows the logo alone', (t) async {
+    testWidgets('with a single society the subtitle stays "Society ERP"; collapsed shows the wordmark alone', (t) async {
       await boot(t, _user('Society Admin'), _admin, start: '/residents');
       expect(find.text('Society ERP'), findsOneWidget);
       await t.tap(find.text('Collapse'));
       await t.pumpAndSettle();
-      expect(find.byType(DuxLogo), findsOneWidget);
-      expect(find.text('DUX OS'), findsNothing);
+      // The whole word, never a monogram; the subtitle goes.
+      expect(find.byType(DuxWordmark), findsOneWidget);
+      expect(find.text('DuxOS'), findsOneWidget);
+      expect(find.byType(DuxLogo), findsNothing);
+      expect(find.text('Society ERP'), findsNothing);
+      // Legible, not just present: the rail asks for at least the wordmark's minimum size and keeps it inside 72 px.
+      expect(t.widget<DuxWordmark>(find.byType(DuxWordmark)).fontSize, greaterThanOrEqualTo(DuxWordmark.minFontSize));
+      expect(t.getRect(find.byType(DuxWordmark)).width, lessThanOrEqualTo(72));
     });
 
     testWidgets('a menu entry navigates to its route', (t) async {
@@ -363,7 +369,7 @@ void main() {
       await t.pumpAndSettle();
       final list = t.state<ScrollableState>(find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first);
       expect(list.position.maxScrollExtent, greaterThan(0));
-      expect(find.text('DUX OS'), findsOneWidget);
+      expect(find.text('DuxOS'), findsOneWidget);
       expect(find.text('Collapse'), findsOneWidget);
     });
   });

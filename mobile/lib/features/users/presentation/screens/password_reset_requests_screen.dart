@@ -133,7 +133,7 @@ class _RequestCardState extends ConsumerState<_RequestCard> {
 
   Future<void> _showTemporaryPassword(String password) {
     final signInWith = r.contact?.split(' · ').first ?? r.identifier;
-    final message = 'Your DUX OS password has been reset. Sign in with $signInWith and the '
+    final message = 'Your DuxOS password has been reset. Sign in with $signInWith and the '
         'temporary password $password — you will be asked to set a new password.';
     void copy(String text, String what) {
       Clipboard.setData(ClipboardData(text: text));

@@ -75,7 +75,7 @@ class _Body extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              gradient: LinearGradient(colors: AppTheme.isDeck ? AppTheme.heroGradient : [AppTheme.primary, AppTheme.primaryDark]),
+              gradient: LinearGradient(colors: AppTheme.heroGradient),
               borderRadius: BorderRadius.circular(AppTheme.radiusL),
             ),
             child: Row(children: [

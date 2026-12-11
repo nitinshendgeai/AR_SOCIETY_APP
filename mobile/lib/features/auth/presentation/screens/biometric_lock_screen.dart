@@ -32,7 +32,7 @@ class _BiometricLockScreenState extends ConsumerState<BiometricLockScreen> {
     setState(() { _authenticating = true; _error = null; });
     final ok = await ref
         .read(biometricServiceProvider)
-        .authenticate('Unlock DUX OS to continue');
+        .authenticate('Unlock DuxOS to continue');
     if (!mounted) return;
     if (ok) {
       ref.read(biometricLockProvider.notifier).unlock();

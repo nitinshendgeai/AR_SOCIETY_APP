@@ -25,7 +25,7 @@ class AppPalette {
   /// `surface` is the canvas a screen sits on; `cardBg` is what's placed on top of it — keeping them different is
   /// what makes a card read as lifted without a heavy shadow.
   static const light = AppPalette(
-    primary: Color(0xFF0066FF), primaryDark: Color(0xFF0050CC), primarySoft: Color(0xFFE8F0FF), secondary: Color(0xFF5856D6),
+    primary: Color(0xFF0066FF), primaryDark: Color(0xFF0050CC), primarySoft: Color(0xFFE8F0FF), secondary: Color(0xFF6340E6),
     success: Color(0xFF34C759), successSoft: Color(0xFFE6F9EC),
     warning: Color(0xFFFF9500), warningSoft: Color(0xFFFFF3E0),
     error: Color(0xFFFF3B30), errorSoft: Color(0xFFFFEBEA),
@@ -113,11 +113,32 @@ class AppTheme {
   static Color get border => palette.border;
   static Color get onPrimary => palette.onPrimary;
 
-  /// The banner at the top of a home screen and the sign-in panel: a deep blue sweep in the light look; in the
-  /// Command deck a navy-to-indigo glass with a cyan edge. White text reads on both.
+  // ── DuxOS brand ("DuxOS Signal", DD-010) ─────────────────────────────────────────────────────────────────────
+  // Taken from the logo and shared by both looks. The signal sweep is decorative only: never text, never a status,
+  // never the only cue.
+
+  /// The logo's navy canvas: hero first stop, splash and web loader background.
+  static const Color brandNavy = Color(0xFF0A123B);
+  /// The logo's blue "X" (the Light look's primary).
+  static const Color brandBlue = Color(0xFF0066FF);
+  /// The Android native splash colour (`res/values/colors.xml`). It stays black because the launch logo has opaque
+  /// black corners; the Flutter splash starts from it so the Android 7–11 hand-over has no cut (Android 12+ shows the
+  /// system splash instead; not yet verified on a device).
+  static const Color nativeSplashBlack = Color(0xFF000000);
+  /// Cyan end of the logo's ring.
+  static const Color signalCyan = Color(0xFF1FB0FF);
+  /// Violet end of the logo's ring.
+  static const Color signalViolet = Color(0xFF7B4DFF);
+
+  /// The logo ring's cyan → blue → violet sweep, for thin non-text accents (the hero's bottom edge line).
+  static LinearGradient get signalSweep => const LinearGradient(colors: [signalCyan, brandBlue, signalViolet]);
+
+  /// The banner at the top of a home screen and the sign-in panel: brand navy deepening to blue, in both looks (the
+  /// Command deck starts from its own navy and indigo). White text, down to 70% opacity and with a glow disc of up to
+  /// 10% over it, keeps at least 4.5:1 everywhere along it (locked by `design_tokens_test.dart`).
   static List<Color> get heroGradient => isDeck
-      ? const [Color(0xFF0B1326), Color(0xFF1E1B4B), Color(0xFF0E7490)]
-      : const [Color(0xFF0A2A6B), Color(0xFF0057D9), Color(0xFF2F8CFF)];
+      ? const [Color(0xFF0B1326), Color(0xFF1E1B4B), Color(0xFF0D3AB5)]
+      : const [brandNavy, Color(0xFF0B1A4F), Color(0xFF0D3AB5)];
 
   /// Placeholder blocks while data loads, and the shimmer across them.
   static Color get skeleton => isDeck ? const Color(0xFF16203A) : const Color(0xFFE9EBF0);

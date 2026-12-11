@@ -123,7 +123,7 @@ class _DashboardShell extends ConsumerWidget {
       showBack: false,
       actions: [
         if (!desktop) ...[
-          const DuxLogo(size: 30),
+          const Center(child: DuxWordmark(fontSize: 16)),
           IconButton(
             icon: const Icon(Icons.logout_rounded),
             tooltip: 'Sign out',
@@ -512,7 +512,7 @@ class _TrialStatusWidget extends StatelessWidget {
       bannerColor = AppTheme.error;
       bannerIcon  = Icons.warning_amber_rounded;
       bannerTitle = 'Trial Expired';
-      bannerSubtitle = 'Contact support to continue using DUX OS.';
+      bannerSubtitle = 'Contact support to continue using DuxOS.';
     } else if (isCritical) {
       bannerColor = AppTheme.error;
       bannerIcon  = Icons.timer_rounded;

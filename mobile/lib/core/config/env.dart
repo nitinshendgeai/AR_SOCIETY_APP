@@ -36,7 +36,7 @@ class Env {
 
   static String get appName {
     final v = _dotenvGet('APP_NAME');
-    return v.isNotEmpty ? v : 'DUX OS';
+    return v.isNotEmpty ? v : 'DuxOS';
   }
 
   static String get appEnv {
