@@ -32,6 +32,25 @@ void main() {
     expect(AppTheme.look, AppLook.light);
   });
 
+  test('Light is the default when nothing has been saved', () async {
+    AppTheme.look = AppLook.deck;
+    SharedPreferences.setMockInitialValues({});
+    await loadSavedLook();
+    expect(AppTheme.look, AppLook.light);
+  });
+
+  test('both looks share the DuxOS hero end colour; the deck keeps its own primary and secondary', () {
+    AppTheme.look = AppLook.light;
+    expect(AppTheme.heroGradient.first, AppTheme.brandNavy);
+    expect(AppTheme.heroGradient.last, const Color(0xFF0D3AB5));
+    expect(AppTheme.primary, const Color(0xFF0066FF));
+
+    AppTheme.look = AppLook.deck;
+    expect(AppTheme.heroGradient.last, const Color(0xFF0D3AB5));
+    expect(AppTheme.primary, const Color(0xFF22D3EE));
+    expect(AppTheme.secondary, const Color(0xFFA78BFA));
+  });
+
   testWidgets('choosing Command deck in the picker switches the look and remembers it', (t) async {
     SharedPreferences.setMockInitialValues({});
     await t.pumpWidget(ProviderScope(

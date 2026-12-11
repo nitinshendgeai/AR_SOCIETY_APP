@@ -395,20 +395,24 @@ class _Brand extends ConsumerWidget {
     // Same height as the top bar, so the two dividers line up across the page.
     return SizedBox(
       height: 56,
+      // The text wordmark, not the badge logo: the badge's own lettering can't be read at sidebar size (DD-013). The
+      // collapsed rail keeps the whole word at a legible size; it never shrinks to a monogram.
       child: collapsed
-          ? const Center(child: DuxLogo(size: 36))
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8),
+                child: DuxWordmark(fontSize: 13, fitWidth: true),
+              ),
+            )
           : Padding(
               padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Row(children: [
-                const DuxLogo(size: 36),
-                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('DUX OS',
-                          style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, letterSpacing: 0.4, height: 1.15)),
+                      const DuxWordmark(fontSize: 17),
                       Text(society ?? context.tr('Society ERP'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

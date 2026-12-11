@@ -96,6 +96,10 @@ class HeroBanner extends StatelessWidget {
   final Widget child;
   const HeroBanner({super.key, required this.child});
 
+  /// Strongest glow-disc opacity. The hero's text contrast is verified with a disc of this strength over it; raising
+  /// it needs a new contrast check.
+  static const double maxGlowOpacity = 0.10;
+
   @override
   Widget build(BuildContext context) => Container(
         width: double.infinity,
@@ -110,7 +114,7 @@ class HeroBanner extends StatelessWidget {
           border: AppTheme.isDeck ? Border.all(color: AppTheme.primary.withOpacity(0.35)) : null,
           boxShadow: [
             BoxShadow(
-                color: (AppTheme.isDeck ? AppTheme.primary : const Color(0xFF0057D9)).withOpacity(AppTheme.isDeck ? 0.18 : 0.32),
+                color: (AppTheme.isDeck ? AppTheme.primary : AppTheme.brandBlue).withOpacity(AppTheme.isDeck ? 0.18 : 0.32),
                 blurRadius: 24,
                 offset: const Offset(0, 10)),
           ],
@@ -118,16 +122,25 @@ class HeroBanner extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppTheme.radiusXl),
           child: Stack(children: [
-            Positioned(right: -34, top: -44, child: _disc(150, 0.10)),
-            Positioned(right: 46, bottom: -52, child: _disc(104, 0.07)),
-            Positioned(left: -30, bottom: -60, child: _disc(120, 0.06)),
+            Positioned(right: -34, top: -44, child: _disc(150, AppTheme.signalCyan, maxGlowOpacity)),
+            Positioned(right: 46, bottom: -52, child: _disc(104, AppTheme.signalViolet, 0.08)),
+            Positioned(left: -30, bottom: -60, child: _disc(120, AppTheme.signalCyan, 0.06)),
             Padding(padding: const EdgeInsets.fromLTRB(18, 16, 18, 16), child: child),
+            // The logo ring's signal sweep as a thin edge line (decorative, never carries text or meaning).
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: IgnorePointer(
+                child: Container(key: const ValueKey('hero-signal-sweep'), height: 3, decoration: BoxDecoration(gradient: AppTheme.signalSweep)),
+              ),
+            ),
           ]),
         ),
       );
 
-  static Widget _disc(double d, double opacity) => IgnorePointer(
-        child: Container(width: d, height: d, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withOpacity(opacity))),
+  static Widget _disc(double d, Color color, double opacity) => IgnorePointer(
+        child: Container(width: d, height: d, decoration: BoxDecoration(shape: BoxShape.circle, color: color.withOpacity(opacity))),
       );
 }
 

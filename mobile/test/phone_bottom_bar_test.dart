@@ -179,7 +179,8 @@ void main() {
       await t.tap(find.text('More'));
       await t.pumpAndSettle();
       expect(find.text('U'), findsOneWidget);                         // the signed-in person, at the top
-      expect(find.byType(DuxLogo), findsOneWidget);
+      expect(find.byType(DuxWordmark), findsOneWidget);                // the product, as the text wordmark (DD-013)
+      expect(find.byType(DuxLogo), findsNothing);
       // The account actions come last, under the menu.
       await t.dragUntilVisible(find.text('Sign out'), find.byType(ListView), const Offset(0, -300));
       expect(find.text('Signed-in devices'), findsOneWidget);

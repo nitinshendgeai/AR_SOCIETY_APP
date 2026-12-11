@@ -191,7 +191,7 @@ class _BrandPanel extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: AppTheme.isDeck ? AppTheme.heroGradient : [AppTheme.primary, AppTheme.primaryDark, const Color(0xFF00348F)],
+          colors: AppTheme.heroGradient,
         ),
       ),
       child: SafeArea(

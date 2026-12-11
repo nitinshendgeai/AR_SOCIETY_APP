@@ -1,11 +1,11 @@
 {
-    "name": "DUX OS",
-    "short_name": "DUX OS",
+    "name": "DuxOS",
+    "short_name": "DuxOS",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0B1120",
-    "theme_color": "#0B1120",
-    "description": "DUX OS - Society ERP",
+    "background_color": "#0A123B",
+    "theme_color": "#0A123B",
+    "description": "DuxOS - Society ERP",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

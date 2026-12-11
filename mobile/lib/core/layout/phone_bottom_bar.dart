@@ -144,8 +144,8 @@ void _showMore(BuildContext context, WidgetRef ref, List<AppMenuCategory> menu, 
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Row(children: [
-                const DuxLogo(size: 40),
-                const SizedBox(width: 12),
+                const DuxWordmark(fontSize: 17),
+                const SizedBox(width: 14),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(user.fullName,

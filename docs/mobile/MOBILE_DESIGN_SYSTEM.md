@@ -20,7 +20,13 @@ Light theme now; dark stays possible (see section 10).
 | `textPrimary` | #1C1C1E | high | high | Body |
 | `textSecondary` | #6C6C70 | 5.23 | 4.69 | Secondary text (AA) |
 | `textTertiary` | #6E6E73 (was #AEAEB2, 2.21:1) | 5.07 | 4.54 | **Fixed**: now passes AA. A lighter grey cannot be a separate tier and still pass; it sits almost level with `textSecondary`. A test locks every text colour at 4.5:1 on cards, page and fields. |
+| `secondary` | #6340E6 (was #5856D6) | 6.16 | 5.52 | Violet from the logo ring, for emphasis; never for status. Passes 4.5:1 on every surface it is used on today (Phase 2 §5.5). |
 | `success` / `warning` / `error` | #34C759 / #FF9500 / #FF3B30 | 2.22 / 2.20 / 3.55 | - | **Icons, fills and bars only, never small text.** |
+
+**Brand ("DuxOS Signal", both looks, `AppTheme`):** `brandNavy` #0A123B (logo canvas), `brandBlue` #0066FF,
+`signalCyan` #1FB0FF, `signalViolet` #7B4DFF and the `signalSweep` gradient (cyan → blue → violet). The sweep is
+decorative only: never text, never status. `heroGradient` is navy → #0B1A4F → #0D3AB5 in Light and #0B1326 → #1E1B4B →
+#0D3AB5 in the Command deck; white text down to 70% opacity stays ≥ 4.5:1 along it (locked by `design_tokens_test.dart`).
 
 Status text uses the new **tone pairs** (`AppTone`, `kToneColors`), each at least 5.7:1 on its own soft background:
 neutral, info, success, warning, danger. Finance screens use neutral surfaces and reserve danger for overdue.
@@ -79,7 +85,8 @@ Marathi strings need native review before release.
 Targets >= 48 dp; text AA (see section 2); every icon-only button has a tooltip/semantic label; status not by colour alone; live regions for errors; focus order follows reading order; test at 130% and 200% text scale and on 360 x 640.
 
 ## 10. Dark theme path
-Blocked today because screens read `AppTheme.x` constants (2,510 uses). Path: add a `ThemeExtension` with the same token names, migrate by module, switch on once the last constant read is gone. Not in scope now.
+The dark "Command deck" look now exists (`AppPalette.deck`, chosen in the account menu); Light stays the default. A
+full `ThemeExtension` migration (screens still read `AppTheme.x` getters) is a design-system question for Phase 3.
 
 
 ## Pitfalls found by rendering the screens (keep out of new code)
@@ -98,10 +105,18 @@ Blocked today because screens read `AppTheme.x` constants (2,510 uses). Path: ad
 ## Premium building blocks (`shared/widgets/premium.dart`)
 | Piece | Use |
 |---|---|
-| `HeroBanner` | the deep-blue gradient banner (home screens, login) with soft light circles |
+| `HeroBanner` | the brand banner (home screens, login): `heroGradient` with cyan and violet glow discs (at most `HeroBanner.maxGlowOpacity`, 10%) and a 3 px signal-sweep line on its bottom edge |
 | `AccentBadge` + `accentFor(label)` | gradient icon tile; a label always gets the same accent, so a service keeps its colour everywhere |
 | `PremiumSurface` | white card with a soft shadow and ink on a transparent Material |
 | `SectionHeading` | section title with a short accent bar |
 | `solidTint(color)` | a solid light tint for a card background that also has a shadow |
+
+**Logo and wordmark** (`shared/widgets/dux_logo.dart`, DD-013): the full badge `DuxLogo` only at 72 px and up (splash,
+sign-in); the text wordmark `DuxWordmark` ("DuxOS", never abbreviated, never below 12 px) at small sizes: phone app
+bar, desktop sidebar including the collapsed rail, More sheet. Splash: on web the loader and the Flutter splash are navy
+from the first frame. On Android the Flutter splash starts black and fades to navy. Android 7–11 show the black
+`launch_background.xml` first (kept black because the launch logo has opaque black corners), so the hand-over matches;
+Android 12+ show the system splash with the launcher icon, whose background and transition are not yet verified on a
+device (Phase 9).
 
 The theme also gives every `Card` a soft shadow and buttons a resting glow in the brand colour; the bottom bar floats on a soft top shadow.
