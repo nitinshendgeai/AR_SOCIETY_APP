@@ -9,9 +9,12 @@ Last updated: 2026-12-11
 
 ## Current phase
 
-**Phase 2 (Brand identity): Implemented, awaiting review.** The checklist was approved and implemented on branch
-`ui-ux/phase-2-brand` (not committed, pushed or merged). Results: `docs/ui-ux/phases/02-brand-identity.md` §9;
-checklist §5; acceptance criteria §6.
+**Phase 2 (Brand identity): Approved and merged into `main`.** Implemented on branch `ui-ux/phase-2-brand` as
+commit `fa1873c25a408a1af8e6f8e65c5003f68cff28b5`, merged by pull request #382 (merge commit
+`a9c2bafc1bb3ec7f1bf2abc64861a92075b75afc`). Results: `docs/ui-ux/phases/02-brand-identity.md` §9; checklist §5;
+acceptance criteria §6. Phase 9 device verification and screenshots remain pending (see Open items).
+
+**Phase 3 (Design system): Not started; requires separate user approval.**
 
 ## Phases
 
@@ -19,7 +22,7 @@ checklist §5; acceptance criteria §6.
 |---|---|---|---|---|
 | — | Setup (pre-phase): skill and tracking docs created | Done | 2026-12-11 | `.claude/skills/duxos-society-design/`, this file |
 | 1 | Audit | **Approved / Completed** | 2026-12-11 | `docs/ui-ux/audits/01-ui-ux-audit.md` |
-| 2 | Brand identity | Implemented, awaiting review (not committed) | Checklist 2026-12-11 | `docs/ui-ux/phases/02-brand-identity.md` |
+| 2 | Brand identity | **Approved / Merged** (PR #382, `a9c2bafc`) | 2026-12-11 | `docs/ui-ux/phases/02-brand-identity.md` |
 | 3 | Design system | Not started | — | `docs/ui-ux/phases/03-design-system.md` |
 | 4 | Responsive navigation | Not started | — | `docs/ui-ux/phases/04-navigation.md` |
 | 5 | Dashboards | Not started | — | `docs/ui-ux/phases/05-dashboards.md` |

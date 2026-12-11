@@ -1,7 +1,9 @@
 # Phase 2 — Brand identity
 
-**Status: Implemented on branch `ui-ux/phase-2-brand`, awaiting the user's review.** The checklist (§5) was approved on
-2026-12-11 and implemented the same day (results in §9). Nothing is committed, pushed or merged.
+**Status: Approved and merged into `main`.** The checklist (§5) was approved on 2026-12-11 and implemented the same
+day (results in §9). Implementation commit `fa1873c25a408a1af8e6f8e65c5003f68cff28b5` on `ui-ux/phase-2-brand`,
+merged by pull request #382 (merge commit `a9c2bafc1bb3ec7f1bf2abc64861a92075b75afc`). Phase 9 device verification
+and screenshots remain pending (§8). Phase 3 has not started and requires separate user approval.
 
 **History:** started 2026-12-11 ("start phase 2 brand identity"); direction approved in principle the same day with
 decisions DD-010 to DD-014; checklist revised on the user's review (splash exception, env-file limits, logo
@@ -134,7 +136,7 @@ and aligned; `kAccents` unchanged until Phase 3; logo artwork not modified.
 ## §5. Final implementation checklist
 
 Verified against current code on 2026-12-11 and approved by the user the same day. Implemented on branch
-`ui-ux/phase-2-brand` without committing or merging; results in §9.
+`ui-ux/phase-2-brand`, then committed and merged into `main` after the user's approval (PR #382); results in §9.
 
 ### §5.1 Files to modify (19)
 
@@ -349,7 +351,8 @@ No competitor products were studied. The direction comes only from DuxOS's own l
 
 ## §9. Implementation results (2026-12-11)
 
-Branch `ui-ux/phase-2-brand` from `main` at `cc1750ba`. Not committed, pushed or merged.
+Branch `ui-ux/phase-2-brand` from `main` at `cc1750ba`. Committed as `fa1873c25a408a1af8e6f8e65c5003f68cff28b5`
+(38 files) and merged into `main` by pull request #382 (merge commit `a9c2bafc1bb3ec7f1bf2abc64861a92075b75afc`).
 
 **Scope check.** `git diff main` lists exactly the 19 files of §5.1 and the 5 test files of §5.6, plus the §5.7 docs.
 Nothing else changed; files the Flutter tools rewrote on their own (`analysis_options.yaml`,
