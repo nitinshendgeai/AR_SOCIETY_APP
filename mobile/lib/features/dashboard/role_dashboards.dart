@@ -17,6 +17,7 @@ import 'package:ar_society_app/features/auth/presentation/providers/biometric_pr
 import 'package:ar_society_app/features/onboarding/presentation/providers/trial_status_provider.dart';
 import 'package:ar_society_app/features/staff/domain/entities/staff_entities.dart';
 import 'package:ar_society_app/features/staff/presentation/providers/staff_providers.dart';
+import 'package:ar_society_app/features/staff/presentation/widgets/daily_checklist_card.dart';
 import 'package:ar_society_app/features/complaint/presentation/providers/complaint_providers.dart';
 import 'package:ar_society_app/features/users/presentation/providers/user_providers.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart';
@@ -142,6 +143,8 @@ class _DashboardShell extends ConsumerWidget {
           children: [
             const _BiometricEnrollTrigger(),
             // Sections arrive one after another rather than all at once.
+            // The checklist a manager made for this person's role, ticked for today.
+            const DailyChecklistCard(),
             for (var i = 0; i < children.length; i++) AppReveal(index: i, child: children[i]),
           ],
         ),

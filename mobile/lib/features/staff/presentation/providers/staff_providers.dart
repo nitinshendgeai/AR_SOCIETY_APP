@@ -725,7 +725,8 @@ class ChecklistTemplatesNotifier
     state = await AsyncValue.guard(() => _fetch(arg));
   }
 
-  Future<void> create({
+  /// Returns the new template's id.
+  Future<String> create({
     required String department,
     required String name,
     String? description,
@@ -739,6 +740,7 @@ class ChecklistTemplatesNotifier
     switch (result) {
       case StaffSuccess(:final data):
         state = AsyncData([...(state.valueOrNull ?? []), data]);
+        return data.id;
       case StaffFailure(:final message):
         throw Exception(message);
     }

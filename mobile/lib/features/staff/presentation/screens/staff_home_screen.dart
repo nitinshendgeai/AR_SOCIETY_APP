@@ -12,6 +12,7 @@ import 'package:ar_society_app/features/dashboard/gate_panel.dart';
 import 'package:ar_society_app/features/staff/domain/entities/staff_entities.dart';
 import 'package:ar_society_app/features/staff/presentation/providers/staff_providers.dart';
 import 'package:ar_society_app/features/staff/presentation/widgets/staff_widgets.dart';
+import 'package:ar_society_app/features/staff/presentation/widgets/daily_checklist_card.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart';
 
 /// Staff home screen — navigation hub for all operational staff modules.
@@ -126,6 +127,8 @@ class StaffHomeScreen extends ConsumerWidget {
                 GatePanel(user: user, societyId: societyId),
                 const SizedBox(height: 20),
               ],
+
+              const DailyChecklistCard(),
 
               if (!managerOnly) ...[
               // ── Profile resolution status ─────────────────────────────────

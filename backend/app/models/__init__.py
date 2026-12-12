@@ -89,6 +89,7 @@ from app.modules.staff.models.staff import (
 )
 
 from app.modules.staff.models.checklist_forms import ChecklistSubmission, ChecklistSubmissionItem
+from app.modules.staff.models.daily_checklist import ChecklistTemplateRole, DailyChecklistTick
 
 # Inventory module
 from app.modules.inventory.models.inventory import (

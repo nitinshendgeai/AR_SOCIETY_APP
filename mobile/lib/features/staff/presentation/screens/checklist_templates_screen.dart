@@ -7,6 +7,7 @@ import 'package:ar_society_app/core/layout/app_shell.dart' show isDesktopLayout;
 import 'package:ar_society_app/shared/widgets/app_data_table.dart' show HeaderActionButton;
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:ar_society_app/features/staff/data/daily_checklist_api.dart';
 import 'package:ar_society_app/features/staff/domain/entities/staff_entities.dart';
 import 'package:ar_society_app/features/staff/presentation/providers/staff_providers.dart';
 import 'package:ar_society_app/features/staff/presentation/widgets/duty_sheet_actions.dart';
@@ -271,6 +272,9 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
   late String _scope;
   final List<_ItemDraft> _items = [];
   bool _saving = false;
+  // A daily checklist: the roles it is for (loaded once the editor opens).
+  final Set<String> _roleIds = {};
+  List<RoleChoice> _roleChoices = const [];
 
   @override
   void initState() {
@@ -285,6 +289,17 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
     } else {
       _items.add(_ItemDraft());
     }
+    _loadRoles();
+  }
+
+  Future<void> _loadRoles() async {
+    try {
+      final api = ref.read(dailyChecklistApiProvider);
+      final choices = await api.assignableRoles(widget.societyId);
+      final chosen = widget.existing != null && _scope == 'daily' ? await api.rolesOf(widget.existing!.id) : <String>{};
+      if (!mounted) return;
+      setState(() { _roleChoices = choices; _roleIds.addAll(chosen); });
+    } catch (_) {/* the picker stays empty; saving a daily checklist then says to choose roles */}
   }
 
   @override
@@ -308,6 +323,14 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
       return;
     }
 
+    if (_scope == 'daily' && _roleIds.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Choose at least one role this daily checklist is for'),
+        backgroundColor: AppTheme.error,
+      ));
+      return;
+    }
+
     setState(() => _saving = true);
     final itemPayload = [
       for (var i = 0; i < items.length; i++)
@@ -315,8 +338,9 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
     ];
     try {
       final notifier = ref.read(checklistTemplatesProvider(widget.societyId).notifier);
+      String templateId;
       if (widget.existing == null) {
-        await notifier.create(
+        templateId = await notifier.create(
           department: _department, name: name, scope: _scope,
           description: _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim(),
           items: itemPayload,
@@ -327,6 +351,11 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
           description: _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim(),
           items: itemPayload,
         );
+        templateId = widget.existing!.id;
+      }
+      if (_scope == 'daily') {
+        await ref.read(dailyChecklistApiProvider).setRoles(templateId, _roleIds);
+        ref.invalidate(myDailyChecklistsProvider);
       }
       if (mounted) Navigator.pop(context);
     } catch (e) {
@@ -346,13 +375,13 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          FormFieldBox(label: 'Department', required: true, child: DropdownButtonFormField<String>(
+          if (_scope != 'daily') FormFieldBox(label: 'Department', required: true, child: DropdownButtonFormField<String>(
             value: _department,
             decoration: const InputDecoration(),
             items: [for (final d in kStaffDepartments) DropdownMenuItem(value: d.$1, child: Text(d.$2))],
             onChanged: (v) => setState(() => _department = v ?? _department),
           )),
-          const SizedBox(height: 14),
+          if (_scope != 'daily') const SizedBox(height: 14),
           FormFieldBox(label: 'How is it filled in?', required: true, child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -366,7 +395,7 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
               const SizedBox(height: 6),
               Text(kChecklistScopes.firstWhere((s) => s.$1 == _scope).$3,
                   style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
-              if (_scope != 'duty')
+              if (_scope != 'duty' && _scope != 'daily')
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text('Once saved, it appears for the ${departmentLabel(_department)} staff under My Duties > Checklist forms.',
@@ -374,6 +403,21 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
                 ),
             ],
           )),
+          if (_scope == 'daily') ...[
+            const SizedBox(height: 14),
+            FormFieldBox(label: 'Which roles see it?', required: true, child: Wrap(
+              key: const Key('checklist-roles'),
+              spacing: 8, runSpacing: 4,
+              children: [
+                for (final r in _roleChoices)
+                  FilterChip(
+                    label: Text(r.name),
+                    selected: _roleIds.contains(r.id),
+                    onSelected: (v) => setState(() => v ? _roleIds.add(r.id) : _roleIds.remove(r.id)),
+                  ),
+              ],
+            )),
+          ],
           const SizedBox(height: 14),
           FormFieldBox(label: 'Template Name', required: true, child: TextField(
             controller: _nameCtrl,
