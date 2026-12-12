@@ -34,8 +34,8 @@ Phase 3 fixes what is wrong inside that system, in `core/theme/` and the shared 
    4.5:1 (§4.3), while `#0066FF` stays the brand and fill colour (Phase 2).
 2. **Visible control boundaries**: `fieldBorder` Light `#747B8B`, Command deck `#5B7096` (decision 3) for fields,
    dropdowns, checkboxes and switches; outlined buttons get the same boundary value through `hairline` (§4.6, §6.6).
-   Decorative dividers keep the soft `border`. Each control is tested against its own interior and its parent
-   surfaces, per state, look and layout; deck surfaces are composited over the real backdrop.
+   Decorative dividers keep the soft `border`. Each control is tested pair by pair (§6.6), per state, look and
+   layout; deck surfaces are composited over the real backdrop.
 3. **One status rule**: `StatusPill` keeps its API but maps every colour it receives to a status tone, or to a
    contrast-corrected colour for unknown inputs (§5.5).
 4. **Named scales** for type roles, radius, elevation and sizes; shared widgets stop using literals.
@@ -359,7 +359,7 @@ Public APIs of all shared widgets are preserved; "Change" lists internal edits o
 | Toggle | `SegmentedButton`, `ChoiceChip`, `AppFilterPill` | ≥ 48 row | 36 | chip selected label and segment hovered/selected foreground → `primaryText` (decision 10); segmented outline unchanged (§6.5 E9) |
 | Checkbox | themed | 48 target | — | unselected outline `border` → `fieldBorder`, transparent interior; selected `primary` fill with `onPrimary` tick (unchanged) |
 | Switch | themed | 48 target | — | off: track fill `border` → `inputFill`, outline transparent → `fieldBorder`, thumb white → `fieldBorder`; on: track `success`, thumb white → `onPrimary` (Light white, deck `#03050C`) |
-| Radio | themed | 48 target | — | unchanged (unselected `textTertiary`, selected `primary`); covered by the §6.6 tests |
+| Radio | themed | 48 target | — | unchanged (unselected `textTertiary`, selected `primary`); tested as §6.6 R1–R2 |
 
 Example: `AppPrimaryButton(label: 'Save', onPressed: _save, isLoading: saving)`.
 
@@ -453,7 +453,7 @@ a word.
 | Element | Minimum | Scope in Phase 3 |
 |---|---|---|
 | Text | 4.5:1 on every surface the component can sit on | Theme and shared widgets; §6.5 lists what remains |
-| Interactive boundaries | 3:1 against the control's interior **and** every parent surface (§6.6) | Outlined buttons, text fields, dropdowns, checkbox, switch, radio (segmented outline: open exception §6.5 E9) |
+| Interactive boundaries and state indicators | 3:1 for every pair in the §6.6 pair table | Outlined buttons, text fields, dropdowns, checkbox, switch, radio (segmented outline: open exception §6.5 E9) |
 | Decorative borders, dividers | none | `border` only; never a control's only boundary |
 | Meaningful icons, focus indicators | 3:1 | Palette semantics, `primary`, accent tiles (white icon at tile centre) |
 | Status | word + colour (+ icon) | unchanged rule |
@@ -491,43 +491,70 @@ labels. Devanagari line height ≥ 1.4 kept; `labelSmall` at 12 px is checked in
 ### §6.6 Interactive boundaries: requirement and test method
 
 **Requirement (WCAG 2.1 SC 1.4.11, non-text contrast):** the visual boundary that identifies a control, and the
-indicator that shows its state, has at least **3:1** against **each** adjacent colour: the control's own interior
-(fill or track) **and** every parent surface it is placed on. Disabled controls are exempt. Decorative borders are
-not boundaries and are not counted as one.
+indicator that shows its state, has at least **3:1** against the colours it is actually seen against. The pairs that
+count are listed explicitly in the table below; nothing is compared with itself (a filled track or fill is measured
+against its surroundings, not against its own colour). Text keeps the 4.5:1 text rule (§6.1). Disabled controls are
+exempt. Decorative borders are not boundaries and are not counted as one.
 
 **Method (tests in `theme_hover_states_test.dart` and `design_tokens_test.dart`):**
 
 1. **Read the rendered values from the theme, not from the palette.** For each control, resolve the theme property
    that Flutter paints (`ButtonStyle.side` / `backgroundColor`, `InputDecorationTheme.enabledBorder` /
-   `focusedBorder` / `fillColor`, `CheckboxThemeData.side` / `fillColor`, `SwitchThemeData.trackColor` /
-   `trackOutlineColor` / `thumbColor`) for the state under test (`{}`, `{hovered}`, `{focused}`, `{selected}`).
+   `focusedBorder` / `errorBorder` / `focusedErrorBorder` / `fillColor`, `CheckboxThemeData.side` / `fillColor` /
+   `checkColor`, `SwitchThemeData.trackColor` / `trackOutlineColor` / `thumbColor`, `RadioThemeData.fillColor`) for
+   the state under test (`{}`, `{hovered}`, `{focused}`, `{selected}`, `{error}`).
 2. **Composite before measuring.** Translucent colours are blended over what is behind them, 8-bit rounded, as in
    `design_tokens_test.dart`. A transparent interior means the parent surface. Deck surfaces use the §4.4 composites
    (darkest and lightest backdrop).
-3. **Measure against both sides.** Boundary vs interior, and boundary vs every parent surface in the table below.
-   Pass = each ratio ≥ 3.0. A test asserts the ratio, not only the token name.
+3. **Measure each listed pair.** One assertion per pair, per parent surface, against the threshold in the table.
+   A test asserts the ratio, not only the token name.
 4. **Every look and layout.** Loop over `AppLook.values`; evaluate `AppTheme.lightTheme` (phone) and
    `AppTheme.desktopTheme(...)` (desktop) wherever the control's theme differs between them.
 5. **Surfaces are listed, not assumed.** The parent-surface list is the set of surfaces the theme and shared widgets
    place controls on. Adding a new one means adding it to the test.
 
-| Control | States tested separately | Boundary / indicator | Interior | Parent surfaces |
-|---|---|---|---|---|
-| Outlined button (phone) | rest; hovered / focused | rest `hairline`; hover/focus `primary` | rest transparent (= parent); hover `hoverFill` | `cardBg`, `surface`, hovered row |
-| Outlined button (desktop) | rest; hovered / focused | rest `hairline`; hover/focus `primary` | rest `cardBg`; hover `hoverFill` | `cardBg`, `surface`, hovered row |
-| Text field (phone and desktop) | unfocused; focused; error | `fieldBorder`; `primary`; `error` | `fillColor` (`cardBg`) | `cardBg`, `surface`, `inputFill`, hovered row, `FormSwitchTile`/role-matrix hover tints |
-| Dropdown (`DropdownButtonFormField`) | unfocused; focused | as text field | as text field | as text field |
-| Checkbox | unselected; selected | unselected `fieldBorder`; selected `primary` fill | unselected transparent (= parent) | `cardBg`, `surface`, hovered row, role-matrix hover (60%) |
-| Switch | off; on | off: `fieldBorder` outline and `fieldBorder` thumb; on: `success` track, `onPrimary` thumb | off track `inputFill`; on track `success` | `cardBg`, `surface`, `FormSwitchTile` on tint |
-| Radio (unchanged values) | unselected; selected | unselected `textTertiary` ring; selected `primary` | transparent (= parent) | `cardBg`, `surface`, hovered row |
+**Parent surfaces** (composited first; deck on both the darkest and lightest backdrop of §4.4):
+
+- **P-card:** `cardBg`, `surface`, hovered table row (`primarySoft` 50% over `cardBg`).
+- **P-field:** P-card plus `inputFill` and the role-matrix hover (`primarySoft` 60% over `cardBg`).
+- **P-check:** P-card plus the role-matrix hover.
+- **P-switch:** `cardBg`, `surface`, and the `FormSwitchTile` on-tint (`primarySoft` 50% over `cardBg`).
+
+**Pair table.** "Theme" says which theme objects are resolved: *both* = `AppTheme.lightTheme` (phone) and
+`AppTheme.desktopTheme(...)` (desktop); *phone* or *desktop* where only that one defines the control. Every row runs
+for both `AppLook` values. Estimates are design-time calculations (lowest value over the listed surfaces), not evidence.
+
+| # | Control and state | Theme | Foreground (rendered value) | Measured against | Min | Est. Light / deck |
+|---|---|---|---|---|---|---|
+| B1 | Outlined button, rest | phone | `side` = `hairline` | P-card (interior is transparent, so the parent) | 3:1 | 3.89 / 3.34 |
+| B2 | Outlined button, rest | desktop | `side` = `hairline` | interior `cardBg`; P-card | 3:1 | 3.89 / 3.34 |
+| B3 | Outlined button, hovered / focused | both | `side` = `primary` | interior `hoverFill`; P-card | 3:1 | 4.22 / 8.24 |
+| F1 | Text field, unfocused | both | `enabledBorder` = `fieldBorder` | interior `fillColor` (`cardBg`); P-field | 3:1 | 3.89 / 3.28 |
+| F2 | Text field, focused | both | `focusedBorder` = `primary` | interior `fillColor`; P-field | 3:1 | 4.43 / 9.07 |
+| F3 | Text field, error | both | `errorBorder` / `focusedErrorBorder` = `error` | interior `fillColor`; P-field | 3:1 | 5.10 / 6.09 |
+| D1–D3 | Dropdown (`DropdownButtonFormField`), unfocused / focused / error | both | as F1–F3, resolved from the dropdown's own decoration | as F1–F3 | 3:1 | as F1–F3 |
+| C1 | Checkbox, unselected | phone (desktop inherits) | `side` = `fieldBorder` | P-check (interior is transparent, so the parent) | 3:1 | 3.89 / 3.28 |
+| C2 | Checkbox, selected | phone (desktop inherits) | `fillColor({selected})` = `primary` | P-check | 3:1 | 4.43 / 9.07 |
+| C3 | Checkbox, selected tick | phone (desktop inherits) | `checkColor({selected})` = `onPrimary` | the `primary` fill | 3:1 (existing assertion ≥ 4.5 kept) | 4.83 / 11.27 |
+| S1 | Switch off, track | phone (desktop inherits) | `trackOutlineColor({})` = `fieldBorder` | P-switch (off state: `cardBg`, `surface`) | 3:1 | 3.89 / 3.34 |
+| S2 | Switch off, thumb | phone (desktop inherits) | `thumbColor({})` = `fieldBorder` | off-track fill `trackColor({})` = `inputFill` | 3:1 | 3.89 / 3.77 |
+| S3 | Switch on, track | phone (desktop inherits) | `trackColor({selected})` = `success` | P-switch | 3:1 | 5.30 / 8.69 |
+| S4 | Switch on, thumb | phone (desktop inherits) | `thumbColor({selected})` = `onPrimary` | the `success` track | 3:1 | 5.79 / 10.6 |
+| R1 | Radio, unselected | phone (desktop inherits) | `fillColor({})` = `textTertiary` | P-check | 3:1 | 4.88 / 5.51 |
+| R2 | Radio, selected | phone (desktop inherits) | `fillColor({selected})` = `primary` | P-check | 3:1 | 4.43 / 9.07 |
+
+"Desktop inherits" means `desktopTheme` does not override that component theme today; the test still resolves the
+desktop theme and fails if a later override breaks a pair. Text on these controls (button labels, field labels,
+helper and error text) is covered by the 4.5:1 text tests in §9.1, not by this table.
 
 **Rule for opaque deck `primarySoft`:** no control boundary may sit on it (`fieldBorder` est. 2.98:1, §4.4). No shared
 control does today (opaque uses carry text only: `role_matrix.dart:292`, `typeahead_field.dart:237`); the tests make
 it a rule.
 
-**Design-time estimates not listed in §4** (to be confirmed by the tests; not evidence): deck `fieldBorder` against
-today's off-track fill `#1C2A47` 2.86 (hence the off-track fill moves to `inputFill`, est. 3.77); deck switch thumb on
-`success`: white 1.92 today, `onPrimary` 10.6.
+**Result of the design-time check:** every pair above meets its threshold in both looks; the lowest is C1/F1 in the
+deck at est. 3.28:1 on the role-matrix hover. No failure was found, so no approved value is questioned. For reference,
+today's deck off-track fill `#1C2A47` would give the thumb 2.86:1 against it, which is why S2 uses `inputFill`
+(§5.1); today's white thumb on deck `success` is 1.92:1, which is why S4 uses `onPrimary`.
 
 **If a test fails**, the implementation stops and reports the failing pair. Approved values (decision 3) are not
 changed and no assertion is relaxed without the user's approval.
@@ -631,15 +658,16 @@ values.
 
 ### §9.1 Tests (extend; no assertion removed or weakened)
 
-| File | Add (each rule runs for **both** `AppLook.light` and `AppLook.deck`) |
-|---|---|
-| `design_tokens_test.dart` | Exact token values (§4.2–§4.5); text tokens and `primaryText` ≥ 4.5 on `cardBg`, `surface`, `inputFill`, `primarySoft`, hovered row (deck: on the darkest and lightest composites of §4.4); Light `success/warning/error/info` ≥ 4.5 on white, canvas and own 12% tint and white text on each ≥ 4.5; token-level `fieldBorder`/`hairline` ≥ 3 against the §4.2/§4.4 surfaces (per-control proof is in `theme_hover_states_test.dart`); `toneForColor` for every palette input in §5.5; `statusPillColors` ≥ 4.5 for every listed input including the hardcoded colours and the hovered-row case, and for a sweep of hues; accent tiles: white icon ≥ 3 at gradient centre for every `kAccents` slot and every `accentFor` slot; `accentFor` returns the same `AppAccent` as before for slots 0, 1, 2, 6 |
-| `theme_hover_states_test.dart` | Text-button, tab, chip-selected, segment, phone outlined and floating-label foregrounds are `primaryText` and ≥ 4.5 on their backgrounds; **every row of the §6.6 table**: boundary ≥ 3 against interior and each parent surface, per state (rest/unfocused, hovered/focused, selected/on, error), per look, for phone and desktop themes where they differ; desktop field outline is `fieldBorder`; `hairline == fieldBorder` in both looks; no control boundary in the §6.6 table uses `border` (segmented outline excepted, E9) |
-| `app_look_test.dart` | Light still default; deck values unchanged except `fieldBorder`, `hairline`, new `primaryText`/`info`/`infoSoft` |
-| `app_form_test.dart`, `marathi_screens_test.dart`, `dashboard_states_test.dart` | Re-run; extend where `KpiCard`/state widgets change size (12 px label in Marathi at 390 px and 1.3×) |
+| File | Mode | Looks and layouts | Add |
+|---|---|---|---|
+| `design_tokens_test.dart` | Extended | Both `AppLook` values | Exact token values (§4.2–§4.5); text tokens and `primaryText` ≥ 4.5 on `cardBg`, `surface`, `inputFill`, `primarySoft`, hovered row (deck: on the darkest and lightest composites of §4.4); Light `success/warning/error/info` ≥ 4.5 on white, canvas and own 12% tint and white text on each ≥ 4.5; token-level `fieldBorder`/`hairline` ≥ 3 against the §4.2/§4.4 surfaces (not proof for a control, see below); `toneForColor` for every palette input in §5.5; `statusPillColors` ≥ 4.5 for every listed input including the hardcoded colours and the hovered-row case, and for a sweep of hues; accent tiles: white icon ≥ 3 at gradient centre for every `kAccents` slot and every `accentFor` slot; `accentFor` returns the same `AppAccent` as before for slots 0, 1, 2, 6 |
+| `theme_hover_states_test.dart` | Extended | Both `AppLook` values (the file's existing `AppLook.values` loop); phone and desktop themes per the §6.6 "Theme" column | **Every §6.6 pair, B1–B3, F1–F3, D1–D3, C1–C3, S1–S4, R1–R2**, one assertion per pair and per parent surface, from rendered theme values, composited, against the pair's threshold; text-button, tab, chip-selected, segment (hovered and selected), phone outlined and floating-label foregrounds are `primaryText` and ≥ 4.5 on their backgrounds; desktop field outline is `fieldBorder`; `hairline == fieldBorder`; no §6.6 boundary uses `border` (segmented outline excepted, E9). The existing tick assertion (`checkColor` vs `primary` ≥ 4.5) stays as it is and is C3's Light/deck check at the stricter threshold |
+| `app_look_test.dart` | Extended | Per look by design | Light still default; deck values unchanged except `fieldBorder`, `hairline`, new `primaryText`/`info`/`infoSoft` |
+| `app_form_test.dart`, `marathi_screens_test.dart`, `dashboard_states_test.dart` | Regression re-run; extended only where a shared widget's size changes (§8.2) | As each file runs today; any added case runs in both looks | 12 px label in Marathi at 390 px and 1.3×; `KpiCard` and state widgets still fit |
+| `menu_architecture_test.dart`, `bank_reconciliation_statement_test.dart` | Regression re-run only; never edited | As each file runs today | — (they pin `primary` values Phase 3 keeps) |
 
-A general `fieldBorder` contrast check is **not** accepted as proof for a control: each control's rendered theme
-values are resolved and measured separately (§6.6).
+A general `fieldBorder` contrast check is **not** accepted as proof for a control: each §6.6 pair is resolved from
+the control's rendered theme values and asserted separately.
 
 **Approved assertion changes (decisions 8 and 10), exactly these three and no others:**
 
@@ -689,10 +717,11 @@ Visual checks the screenshots must show, in both looks:
 2. **APIs and defaults.** Light remains the default (`app_look.dart` default logic unchanged). Public APIs of every
    shared widget and every existing `AppTheme` getter and constant are unchanged (existing callers compile without
    edits).
-3. **Tests.** Every §9.1 rule passes for both looks (deck on the §4.4 composites), including: every §4 token value;
-   `StatusPill` text ≥ 4.5:1 for every §5.5 input on the card and the hovered row; every §6.6 row ≥ 3:1 against
-   interior and each parent surface, per state and per layout where the theme differs, measured from rendered theme
-   values.
+3. **Tests.** Every extended §9.1 rule passes in the looks and layouts §9.1 names (deck on the §4.4 composites), and
+   every regression re-run passes unchanged. This includes: every §4 token value;
+   `StatusPill` text ≥ 4.5:1 for every §5.5 input on the card and the hovered row; every §6.6 pair (B1–R2) meets its
+   threshold on each listed surface, in both looks and in each theme the "Theme" column names, measured from rendered
+   theme values.
 4. **Assertions.** Exactly the three approved assertion changes (§9.1); no assertion removed or weakened; only the
    §8.2 test files edited.
 5. **Text colour.** Theme and shared-widget text in the primary colour uses `primaryText`, segments included; the
@@ -775,8 +804,8 @@ may be implemented until the user explicitly approves this §12 checklist.
 4. `app_theme.dart` component themes: `primaryText` for text foregrounds, segments included; `hairline` on phone and
    desktop outlined buttons; `fieldBorder` on fields and checkbox; switch off-track `inputFill`, outline and off thumb
    `fieldBorder`, on thumb `onPrimary`; `labelSmall`; radius and elevation tokens; `cardTheme.shadowColor`; scrim;
-   snackbar card look. Extend `theme_hover_states_test.dart` with the §6.6 tests; apply approved assertion changes 2
-   and 3. If any boundary test fails, stop and report.
+   snackbar card look. Extend `theme_hover_states_test.dart` with every §6.6 pair (B1–R2); apply approved assertion
+   changes 2 and 3. If any pair fails, stop and report it; do not change a value or an assertion without approval.
 5. Elevation and scrim in shared files: `premium.dart` (`PremiumSurface`), `app_form.dart` (action bar),
    `phone_bottom_bar.dart` (shadow only), `app_sheet.dart` (barrier and panel shadow).
 6. `StatusPill` through `statusPillColors`; `AppToast` white card with tone icon.
