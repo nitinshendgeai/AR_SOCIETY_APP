@@ -2,6 +2,14 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-12 (Who ticked the daily checklist)
+
+### feat: The manager sees who has ticked a daily checklist, per day
+
+- `GET /staff/daily-checklists/templates/{id}/report?for_date=` lists every person holding the checklist's roles, with the
+  lines they ticked and when. In Checklist Templates a daily checklist has a "Who ticked it" button: people with a green,
+  amber or red mark by how much they did, tap one for the lines and times, and change the day.
+
 ## 2026-12-12 (Daily checklists by role)
 
 ### feat: A checklist made for a role shows on that role's home screen every day

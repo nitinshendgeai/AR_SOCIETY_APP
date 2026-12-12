@@ -1,5 +1,5 @@
 """Daily checklists by role (see models/daily_checklist.py): who they are for, what a person sees today, ticking."""
-from datetime import datetime
+from datetime import date, datetime
 from typing import List
 from uuid import UUID
 
@@ -9,12 +9,12 @@ from sqlalchemy.orm import Session
 
 from app.models.role import Role
 from app.models.society import Society
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.modules.staff.models.daily_checklist import (
     SCOPE_DAILY, ChecklistTemplateRole, DailyChecklistTick,
 )
 from app.modules.staff.models.staff import ChecklistTemplate, ChecklistTemplateItem
-from app.utils.local_time import local_today, zone
+from app.utils.local_time import iso_utc, local_today, zone
 
 # Roles a daily checklist is never for: the platform's own operators.
 _NOT_ASSIGNABLE = ("Platform Admin",)
@@ -125,3 +125,35 @@ class DailyChecklistService:
             self.db.delete(row)
         self.db.commit()
         return {"item_id": str(item_id), "done": done, "date": today.isoformat()}
+
+    # ── Who ticked what (manager and above) ──────────────────────────────────
+
+    def report(self, template: ChecklistTemplate, for_date: date = None) -> dict:
+        """Every person holding one of the checklist's roles, with the lines they ticked on `for_date` (default today)."""
+        day = for_date or self._today(template.society_id)
+        items = [i for i in template.items if i.is_active]
+        role_ids = [r.role_id for r in self.db.query(ChecklistTemplateRole).filter(
+            ChecklistTemplateRole.template_id == template.id, ChecklistTemplateRole.is_active == True)]  # noqa: E712
+        users = []
+        if role_ids:
+            users = (self.db.query(User)
+                     .filter(User.society_id == template.society_id, User.is_active == True,  # noqa: E712
+                             User.user_roles.any(UserRole.role_id.in_(role_ids)))
+                     .order_by(User.full_name).all())
+        ticks = {}
+        if users and items:
+            for t in self.db.query(DailyChecklistTick).filter(
+                    DailyChecklistTick.for_date == day, DailyChecklistTick.is_active == True,  # noqa: E712
+                    DailyChecklistTick.user_id.in_([u.id for u in users]),
+                    DailyChecklistTick.item_id.in_([i.id for i in items])):
+                ticks[(t.user_id, t.item_id)] = t
+        people = []
+        for u in users:
+            rows = [{"id": str(i.id), "title": i.title, "is_required": i.is_required,
+                     "done": (u.id, i.id) in ticks,
+                     "ticked_at": iso_utc(ticks[(u.id, i.id)].ticked_at) if (u.id, i.id) in ticks else None}
+                    for i in items]
+            people.append({"user_id": str(u.id), "name": u.full_name,
+                           "roles": sorted({ur.role.name for ur in u.user_roles if ur.role and ur.role_id in role_ids}),
+                           "done_count": sum(1 for r in rows if r["done"]), "total": len(rows), "items": rows})
+        return {"template_id": str(template.id), "name": template.name, "date": day.isoformat(), "people": people}

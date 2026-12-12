@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ar_society_app/features/staff/data/daily_checklist_api.dart';
+import 'package:ar_society_app/features/staff/presentation/screens/daily_checklist_report_screen.dart';
 import 'package:ar_society_app/features/staff/presentation/widgets/daily_checklist_card.dart';
 
 class _FakeApi extends DailyChecklistApi {
@@ -15,6 +16,14 @@ class _FakeApi extends DailyChecklistApi {
           DailyChecklist(id: c.id, name: c.name, items: [
             for (final i in c.items) DailyItem(id: i.id, title: i.title, done: ticks[i.id] ?? i.done),
           ]),
+      ];
+  @override
+  Future<List<DailyPersonReport>> report(String templateId, DateTime day) async => [
+        DailyPersonReport(name: 'Asha', roles: const ['Accounts Entry'], doneCount: 1, total: 2, items: [
+          (title: 'Match bank book', done: true, tickedAt: DateTime.utc(2026, 12, 12, 4, 30)),
+          (title: 'Post accruals', done: false, tickedAt: null),
+        ]),
+        const DailyPersonReport(name: 'Ravi', roles: ['Accounts Entry'], doneCount: 0, total: 2, items: []),
       ];
   @override
   Future<void> tick(String itemId, bool done) async => ticks[itemId] = done;
@@ -48,5 +57,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(CheckboxListTile), findsNothing);
     expect(find.byIcon(Icons.checklist_rounded), findsNothing);
+  });
+
+  testWidgets('the manager sees each person with how much they ticked', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [dailyChecklistApiProvider.overrideWithValue(_FakeApi(const []))],
+      child: const MaterialApp(home: DailyChecklistReportScreen(templateId: 't1', name: 'Month-end close')),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('Asha'), findsOneWidget);
+    expect(find.text('Accounts Entry · 1 of 2 done'), findsNWidgets(1));
+    expect(find.text('Accounts Entry · 0 of 2 done'), findsOneWidget);
+    await tester.tap(find.text('Asha'));
+    await tester.pumpAndSettle();
+    expect(find.text('Match bank book'), findsOneWidget);
+    expect(find.text('Post accruals'), findsOneWidget);
   });
 }

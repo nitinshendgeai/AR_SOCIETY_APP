@@ -8,6 +8,7 @@ import 'package:ar_society_app/shared/widgets/app_data_table.dart' show HeaderAc
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/staff/data/daily_checklist_api.dart';
+import 'package:ar_society_app/features/staff/presentation/screens/daily_checklist_report_screen.dart';
 import 'package:ar_society_app/features/staff/domain/entities/staff_entities.dart';
 import 'package:ar_society_app/features/staff/presentation/providers/staff_providers.dart';
 import 'package:ar_society_app/features/staff/presentation/widgets/duty_sheet_actions.dart';
@@ -232,6 +233,14 @@ class _TemplateCard extends StatelessWidget {
               PopupMenuItem(value: true, child: Text('Blank floor-wise sheet (every floor a row)')),
             ],
           ),
+          if (template.isDaily)
+            IconButton(
+              key: Key('who-ticked-${template.id}'),
+              icon: const Icon(Icons.fact_check_outlined),
+              tooltip: 'Who ticked it',
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => DailyChecklistReportScreen(templateId: template.id, name: template.name))),
+            ),
           IconButton(icon: const Icon(Icons.edit_outlined), onPressed: onEdit),
           IconButton(icon: Icon(Icons.delete_outline, color: AppTheme.error), onPressed: onDelete),
         ]),
