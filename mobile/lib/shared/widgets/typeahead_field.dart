@@ -220,8 +220,7 @@ class _TypeaheadFieldState<T extends Object> extends State<TypeaheadField<T>> {
                                             ? 'Create "$_newName"  (Enter or Alt+C)'
                                             : 'Create "$_newName"  (Alt+C)',
                                         overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                            fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.primary),
+                                        style: Theme.of(context).textTheme.titleSmall!.copyWith(fontWeight: FontWeight.w600, color: AppTheme.primaryText, height: 1.2),
                                       ),
                                     ),
                                   ]),
@@ -240,10 +239,10 @@ class _TypeaheadFieldState<T extends Object> extends State<TypeaheadField<T>> {
                                   Expanded(
                                       child: Text(widget.label(o),
                                           overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(fontSize: 14, color: AppTheme.textPrimary))),
+                                          style: Theme.of(context).textTheme.titleSmall!.copyWith(color: AppTheme.textPrimary, fontWeight: FontWeight.w400, height: 1.2))),
                                   if (detail != null && detail.isNotEmpty) ...[
                                     const SizedBox(width: 12),
-                                    Text(detail, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                                    Text(detail, style: Theme.of(context).textTheme.labelSmall!.copyWith(color: AppTheme.textSecondary, fontWeight: FontWeight.w400, height: 1.2, letterSpacing: 0)),
                                   ],
                                 ]),
                               ),

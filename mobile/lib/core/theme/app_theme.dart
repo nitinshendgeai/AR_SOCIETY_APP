@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:ar_society_app/core/motion/motion.dart';
+import 'package:ar_society_app/core/theme/design_tokens.dart';
 
 /// The two looks the user can choose between.
 enum AppLook { light, deck }
@@ -8,50 +9,92 @@ enum AppLook { light, deck }
 /// The colours of one look.
 class AppPalette {
   final Color primary, primaryDark, primarySoft, secondary;
+  /// [primary] drawn as text. The brand blue is 4.43:1 on the Light canvas, so blue text uses this (Phase 3, DD-015).
+  final Color primaryText;
   final Color success, successSoft, warning, warningSoft, error, errorSoft;
+  /// The informational tone (same family as [primaryText]) and its soft background.
+  final Color info, infoSoft;
   final Color surface, cardBg, inputFill, fieldBorder;
+  /// Unselected chip background (the canvas in Light, the glass card in the deck).
+  final Color chipFill;
+  /// Outline of outlined buttons and the segmented control at rest: an interactive boundary, 3:1 or better against
+  /// the control's inside and the surface around it (DD-017). Same value as [fieldBorder].
+  final Color hairline;
   final Color textPrimary, textSecondary, textTertiary, border;
   final Color onPrimary; // text and icons on a primary-coloured button
-  final List<BoxShadow> cardShadow;
+  /// Tooltips, and the dark slab other overlays can reuse.
+  final Color inverseSurface;
+  /// Action text on a dark snackbar slab.
+  final Color snackbarAction;
+  /// Placeholder blocks while data loads, and the shimmer across them.
+  final Color skeleton, skeletonShine;
+  /// Behind a dialog or sheet.
+  final Color scrim;
+  final List<BoxShadow> cardShadow, raisedShadow, barShadow, overlayShadow;
   const AppPalette({
     required this.primary, required this.primaryDark, required this.primarySoft, required this.secondary,
+    required this.primaryText,
     required this.success, required this.successSoft, required this.warning, required this.warningSoft,
-    required this.error, required this.errorSoft, required this.surface, required this.cardBg,
-    required this.inputFill, required this.fieldBorder, required this.textPrimary, required this.textSecondary,
-    required this.textTertiary, required this.border, required this.onPrimary, required this.cardShadow,
+    required this.error, required this.errorSoft, required this.info, required this.infoSoft,
+    required this.surface, required this.cardBg, required this.chipFill,
+    required this.inputFill, required this.fieldBorder, required this.hairline,
+    required this.textPrimary, required this.textSecondary,
+    required this.textTertiary, required this.border, required this.onPrimary,
+    required this.inverseSurface, required this.snackbarAction, required this.skeleton, required this.skeletonShine,
+    required this.scrim,
+    required this.cardShadow, required this.raisedShadow, required this.barShadow, required this.overlayShadow,
   });
 
-  /// The everyday light look (semantic colours match iOS system colours: recognisable, proven contrast).
+  /// The everyday light look. Neutrals are cool and take their hue from the DuxOS navy (DD-011); the semantic colours are
+  /// deep enough to be read as text (4.5:1 on white, the canvas and their own tint; DD-015).
   /// `surface` is the canvas a screen sits on; `cardBg` is what's placed on top of it — keeping them different is
   /// what makes a card read as lifted without a heavy shadow.
   static const light = AppPalette(
     primary: Color(0xFF0066FF), primaryDark: Color(0xFF0050CC), primarySoft: Color(0xFFE8F0FF), secondary: Color(0xFF6340E6),
-    success: Color(0xFF34C759), successSoft: Color(0xFFE6F9EC),
-    warning: Color(0xFFFF9500), warningSoft: Color(0xFFFFF3E0),
-    error: Color(0xFFFF3B30), errorSoft: Color(0xFFFFEBEA),
-    surface: Color(0xFFF2F2F7), cardBg: Color(0xFFFFFFFF), inputFill: Color(0xFFF2F3F6), fieldBorder: Color(0xFFDADCE2),
-    textPrimary: Color(0xFF1C1C1E), textSecondary: Color(0xFF6C6C70), textTertiary: Color(0xFF6E6E73),
-    border: Color(0xFFE3E3E8), onPrimary: Color(0xFFFFFFFF),
+    primaryText: Color(0xFF0057D9),
+    success: Color(0xFF157535), successSoft: Color(0xFFE6F9EC),
+    warning: Color(0xFFA85200), warningSoft: Color(0xFFFFF3E0),
+    error: Color(0xFFC8281C), errorSoft: Color(0xFFFFEBEA),
+    info: Color(0xFF0057D9), infoSoft: Color(0xFFE8F0FF),
+    surface: Color(0xFFF3F5F9), cardBg: Color(0xFFFFFFFF), chipFill: Color(0xFFF3F5F9), inputFill: Color(0xFFF3F5F9),
+    fieldBorder: Color(0xFF747B8B), hairline: Color(0xFF747B8B),
+    textPrimary: Color(0xFF1A2033), textSecondary: Color(0xFF5A6175), textTertiary: Color(0xFF646B7D),
+    border: Color(0xFFE2E6EE), onPrimary: Color(0xFFFFFFFF),
+    inverseSurface: Color(0xFF1A2033), snackbarAction: Color(0xFF7FB2FF),
+    skeleton: Color(0xFFE9EBF0), skeletonShine: Color(0xFFF7F8FA),
+    scrim: Color(0x52000000),
     cardShadow: [
-      BoxShadow(color: Color(0x0F1C1C1E), blurRadius: 2, offset: Offset(0, 1)),
-      BoxShadow(color: Color(0x0A1C1C1E), blurRadius: 16, offset: Offset(0, 8)),
+      BoxShadow(color: Color(0x0F1A2033), blurRadius: 2, offset: Offset(0, 1)),
+      BoxShadow(color: Color(0x0A1A2033), blurRadius: 16, offset: Offset(0, 8)),
     ],
+    raisedShadow: [BoxShadow(color: Color(0x1F1A2033), blurRadius: 16, offset: Offset(0, 6))],
+    barShadow: [BoxShadow(color: Color(0x1A1A2033), blurRadius: 20, offset: Offset(0, -4))],
+    overlayShadow: [BoxShadow(color: Color(0x29000000), blurRadius: 24)],
   );
 
   /// The "Command deck": deep-space navy, glass panels, neon cyan and violet. Text colours keep at least 4.5:1
   /// contrast on the panels.
   static const deck = AppPalette(
     primary: Color(0xFF22D3EE), primaryDark: Color(0xFF06B6D4), primarySoft: Color(0xFF0E2A3A), secondary: Color(0xFFA78BFA),
+    primaryText: Color(0xFF22D3EE),
     success: Color(0xFF34D399), successSoft: Color(0xFF0C2A25),
     warning: Color(0xFFFBBF24), warningSoft: Color(0xFF2B2310),
     error: Color(0xFFFB7185), errorSoft: Color(0xFF2E1220),
-    surface: Color(0xB3070B19), cardBg: Color(0xE60B1326), inputFill: Color(0xFF0A1122), fieldBorder: Color(0xFF233457),
+    info: Color(0xFF22D3EE), infoSoft: Color(0xFF0E2A3A),
+    surface: Color(0xB3070B19), cardBg: Color(0xE60B1326), chipFill: Color(0xE60B1326), inputFill: Color(0xFF0A1122),
+    fieldBorder: Color(0xFF5B7096), hairline: Color(0xFF5B7096),
     textPrimary: Color(0xFFE6F1FF), textSecondary: Color(0xFF9DB0CC), textTertiary: Color(0xFF8397B5),
     border: Color(0xFF1C2A47), onPrimary: Color(0xFF03050C),
+    inverseSurface: Color(0xFF1C2B4D), snackbarAction: Color(0xFF22D3EE),
+    skeleton: Color(0xFF16203A), skeletonShine: Color(0xFF22325A),
+    scrim: Color(0x52000000),
     cardShadow: [
       BoxShadow(color: Color(0x2622D3EE), blurRadius: 22, spreadRadius: -6),
       BoxShadow(color: Color(0x66000000), blurRadius: 16, offset: Offset(0, 8)),
     ],
+    raisedShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 16, offset: Offset(0, 6))],
+    barShadow: [BoxShadow(color: Color(0x66000000), blurRadius: 20, offset: Offset(0, -4))],
+    overlayShadow: [BoxShadow(color: Color(0x80000000), blurRadius: 24)],
   );
 }
 
@@ -96,6 +139,10 @@ class AppTheme {
   static Color get primary => palette.primary;
   static Color get primaryDark => palette.primaryDark;
   static Color get primarySoft => palette.primarySoft;
+  /// [primary] as text; see [AppPalette.primaryText].
+  static Color get primaryText => palette.primaryText;
+  static Color get info => palette.info;
+  static Color get infoSoft => palette.infoSoft;
   static Color get secondary => palette.secondary;
   static Color get success => palette.success;
   static Color get successSoft => palette.successSoft;
@@ -106,7 +153,10 @@ class AppTheme {
   static Color get surface => palette.surface;
   static Color get cardBg => palette.cardBg;
   static Color get inputFill => palette.inputFill;
+  static Color get chipFill => palette.chipFill;
   static Color get fieldBorder => palette.fieldBorder;
+  /// Outline of outlined buttons and the segmented control at rest (an interactive boundary; see [AppPalette.hairline]).
+  static Color get hairline => palette.hairline;
   static Color get textPrimary => palette.textPrimary;
   static Color get textSecondary => palette.textSecondary;
   static Color get textTertiary => palette.textTertiary;
@@ -141,10 +191,12 @@ class AppTheme {
       : const [brandNavy, Color(0xFF0B1A4F), Color(0xFF0D3AB5)];
 
   /// Placeholder blocks while data loads, and the shimmer across them.
-  static Color get skeleton => isDeck ? const Color(0xFF16203A) : const Color(0xFFE9EBF0);
-  static Color get skeletonShine => isDeck ? const Color(0xFF22325A) : const Color(0xFFF7F8FA);
-  /// Outline of desktop buttons and fields.
-  static Color get hairline => isDeck ? const Color(0xFF233457) : const Color(0xFFD1D1D6);
+  static Color get skeleton => palette.skeleton;
+  static Color get skeletonShine => palette.skeletonShine;
+  /// Behind a dialog or a sheet.
+  static Color get scrim => palette.scrim;
+  /// Action text on a snackbar slab.
+  static Color get snackbarAction => palette.snackbarAction;
 
   /// Behind a menu item or a quiet button while the pointer is over it: a pale blue tint in the light look, a
   /// cyan-tinted panel in the Command deck. Text and icons on it turn [primary].
@@ -152,8 +204,11 @@ class AppTheme {
 
   /// Snackbars and tooltips: a dark slab with white text in both looks (the light look's near-black, the deck's
   /// raised navy — its near-white text colour would leave white text unreadable).
-  static Color get inverseSurface => isDeck ? const Color(0xFF1C2B4D) : textPrimary;
+  static Color get inverseSurface => palette.inverseSurface;
   static Color get onInverseSurface => Colors.white;
+
+  /// [style] with tabular figures, so amounts line up in columns and do not jitter as digits change.
+  static TextStyle money(TextStyle style) => style.copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
   /// A filled (primary) button: darker under the pointer, faded when disabled.
   static WidgetStateProperty<Color> get primaryFill => WidgetStateProperty.resolveWith((states) {
@@ -167,11 +222,17 @@ class AppTheme {
   /// `BoxDecoration(boxShadow: AppTheme.cardShadow)`.
   static List<BoxShadow> get cardShadow => palette.cardShadow;
 
+  /// Menus and dropdowns (elevation level 2), bars that sit on the page edge (3), and side panels (4). See [AppElevation].
+  static List<BoxShadow> get raisedShadow => palette.raisedShadow;
+  static List<BoxShadow> get barShadow => palette.barShadow;
+  static List<BoxShadow> get overlayShadow => palette.overlayShadow;
+
   // ── Corner radii ─────────────────────────────────────────────────────────
-  static const double radiusS  = 10;
-  static const double radiusM  = 14;
-  static const double radiusL  = 18;
-  static const double radiusXl = 24;
+  // Aliases of the named scale in design_tokens.dart ([AppRadius]); existing callers keep working.
+  static const double radiusS  = AppRadius.s;
+  static const double radiusM  = AppRadius.m;
+  static const double radiusL  = AppRadius.l;
+  static const double radiusXl = AppRadius.xl;
 
   static SystemUiOverlayStyle get systemOverlay => SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
@@ -211,7 +272,7 @@ class AppTheme {
       // Labels — buttons, chips, tabs, uppercase eyebrows.
       labelLarge:  TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 16, height: 1.2, fontWeight: FontWeight.w600, color: textPrimary),
       labelMedium: TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 13, height: 1.2, fontWeight: FontWeight.w600, color: onSurfaceVariant),
-      labelSmall:  TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 11, height: 1.2, fontWeight: FontWeight.w600, color: textTertiary, letterSpacing: 0.2),
+      labelSmall:  TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 12, height: 1.3, fontWeight: FontWeight.w600, color: textSecondary, letterSpacing: 0.2),
     );
 
     return ThemeData(
@@ -270,7 +331,7 @@ class AppTheme {
           foregroundColor: onPrimary,
           disabledBackgroundColor: primary.withOpacity(0.35),
           disabledForegroundColor: onPrimary.withOpacity(0.8),
-          minimumSize: const Size(double.infinity, 52),
+          minimumSize: const Size(double.infinity, AppSize.buttonPhone),
           padding: const EdgeInsets.symmetric(horizontal: 20),
           elevation: 0,
           shadowColor: Colors.transparent,
@@ -292,10 +353,10 @@ class AppTheme {
 
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: primary,
-          minimumSize: const Size(double.infinity, 52),
+          foregroundColor: primaryText,
+          minimumSize: const Size(double.infinity, AppSize.buttonPhone),
           padding: const EdgeInsets.symmetric(horizontal: 20),
-          side: BorderSide(color: border, width: 1.2),
+          side: BorderSide(color: hairline, width: 1.2),
           shape: const StadiumBorder(),
           textStyle: const TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.1),
         ).copyWith(
@@ -303,7 +364,7 @@ class AppTheme {
               (states) => states.contains(WidgetState.hovered) ? hoverFill : Colors.transparent),
           side: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.hovered) || states.contains(WidgetState.focused)
               ? BorderSide(color: primary, width: 1.2)
-              : BorderSide(color: border, width: 1.2)),
+              : BorderSide(color: hairline, width: 1.2)),
           overlayColor: WidgetStateProperty.resolveWith(
             (states) => states.contains(WidgetState.pressed) ? primary.withOpacity(0.10) : Colors.transparent,
           ),
@@ -312,7 +373,7 @@ class AppTheme {
 
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: primary,
+          foregroundColor: primaryText,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           shape: const StadiumBorder(),
           textStyle: const TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 15, fontWeight: FontWeight.w600),
@@ -328,7 +389,7 @@ class AppTheme {
       // FilledButton (used beside the elevated ones) gets the same bubble look.
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(64, 52),
+          minimumSize: const Size(64, AppSize.buttonPhone),
           padding: const EdgeInsets.symmetric(horizontal: 20),
           shape: const StadiumBorder(),
           textStyle: const TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 16, fontWeight: FontWeight.w600, letterSpacing: -0.1),
@@ -341,18 +402,7 @@ class AppTheme {
         ),
       ),
 
-      segmentedButtonTheme: SegmentedButtonThemeData(
-        style: ButtonStyle(
-          shape: const WidgetStatePropertyAll(StadiumBorder()),
-          side: WidgetStatePropertyAll(BorderSide(color: border)),
-          backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? primarySoft : cardBg),
-          foregroundColor: WidgetStateProperty.resolveWith((s) =>
-              s.contains(WidgetState.selected) || s.contains(WidgetState.hovered) ? primary : textSecondary),
-          overlayColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.pressed)
-              ? primary.withOpacity(0.14)
-              : s.contains(WidgetState.hovered) ? primary.withOpacity(0.08) : null),
-        ),
-      ),
+      segmentedButtonTheme: _segmentedButtonTheme(textTheme.labelLarge!),
 
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(foregroundColor: textPrimary).copyWith(
@@ -411,7 +461,7 @@ class AppTheme {
         ),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         labelStyle: TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 15, fontWeight: FontWeight.w400, color: textSecondary),
-        floatingLabelStyle: TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 13, fontWeight: FontWeight.w600, color: primary),
+        floatingLabelStyle: TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 13, fontWeight: FontWeight.w600, color: primaryText),
         hintStyle: TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 15, fontWeight: FontWeight.w400, color: textTertiary),
         errorStyle: TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 12.5, fontWeight: FontWeight.w500, color: error),
       ),
@@ -420,7 +470,7 @@ class AppTheme {
         color: cardBg,
         surfaceTintColor: Colors.transparent,
         elevation: 2,
-        shadowColor: const Color(0x331C1C1E),
+        shadowColor: raisedShadow.first.color,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusL)),
       ),
@@ -429,6 +479,7 @@ class AppTheme {
         backgroundColor: cardBg,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+        barrierColor: scrim,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusXl)),
         titleTextStyle: textTheme.headlineSmall,
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: textSecondary),
@@ -440,19 +491,21 @@ class AppTheme {
         elevation: 0,
         modalElevation: 0,
         showDragHandle: true,
+        modalBarrierColor: scrim,
         dragHandleColor: textTertiary.withOpacity(0.6),
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(radiusXl)),
         ),
       ),
 
+      // One toast look (DD-019): a white card like AppToast; the dark slab stays for tooltips only.
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: inverseSurface,
-        actionTextColor: isDeck ? primary : const Color(0xFF7FB2FF),
-        contentTextStyle: TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 14, fontWeight: FontWeight.w500, color: onInverseSurface),
+        backgroundColor: cardBg,
+        actionTextColor: primaryText,
+        contentTextStyle: TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 14, fontWeight: FontWeight.w500, color: textPrimary),
         behavior: SnackBarBehavior.floating,
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusM)),
+        elevation: 4,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusM), side: BorderSide(color: border)),
         insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       ),
 
@@ -472,22 +525,28 @@ class AppTheme {
       ),
 
       chipTheme: ChipThemeData(
-        backgroundColor: isDeck ? cardBg : surface,
+        backgroundColor: chipFill,
         selectedColor: primarySoft,
         disabledColor: surface,
         labelStyle: TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 13, fontWeight: FontWeight.w600, color: textSecondary),
-        secondaryLabelStyle: TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 13, fontWeight: FontWeight.w600, color: primary),
+        secondaryLabelStyle: TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 13, fontWeight: FontWeight.w600, color: primaryText),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         shape: const StadiumBorder(),
         side: BorderSide.none,
       ),
 
+      // Off: a pale track with a boundary-grade outline and thumb (3:1 or better); on: the success track with an
+      // onPrimary thumb (white in Light, near-black in the deck, where white on the bright track was 1.92:1).
       switchTheme: SwitchThemeData(
-        thumbColor: const WidgetStatePropertyAll(Colors.white),
-        trackColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected) ? success : border,
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? onPrimary : fieldBorder,
         ),
-        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? success : inputFill,
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected) ? Colors.transparent : fieldBorder,
+        ),
       ),
 
       checkboxTheme: CheckboxThemeData(
@@ -495,8 +554,8 @@ class AppTheme {
           (states) => states.contains(WidgetState.selected) ? primary : Colors.transparent,
         ),
         checkColor: WidgetStatePropertyAll(onPrimary),
-        side: BorderSide(color: border, width: 1.6),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        side: BorderSide(color: fieldBorder, width: 1.6),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xs)),
       ),
 
       radioTheme: RadioThemeData(
@@ -506,7 +565,7 @@ class AppTheme {
       ),
 
       tabBarTheme: TabBarThemeData(
-        labelColor: primary,
+        labelColor: primaryText,
         unselectedLabelColor: textSecondary,
         labelStyle: const TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 14, fontWeight: FontWeight.w600),
         unselectedLabelStyle: const TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 14, fontWeight: FontWeight.w500),
@@ -517,7 +576,7 @@ class AppTheme {
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
           color: inverseSurface,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
         textStyle: TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 12.5, color: onInverseSurface),
       ),
@@ -527,7 +586,7 @@ class AppTheme {
           backgroundColor: WidgetStatePropertyAll(cardBg),
           surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
           elevation: const WidgetStatePropertyAll(6),
-          shadowColor: WidgetStatePropertyAll(textPrimary.withOpacity(0.12)),
+          shadowColor: WidgetStatePropertyAll(raisedShadow.first.color),
           shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusM))),
         ),
       ),
@@ -536,12 +595,39 @@ class AppTheme {
         color: cardBg,
         surfaceTintColor: Colors.transparent,
         elevation: 6,
-        shadowColor: textPrimary.withOpacity(0.12),
+        shadowColor: raisedShadow.first.color,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(radiusM)),
         textStyle: textTheme.bodyMedium,
       ),
     );
   }
+
+  /// The segmented control (DD-022). The outline is resolved once per control, not per segment: *selected* is true while
+  /// anything is selected, *hovered* and *focused* while any segment is, so keyboard focus on any segment recolours the
+  /// whole outline and the dividers (2 px `primary`, 3:1 or better against every fill and parent surface). Fill, overlay,
+  /// label and text style are resolved per segment. [label] is the theme's `labelLarge` (16 phone, 14 desktop): a theme
+  /// `textStyle` replaces the default instead of merging, so it has to carry the role's size. The selected label is 600 and
+  /// the unselected 500: Noto Sans Devanagari ships only 400 and 600, so the pair also differs in Hindi and Marathi.
+  static SegmentedButtonThemeData _segmentedButtonTheme(TextStyle label) => SegmentedButtonThemeData(
+        style: ButtonStyle(
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
+          side: WidgetStateProperty.resolveWith((s) {
+            if (s.contains(WidgetState.disabled)) return BorderSide(color: border);
+            if (s.contains(WidgetState.focused)) return BorderSide(color: primary, width: 2);
+            return BorderSide(color: hairline);
+          }),
+          backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected)
+              ? Color.alphaBlend(primary.withValues(alpha: 0.06), inputFill)
+              : cardBg),
+          foregroundColor: WidgetStateProperty.resolveWith((s) =>
+              s.contains(WidgetState.selected) || s.contains(WidgetState.hovered) ? primaryText : textSecondary),
+          textStyle: WidgetStateProperty.resolveWith((s) =>
+              label.copyWith(fontWeight: s.contains(WidgetState.selected) ? FontWeight.w600 : FontWeight.w500)),
+          overlayColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.pressed) || s.contains(WidgetState.focused)
+              ? primary.withValues(alpha: 0.05)
+              : s.contains(WidgetState.hovered) ? primary.withValues(alpha: 0.04) : null),
+        ),
+      );
 
   /// Density pass for desktop-width web (the ERP layout AppShell switches
   /// to at >=1024px), layered over [lightTheme]. Phones keep the roomy
@@ -563,18 +649,19 @@ class AppTheme {
     );
     const buttonText = TextStyle(fontFamily: _fontFamily, fontFamilyFallback: _fontFallback, fontSize: 14, fontWeight: FontWeight.w600);
     const buttonShape = StadiumBorder();
-    const buttonSize = Size(64, 40);
+    const buttonSize = Size(64, AppSize.buttonDesktop);
     const buttonPadding = EdgeInsets.symmetric(horizontal: 22);
     // Desktop platforms default to compact density, which would shave the
     // 40px button height down to 32px — too small a click target.
 
     OutlineInputBorder outline(Color color, [double width = 1]) => OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
           borderSide: BorderSide(color: color, width: width),
         );
 
     return base.copyWith(
       textTheme: textTheme,
+      segmentedButtonTheme: _segmentedButtonTheme(textTheme.labelLarge!),
       splashFactory: InkRipple.splashFactory,
       hoverColor: primary.withOpacity(0.06),
 
@@ -649,7 +736,7 @@ class AppTheme {
               : BorderSide(color: hairline)),
           foregroundColor: WidgetStateProperty.resolveWith((states) {
             if (states.contains(WidgetState.disabled)) return textTertiary;
-            if (states.contains(WidgetState.hovered) || states.contains(WidgetState.focused)) return primary;
+            if (states.contains(WidgetState.hovered) || states.contains(WidgetState.focused)) return primaryText;
             return textPrimary;
           }),
           backgroundColor: WidgetStateProperty.resolveWith(
@@ -662,8 +749,8 @@ class AppTheme {
 
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
-          foregroundColor: primary,
-          minimumSize: const Size(48, 36),
+          foregroundColor: primaryText,
+          minimumSize: const Size(AppSpacing.minTouch, AppSize.tableRowDesktop),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           shape: buttonShape,
           textStyle: buttonText,
@@ -705,13 +792,13 @@ class AppTheme {
 
       cardTheme: base.cardTheme.copyWith(
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           side: BorderSide(color: border),
         ),
       ),
 
       dialogTheme: base.dialogTheme.copyWith(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
         titleTextStyle: textTheme.titleLarge,
         contentTextStyle: textTheme.bodyMedium?.copyWith(color: textSecondary),
       ),
@@ -720,7 +807,7 @@ class AppTheme {
         titleTextStyle: textTheme.bodyLarge?.copyWith(fontSize: 14.5),
         subtitleTextStyle: textTheme.bodySmall,
         minVerticalPadding: 10,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
       ),
 
       scrollbarTheme: const ScrollbarThemeData(

@@ -68,7 +68,7 @@ class PhoneBottomBar extends ConsumerWidget {
       child: DecoratedBox(
       decoration: BoxDecoration(
         color: AppTheme.cardBg,
-        boxShadow: [BoxShadow(color: Color(0x1A1C1C1E), blurRadius: 20, offset: Offset(0, -4))],
+        boxShadow: AppTheme.barShadow,
       ),
       child: NavigationBar(
       height: 68,
