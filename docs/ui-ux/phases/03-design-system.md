@@ -1,16 +1,14 @@
 # Phase 3 — Core design system
 
-**Status: Proposed — awaiting user approval.** All requested proposal corrections are incorporated and every §11
-question is decided (§11.1). The revised §12 implementation checklist is **still awaiting explicit user approval**.
-No Phase 3 application implementation has started or been authorised; no application code, tokens, components or
-tests have been changed.
+**Status: Proposed — awaiting user approval.** All requested proposal corrections are incorporated. The user's
+decisions 1–12 are recorded in §11.1 and in `docs/ui-ux/DESIGN_DECISIONS.md` (DD-015 to DD-021 added; DD-014
+amended). The §12 implementation checklist is **not approved**. No Phase 3 implementation has started or been
+authorised: no application code, tokens, components or tests have changed. One design exception remains open (§6.5
+E9).
 
-**Started:** 2026-12-11 on `main` at `b22c69cd`. **Revision 2** (2026-12-11): user decisions 1–9 applied; primary-text
-contrast corrected (§4.3); `StatusPill` mapping, accent rules, deck composites and boundary checks specified;
-`AppDeniedState` removed (Phase 5); screenshots made a merge gate. **Revision 3** (2026-12-11): interactive boundaries
-separated from decorative borders, with a per-control test method (§6.6); outlined buttons, checkbox, switch, text
-field and dropdown boundaries specified per state, look and layout; U1–U3 decided (decisions 10–12); exactly three
-approved assertion changes (§9.1); test-file lists aligned (§8.2).
+**History:** started 2026-12-11 on `main` at `b22c69cd`; revised 2026-12-11 (user decisions 1–9, primary-text
+correction, boundary test method, decisions 10–12) and cleaned up 2026-12-12 (duplicates and contradictions removed;
+no decision changed).
 
 **Contrast figures in this document are design-time calculations** from source hex values. They are not test
 evidence: the implementation must compute and assert every figure, and only test output counts as a pass.
@@ -200,9 +198,9 @@ No `ThemeExtension` (decision 2): it would be a second source of truth for value
 | `textPrimary` | `#1C1C1E` | `#1A2033` **changed** | 16.17 white, 14.82 canvas |
 | `textSecondary` | `#6C6C70` | `#5A6175` **changed** | 6.17 white, 5.66 canvas, 5.39 `primarySoft` |
 | `textTertiary` | `#6E6E73` | `#646B7D` **changed** | 5.33 white, 4.88 canvas, 4.65 `primarySoft` |
-| `border` (divider, decorative outline) | `#E3E3E8` | `#E2E6EE` **changed** | decorative; no 3:1 requirement |
-| `fieldBorder` (control boundary) | `#DADCE2` | `#747B8B` **changed** (decision 3) | 4.24 field fill (white), 3.89 canvas / `inputFill`, 3.98 hovered row, 3.91 role-matrix hover (60%), 3.71 `primarySoft` |
-| `hairline` (outlined-button boundary) | `#D1D1D6` | `#747B8B` **changed** (= `fieldBorder`) | interactive boundary, same figures as `fieldBorder`; after Phase 3 its only use is the outlined button (fields move to `fieldBorder`) |
+| `border` | `#E3E3E8` | `#E2E6EE` **changed** | decorative (§4.6) |
+| `fieldBorder` | `#DADCE2` | `#747B8B` **changed** (decision 3) | 4.24 white, 3.89 canvas / `inputFill`, 3.98 hovered row, 3.91 role-matrix hover (60%), 3.71 `primarySoft` |
+| `hairline` | `#D1D1D6` | `#747B8B` **changed** (= `fieldBorder`) | as `fieldBorder` |
 | `onPrimary` | `#FFFFFF` | same | 4.83 on `primary` |
 | `inverseSurface` / `onInverseSurface` | `textPrimary` / white | `#1A2033` / white (moved into palette) | 16.17 |
 | `snackbarAction` | `#7FB2FF` literal | same (moved into palette) | 7.9 on inverse |
@@ -252,9 +250,9 @@ ignored.
 | `textPrimary` / `textSecondary` / `textTertiary` | `#E6F1FF` / `#9DB0CC` / `#8397B5` | same | 13.03 / 6.74 / 5.00 |
 | `success` / `warning` / `error` | `#34D399` / `#FBBF24` / `#FB7185` | same | 7.74 / 8.92 / 5.53 |
 | `info` / `infoSoft` | — | `#22D3EE` / `#0E2A3A` **new** | 8.24 |
-| `fieldBorder` | `#233457` | `#5B7096` **changed** (decision 3) | 3.73 / 3.68 card, 3.97 / 3.49 canvas, 3.77 `inputFill`, 3.34 hovered row (50%), 3.28 role-matrix hover (60%); **2.98 on opaque `primarySoft`, so no control boundary may sit on opaque deck `primarySoft`** (§6.6) |
-| `border` | `#1C2A47` | same | decorative only |
-| `hairline` | `#233457` | `#5B7096` **changed** (= `fieldBorder`) | outlined-button boundary, same figures as `fieldBorder` |
+| `fieldBorder` | `#233457` | `#5B7096` **changed** (decision 3) | 3.73 / 3.68 card, 3.97 / 3.49 canvas, 3.77 `inputFill`, 3.34 hovered row (50%), 3.28 role-matrix hover (60%), 2.98 opaque `primarySoft` (see §6.6) |
+| `border` | `#1C2A47` | same | decorative (§4.6) |
+| `hairline` | `#233457` | `#5B7096` **changed** (= `fieldBorder`) | as `fieldBorder` |
 | `onPrimary` | `#03050C` | same | 11.27 on primary |
 | `inverseSurface` / `snackbarAction` / `skeleton` / `skeletonShine` | `#1C2B4D` / primary / `#16203A` / `#22325A` | same, moved into palette | — |
 | Tone pairs (`kToneColors` deck) | — | unchanged | 9.04–10.78 on their own backgrounds |
@@ -287,13 +285,13 @@ text in pills still goes through tones (§5.5), whose values do not change.
 | Hover / selected | `primarySoft` | `#E8F0FF` | `#0E2A3A` | Hover row, active item, selected chip/segment; text on it uses `primaryText` |
 | Divider / decorative outline | `border` | `#E2E6EE` | `#1C2A47` | Dividers, desktop card outline, table lines |
 | Control boundary | `fieldBorder` | `#747B8B` | `#5B7096` | Text fields and dropdowns (phone and desktop), checkbox outline, switch off-track outline and off thumb |
-| Button boundary | `hairline` | `#747B8B` | `#5B7096` | Outlined buttons at rest, phone and desktop (interactive; same value as `fieldBorder`, kept as a separate getter because `theme_hover_states_test.dart:35` pins the desktop outline to `AppTheme.hairline`) |
-
-**Interactive vs decorative.** `fieldBorder` and `hairline` are interactive boundaries and must pass 3:1 (§6.6).
-`border` is decorative (dividers, table lines, desktop card outline) and has no contrast requirement; it must never be
-the only boundary of a control.
+| Button boundary | `hairline` | `#747B8B` | `#5B7096` | Outlined buttons at rest, phone and desktop |
 | Inverse slab | `inverseSurface` | `#1A2033` | `#1C2B4D` | Tooltips (snackbars move to the white card, decision 5) |
 | Scrim | `scrim` | black 32% | black 32% | Dialog / sheet barrier |
+
+`fieldBorder` and `hairline` are interactive boundaries; `border` is decorative. The requirements for both are in
+§6.1 and §6.6 only. `hairline` keeps its own getter (same value as `fieldBorder`) because
+`theme_hover_states_test.dart:35` asserts the desktop outlined-button outline is `AppTheme.hairline`.
 
 ### §4.7 Typography
 
@@ -455,7 +453,7 @@ a word.
 | Element | Minimum | Scope in Phase 3 |
 |---|---|---|
 | Text | 4.5:1 on every surface the component can sit on | Theme and shared widgets; §6.5 lists what remains |
-| Interactive boundaries | 3:1 against the control's interior **and** every parent surface (§6.6) | Outlined buttons, text fields, dropdowns, checkbox, switch (segmented group: §6.5 E9) |
+| Interactive boundaries | 3:1 against the control's interior **and** every parent surface (§6.6) | Outlined buttons, text fields, dropdowns, checkbox, switch, radio (segmented outline: open exception §6.5 E9) |
 | Decorative borders, dividers | none | `border` only; never a control's only boundary |
 | Meaningful icons, focus indicators | 3:1 | Palette semantics, `primary`, accent tiles (white icon at tile centre) |
 | Status | word + colour (+ icon) | unchanged rule |
@@ -488,7 +486,7 @@ labels. Devanagari line height ≥ 1.4 kept; `labelSmall` at 12 px is checked in
 | E6 | Category uses of status colours (§2.5) | `lib/features` | Out of scope | 7 |
 | E7 | Direct `kAccents[3]`/`[5]`/`[7]` uses keep amber/green/coral (owes/paid; AI assistant, help, sign-out in the More sheet) | `resident_dues_card.dart:66`, `my_bills_screen.dart:166`, `my_ledger_screen.dart:146`, `phone_bottom_bar.dart:223-273` | Intentional status meaning in features; More sheet is navigation (Phase 4) | 4, 7 |
 | E8 | Feature-built control borders (`Border.all`, `OutlineInputBorder`, custom checkboxes) that do not go through the theme | `lib/features` | Out of scope; the §6.6 tests cover the theme and shared widgets only | 7 |
-| E9 | `SegmentedButton` outer outline stays the decorative `border` (Light est. 1.28:1). Moving it to `hairline` would sit against the selected segment's opaque `primarySoft` fill (deck est. 2.98:1), so it needs a combined outline-and-selected-fill change. Segments stay identifiable by their text labels and the `primaryText` selected foreground | `app_theme.dart:345-348` | Needs a design choice beyond the approved values (decision 3); not requested in this revision | Follow-up proposal (Phase 4 or a Phase 3 amendment) |
+| E9 | `SegmentedButton` outer outline stays the decorative `border` (Light est. 1.28:1). Moving it to `hairline` would sit against the selected segment's opaque `primarySoft` fill (deck est. 2.98:1), so it needs a combined outline-and-selected-fill change. Segments stay identifiable by their text labels and the `primaryText` selected foreground | `app_theme.dart:345-348` | Needs a design choice beyond the approved values (decision 3) | **Open**: needs a separate proposal and approval (Phase 4 or a Phase 3 amendment); not part of §12 |
 
 ### §6.6 Interactive boundaries: requirement and test method
 
@@ -523,12 +521,13 @@ not boundaries and are not counted as one.
 | Switch | off; on | off: `fieldBorder` outline and `fieldBorder` thumb; on: `success` track, `onPrimary` thumb | off track `inputFill`; on track `success` | `cardBg`, `surface`, `FormSwitchTile` on tint |
 | Radio (unchanged values) | unselected; selected | unselected `textTertiary` ring; selected `primary` | transparent (= parent) | `cardBg`, `surface`, hovered row |
 
-**Design-time estimates** (to be confirmed by the tests; not evidence): Light `#747B8B` 3.71–4.24 on every listed
-surface, 3.39 against today's off-track fill; deck `#5B7096` 3.28–3.97 on every listed surface but **2.86 against
-today's deck off-track fill `#1C2A47`** (hence the off-track fill moves to `inputFill`, est. 3.77) and **2.98 on
-opaque deck `primarySoft`**. No shared control sits on opaque `primarySoft` today (opaque uses carry text only:
-`role_matrix.dart:292`, `typeahead_field.dart:237`); the test makes that a rule. Deck switch on-state: white thumb on
-`success` est. 1.92 today, `onPrimary` thumb est. 10.6.
+**Rule for opaque deck `primarySoft`:** no control boundary may sit on it (`fieldBorder` est. 2.98:1, §4.4). No shared
+control does today (opaque uses carry text only: `role_matrix.dart:292`, `typeahead_field.dart:237`); the tests make
+it a rule.
+
+**Design-time estimates not listed in §4** (to be confirmed by the tests; not evidence): deck `fieldBorder` against
+today's off-track fill `#1C2A47` 2.86 (hence the off-track fill moves to `inputFill`, est. 3.77); deck switch thumb on
+`success`: white 1.92 today, `onPrimary` 10.6.
 
 **If a test fails**, the implementation stops and reports the failing pair. Approved values (decision 3) are not
 changed and no assertion is relaxed without the user's approval.
@@ -604,8 +603,10 @@ None. (`AppDeniedState` deferred to Phase 5.)
 
 `docs/mobile/MOBILE_DESIGN_SYSTEM.md`, `.claude/skills/duxos-society-design/references/design-system.md` and
 `brand-principles.md` (accent and colour rules; `hairline` described as an interactive boundary, `border` as
-decorative), this document (§13), `docs/ui-ux/PROJECT_STATUS.md`, `docs/ui-ux/DESIGN_DECISIONS.md` (implementation
-results added to DD-015 to DD-021, which record decisions 1–8 and 10–12 at proposal time).
+decorative), this document (§13), `docs/ui-ux/PROJECT_STATUS.md`, and `docs/ui-ux/DESIGN_DECISIONS.md`: implementation
+results added to the existing entries DD-015 (decision 1), DD-016 (2, 6), DD-017 (3), DD-018 (4, 11, 12), DD-019 (5),
+DD-020 (7; amends DD-014) and DD-021 (8, 10). Earlier decisions that still apply: DD-002, DD-004, DD-005, DD-006,
+DD-009, DD-010, DD-011. Decision 9 (file name) has no entry.
 
 ### §8.5 Reused unchanged
 
@@ -632,7 +633,7 @@ values.
 
 | File | Add (each rule runs for **both** `AppLook.light` and `AppLook.deck`) |
 |---|---|
-| `design_tokens_test.dart` | Exact token values (§4.2–§4.5); text tokens and `primaryText` ≥ 4.5 on `cardBg`, `surface`, `inputFill`, `primarySoft`, hovered row (deck: on the darkest and lightest composites of §4.4); Light `success/warning/error/info` ≥ 4.5 on white, canvas and own 12% tint and white text on each ≥ 4.5; `fieldBorder` ≥ 3 against field fill, canvas, `inputFill`, hovered row (deck composites); `toneForColor` for every palette input in §5.5; `statusPillColors` ≥ 4.5 for every listed input including the hardcoded colours and the hovered-row case, and for a sweep of hues; accent tiles: white icon ≥ 3 at gradient centre for every `kAccents` slot and every `accentFor` slot; `accentFor` returns the same `AppAccent` as before for slots 0, 1, 2, 6 |
+| `design_tokens_test.dart` | Exact token values (§4.2–§4.5); text tokens and `primaryText` ≥ 4.5 on `cardBg`, `surface`, `inputFill`, `primarySoft`, hovered row (deck: on the darkest and lightest composites of §4.4); Light `success/warning/error/info` ≥ 4.5 on white, canvas and own 12% tint and white text on each ≥ 4.5; token-level `fieldBorder`/`hairline` ≥ 3 against the §4.2/§4.4 surfaces (per-control proof is in `theme_hover_states_test.dart`); `toneForColor` for every palette input in §5.5; `statusPillColors` ≥ 4.5 for every listed input including the hardcoded colours and the hovered-row case, and for a sweep of hues; accent tiles: white icon ≥ 3 at gradient centre for every `kAccents` slot and every `accentFor` slot; `accentFor` returns the same `AppAccent` as before for slots 0, 1, 2, 6 |
 | `theme_hover_states_test.dart` | Text-button, tab, chip-selected, segment, phone outlined and floating-label foregrounds are `primaryText` and ≥ 4.5 on their backgrounds; **every row of the §6.6 table**: boundary ≥ 3 against interior and each parent surface, per state (rest/unfocused, hovered/focused, selected/on, error), per look, for phone and desktop themes where they differ; desktop field outline is `fieldBorder`; `hairline == fieldBorder` in both looks; no control boundary in the §6.6 table uses `border` (segmented outline excepted, E9) |
 | `app_look_test.dart` | Light still default; deck values unchanged except `fieldBorder`, `hairline`, new `primaryText`/`info`/`infoSoft` |
 | `app_form_test.dart`, `marathi_screens_test.dart`, `dashboard_states_test.dart` | Re-run; extend where `KpiCard`/state widgets change size (12 px label in Marathi at 390 px and 1.3×) |
@@ -646,9 +647,10 @@ values are resolved and measured separately (§6.6).
    `success` become `greaterThanOrEqualTo(4.5)` (the new minimum; the bright colours they documented no longer
    exist). The `kWarningFill`/`kSuccessFill` assertions in the same tests are kept.
 2. `theme_hover_states_test.dart:36`: the hovered desktop outlined-button foreground changes from `AppTheme.primary`
-   to `AppTheme.primaryText` (named `onPrimarySoft` in the first draft; same assertion, final token name).
-3. `theme_hover_states_test.dart:43`: the `SegmentedButton` hovered foreground changes from `AppTheme.primary` to
-   `AppTheme.primaryText` (selected uses the same resolver and is covered by a new assertion).
+   to `AppTheme.primaryText`.
+3. `theme_hover_states_test.dart:43`: the existing assertion checks the `SegmentedButton` **hovered** foreground; its
+   expected value changes from `AppTheme.primary` to `AppTheme.primaryText`. The **selected** foreground is checked
+   by a new assertion (an addition, not a fourth change).
 
 Not changed: `theme_hover_states_test.dart:35` (desktop outlined rest side stays `AppTheme.hairline`; the token's
 value changes, the assertion does not), `:34` and `:42` (`primary` for the hovered outline and icon, still correct),
@@ -681,31 +683,30 @@ Visual checks the screenshots must show, in both looks:
 
 ### §9.3 Acceptance criteria
 
-1. Light remains the default; `app_look.dart` default logic unchanged.
-2. `git diff --stat` lists only files in §8.1, §8.2 and §8.4.
-3. No change under `mobile/lib/features/`, `core/router/`, `core/navigation/`, `core/config/`, `core/api/`,
-   `core/layout/app_shell.dart`, `backend/`, `pubspec.*`, CI, Docker or Railway.
-4. Public APIs of every shared widget and every existing `AppTheme` getter and constant are unchanged (signatures
-   compile against existing callers without edits).
-5. Every token in §4 equals the approved value (tested).
-6. Every rule in §9.1 passes for both looks, deck rules on the §4.4 composites.
-7. `StatusPill` text ≥ 4.5:1 for every input in §5.5 on the card and on the hovered row, in both looks.
-8. Every row of the §6.6 table passes (≥ 3:1 against interior and each parent surface) for each listed state, both
-   looks and both layouts where the theme differs; measured from the rendered theme values, composited, by test.
-   `hairline` and `fieldBorder` are the only boundary tokens on the §6.6 controls; `border` is decorative only (the
-   segmented outline is the documented exception E9).
-9. Theme and shared-widget text in the primary colour uses `primaryText`, segments included; the 4.5:1 claim is made
-   only for theme and shared widgets, with §6.5 exceptions documented.
-10. `shared/widgets/` contains no `Color(0x` except `kAccents`/service accents, no `BorderRadius.circular(<number>)`, no
-    `fontSize:` except `DuxWordmark`; no text below 12 px in `core/theme/` or `shared/widgets/`.
-11. `AppPrimaryButton` compact ≥ 48; no `shrinkWrap`/`compact` in `shared/widgets/`.
-12. No colour `isDeck ? … : …` left in `app_theme.dart`; both palettes define every field.
-13. `Color(0x` lines in `lib/features` still 32.
-14. Only the three approved assertions (§9.1) changed; no assertion removed or weakened; only the test files in §8.2
-    edited.
-15. Analyze: no new issues; all tests pass; web build succeeds.
-16. Screenshots per §9.2 taken on demo/staging and reviewed **before merge**, including the boundary and accent checks.
-17. Docs in §8.4 updated; decisions recorded as DD entries.
+1. **Scope.** `git diff --stat` lists only files in §8.1, §8.2 and §8.4. Nothing changes under `mobile/lib/features/`,
+   `core/router/`, `core/navigation/`, `core/config/`, `core/api/`, `core/layout/app_shell.dart`, `backend/`,
+   `pubspec.*`, CI, Docker, Railway or native Android resources; `Color(0x` lines in `lib/features` stay at 32.
+2. **APIs and defaults.** Light remains the default (`app_look.dart` default logic unchanged). Public APIs of every
+   shared widget and every existing `AppTheme` getter and constant are unchanged (existing callers compile without
+   edits).
+3. **Tests.** Every §9.1 rule passes for both looks (deck on the §4.4 composites), including: every §4 token value;
+   `StatusPill` text ≥ 4.5:1 for every §5.5 input on the card and the hovered row; every §6.6 row ≥ 3:1 against
+   interior and each parent surface, per state and per layout where the theme differs, measured from rendered theme
+   values.
+4. **Assertions.** Exactly the three approved assertion changes (§9.1); no assertion removed or weakened; only the
+   §8.2 test files edited.
+5. **Text colour.** Theme and shared-widget text in the primary colour uses `primaryText`, segments included; the
+   4.5:1 claim is made only for theme and shared widgets, with §6.5 exceptions documented.
+6. **Boundaries.** `fieldBorder` and `hairline` are the only boundary tokens on the §6.6 controls; `border` is
+   decorative only. The segmented outline remains the open exception E9.
+7. **Code hygiene.** `shared/widgets/` has no `Color(0x` except accent constants, no `BorderRadius.circular(<number>)`,
+   no `fontSize:` except `DuxWordmark`, no `shrinkWrap`/`compact`; no text below 12 px in `core/theme/` or
+   `shared/widgets/`; `AppPrimaryButton` compact ≥ 48; no colour `isDeck ? … : …` in `app_theme.dart`; both palettes
+   define every field.
+8. **Build.** `flutter analyze --no-fatal-infos` adds no issues; `flutter test` all pass; web build succeeds.
+9. **Screenshots (merge gate).** §9.2 set taken on demo/staging only and reviewed before merge, including the
+   boundary and accent checks.
+10. **Documentation.** §8.4 documents updated with results.
 
 ---
 
@@ -722,7 +723,7 @@ Visual checks the screenshots must show, in both looks:
 | `primaryText` beside `#0066FF` fills reads as two blues | Same hue family, used only for text; screenshots |
 | `StatusPill` pills change hue (tone backgrounds; darkened fallbacks) | Tones already used in 144 places; tested inputs |
 | `accentFor` changes colour for services on slots 3, 4, 5, 7 | Only status-hued slots change; test pins slots 0, 1, 2, 6; purple vs violet proximity checked in screenshots |
-| Remaining exceptions E2–E9 | Documented with owning phase |
+| Remaining exceptions E2–E9 | E2–E8 documented with owning phase; E9 open until separately decided |
 | No staging backend | Phase 3 stays unmerged (decision 7) |
 
 **Dependencies:** a demo/staging backend and demo logins for §9.2; approval of §12; no new packages.
@@ -742,49 +743,57 @@ Visual checks the screenshots must show, in both looks:
 | 5 | Toasts: white card with a semantic tone icon for `AppToast` and theme snackbars (§5.6) |
 | 6 | `AppDeniedState` deferred entirely to Phase 5 |
 | 7 | Screenshots mandatory before merge, demo/staging only; without staging Phase 3 is not merged (§9.2) |
-| 8 | The two identified assertion changes are approved; no other assertion weakened or removed (§9.1). Decision 10 adds the third and last |
+| 8 | Assertion changes 1 and 2 (§9.1) are approved; no other assertion weakened or removed |
 | 9 | Document renamed to `03-design-system.md`, matching `approval-workflow.md` and `PROJECT_STATUS.md` |
-| 10 | U1 decided: `SegmentedButton` hovered/selected foreground uses `primaryText`; `theme_hover_states_test.dart:43` is the third and only additional approved assertion change (§9.1) |
-| 11 | U2 decided: `accentFor` slots 3, 4, 5, 7 become sky, fuchsia, slate, purple (§7); all other service identities kept; verified in screenshots (§9.2) |
-| 12 | U3 decided: rose (slot 4) is re-hued because it can be read as danger; service accents stay separate from `error`/danger status colours (§7) |
+| 10 | (was U1) `SegmentedButton` hovered and selected foreground use `primaryText`; assertion change 3 (`theme_hover_states_test.dart:43`) is approved, the last of the three (§9.1) |
+| 11 | (was U2) `accentFor` slots 3, 4, 5, 7 become sky, fuchsia, slate, purple (§7); all other service identities kept; verified in screenshots (§9.2) |
+| 12 | (was U3) rose (slot 4) is re-hued because it can be read as danger; service accents stay separate from `error`/danger status colours (§7) |
 
-Decisions 1–8 and 10–12 are recorded in `docs/ui-ux/DESIGN_DECISIONS.md` as DD-015 to DD-021; DD-020 amends DD-014
-for Phase 3 (screenshots before merge). Decision 9 is a file name, not a design decision.
+Mapping to the decision log: §8.4.
 
-### §11.2 Open questions
+### §11.2 Still open
 
-None. Proposal-level questions are decided; the remaining gate is approval of §12. Items found during review that
-need a later decision are listed as exceptions (§6.5 E9: segmented outline).
+- **E9 (§6.5): `SegmentedButton` outer outline.** Open design exception; needs a separate proposal and approval. It
+  is not part of §12.
+- **Approval of the §12 checklist.**
+
+U1–U3 are decided (decisions 10–12) and are no longer open.
 
 ---
 
 ## §12. Implementation checklist — NOT APPROVED
 
-**Proposal only.** Approving the proposal document (and committing it) is not approval of this checklist. Nothing
-below may be implemented until the user explicitly approves this revised §12 checklist.
+**Proposal only.** Committing or approving this proposal document is not approval of this checklist. Nothing below
+may be implemented until the user explicitly approves this §12 checklist.
 
-1. Create branch `ui-ux/phase-3-design-system` from `main`; no commit, push or merge unless asked.
-2. `design_tokens.dart`: `AppSpacing` additions, `AppRadius`, `AppSize`; `toneForColor` and `statusPillColors` with
-   tests for every §5.5 input in both looks, including hovered rows.
-3. `app_theme.dart` palette: new fields for both looks; Light neutrals, semantic, `primaryText`, `info`/`infoSoft`;
-   `fieldBorder` and `hairline` both looks; move inline look colours into the palette. Extend
-   `design_tokens_test.dart` (both looks, deck composites) and apply approved assertion change 1.
-4. `app_theme.dart` component themes: `primaryText` for text foregrounds including segments; `hairline` on phone and
-   desktop outlined buttons; `fieldBorder` on fields and checkbox; switch off-track `inputFill`, outline and off
-   thumb `fieldBorder`, on thumb `onPrimary`; `labelSmall`; radius and elevation tokens; `cardTheme.shadowColor`;
-   scrim; snackbar card look. Extend `theme_hover_states_test.dart` with the §6.6 boundary tests (per control, state,
-   look and layout); apply approved assertion changes 2 and 3. If a boundary test fails, stop and report.
-5. `AppElevation`; apply in `premium.dart`, `app_form.dart`, `phone_bottom_bar.dart` (shadow only), `app_sheet.dart`.
-6. `StatusPill` through `statusPillColors`; `AppToast` card + tone icon.
-7. `KpiCard`, `AppPrimaryButton`, `AppEmptyState`, `AppErrorState`, `AppErrorBanner`, `TwoLineCell`, table header,
-   `typeahead_field.dart`, `role_matrix.dart`: roles, tokens, `primaryText`; Marathi 390 px / 1.3× check.
-8. Accents: `kAccents` light ends (3 slots); `accentFor` service hues for slots 3, 4, 5, 7 only (decisions 11, 12);
-   tests, including unchanged slots 0, 1, 2, 6.
-9. Analyze, full test run, web build; restore Flutter-rewritten files; check `git diff --stat` against §8.
-10. Screenshots per §9.2 on demo/staging only (boundary and accent checks included); if unavailable, stop here:
-    implemented and reviewable on the branch, not mergeable.
-11. Documentation §8.4; results in §13; acceptance criteria §9.3 with evidence.
-12. Commit, push or pull request only when the user asks; merge only after criterion 16.
+1. Create branch `ui-ux/phase-3-design-system` from `main`.
+2. `design_tokens.dart`: `AppSpacing` additions, `AppRadius`, `AppSize`, `AppElevation`; `toneForColor` and
+   `statusPillColors`. Tests in `design_tokens_test.dart` for every §5.5 input in both looks, including hovered rows.
+3. `app_theme.dart` palette: new fields for both looks; Light neutrals, semantic colours, `primaryText`,
+   `info`/`infoSoft`; `fieldBorder` and `hairline` for both looks; inline look colours moved into the palette. Extend
+   `design_tokens_test.dart` (both looks, deck composites) and `app_look_test.dart`; apply approved assertion change 1.
+4. `app_theme.dart` component themes: `primaryText` for text foregrounds, segments included; `hairline` on phone and
+   desktop outlined buttons; `fieldBorder` on fields and checkbox; switch off-track `inputFill`, outline and off thumb
+   `fieldBorder`, on thumb `onPrimary`; `labelSmall`; radius and elevation tokens; `cardTheme.shadowColor`; scrim;
+   snackbar card look. Extend `theme_hover_states_test.dart` with the §6.6 tests; apply approved assertion changes 2
+   and 3. If any boundary test fails, stop and report.
+5. Elevation and scrim in shared files: `premium.dart` (`PremiumSurface`), `app_form.dart` (action bar),
+   `phone_bottom_bar.dart` (shadow only), `app_sheet.dart` (barrier and panel shadow).
+6. `StatusPill` through `statusPillColors`; `AppToast` white card with tone icon.
+7. Text roles, tokens and `primaryText` in `app_widgets.dart` (`KpiCard`, `AppPrimaryButton`, `AppEmptyState`,
+   `AppErrorState`, `AppErrorBanner`), `app_data_table.dart` (`TwoLineCell`, header, cells, radii), `app_status.dart`,
+   `app_form.dart`, `typeahead_field.dart`, `role_matrix.dart`; re-run `app_form_test.dart`,
+   `marathi_screens_test.dart`, `dashboard_states_test.dart` and extend them only as §8.2 allows.
+8. Accents in `premium.dart`: `kAccents` light ends (3 slots); `accentFor` hues for slots 3, 4, 5, 7 only. Tests,
+   including unchanged slots 0, 1, 2, 6.
+9. Run analyze, the full test suite and the web build; restore Flutter-rewritten files; check `git diff --stat`
+   against §8 and §9.3 criterion 1.
+10. Screenshots per §9.2 on demo/staging only. If no staging is available, stop: implemented and reviewable on the
+    branch, not mergeable.
+11. Update the §8.4 documents and record results and §9.3 evidence in §13.
+12. Commit, push or open a pull request only when the user asks; merge only after §9.3 criterion 9.
+
+E9 is not implemented by this checklist.
 
 ---
 

@@ -179,7 +179,8 @@ Template:
 - Decision: `fieldBorder` is Light `#747B8B`, Command deck `#5B7096`. Interactive boundaries (fields, dropdowns,
   checkbox, switch via `fieldBorder`; outlined buttons via `hairline`, given the same value) must reach 3:1 against the
   control's interior and every parent surface, per state, look and layout, measured from rendered theme values. `border`
-  is decorative only. No control boundary may sit on opaque deck `primarySoft`.
+  is decorative only. No control boundary may sit on opaque deck `primarySoft`. The `SegmentedButton` outer outline is
+  an open exception (Phase 3 §6.5 E9), not covered by this decision.
 - Why: today's boundaries are 1.28–1.52:1; a general token check does not prove each control passes.
 - Alternatives considered: one token for all borders (would make dividers heavy); a new boundary token for outlined
   buttons (would change a pinned test assertion).
@@ -222,8 +223,8 @@ Template:
 - Phase: 3 — design system (decisions 8 and 10)
 - Decision: exactly three existing assertions may change: `design_tokens_test.dart` white-on-success/warning
   contrast now requires ≥ 4.5; `theme_hover_states_test.dart:36` desktop outlined hover foreground is `primaryText`;
-  `theme_hover_states_test.dart:43` segmented hovered foreground is `primaryText`. No other assertion is removed or
-  weakened.
+  `theme_hover_states_test.dart:43` segmented hovered foreground is `primaryText` (the selected foreground gets a new
+  assertion, which is an addition, not a change). No other assertion is removed or weakened.
 - Why: these assertions pinned the values being corrected.
 - Alternatives considered: leaving segments on `primary` as an exception.
 - Approved by: user
