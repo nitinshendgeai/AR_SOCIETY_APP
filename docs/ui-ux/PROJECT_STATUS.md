@@ -5,7 +5,7 @@ Workflow: `.claude/skills/duxos-society-design/references/approval-workflow.md`.
 approval before implementation and before the next phase.
 Decisions: `docs/ui-ux/DESIGN_DECISIONS.md`.
 
-Last updated: 2026-12-11
+Last updated: 2026-12-12
 
 ## Current phase
 
@@ -14,7 +14,7 @@ commit `fa1873c25a408a1af8e6f8e65c5003f68cff28b5`, merged by pull request #382 (
 `a9c2bafc1bb3ec7f1bf2abc64861a92075b75afc`). Results: `docs/ui-ux/phases/02-brand-identity.md` §9; checklist §5;
 acceptance criteria §6. Phase 9 device verification and screenshots remain pending (see Open items).
 
-**Phase 3 (Design system): Not started; requires separate user approval.**
+**Phase 3 (Design system): implementation approved (2026-12-12) and completed in the local working tree of branch `ui-ux/phase-3-design-system`; final human diff review pending; commit and push not yet authorised; no PR or merge yet.** Proposal merged earlier by PR #384 (`18cce0ef`). DD-022 (E9/E10), DD-023 (accent icon rule) and DD-024 (amber/green darkening withdrawn) are implemented; DD-025 records the approved code-hygiene exceptions. Results (2026-12-12, final pass): `flutter test` 1,138 passed, 0 failed, 0 skipped (baseline 1,092); analyzer 0 errors, 0 warnings (baseline 597 infos); web release build succeeds; `git diff --check` clean. DD-020 screenshots were taken on a local throwaway demo environment (separate PostgreSQL, synthetic ARSDEMO data, no production access) and approved; Hindi/Marathi visual widths and large-text settings were not tested in the running app. **`AppFilterPill` accessibility:** the shared widget gives a 48 x 48 px *pointer* hit area where the parent allows (tested), accessibility semantics bounds are not verified as 48 x 48, and two feature-owned 34 px strips in `staff_list_screen.dart` (department strip line 179, status strip line 202) remain **unresolved Phase 7 follow-ups**. Details and deviations: phase doc §13.
 
 ## Phases
 
@@ -23,7 +23,7 @@ acceptance criteria §6. Phase 9 device verification and screenshots remain pend
 | — | Setup (pre-phase): skill and tracking docs created | Done | 2026-12-11 | `.claude/skills/duxos-society-design/`, this file |
 | 1 | Audit | **Approved / Completed** | 2026-12-11 | `docs/ui-ux/audits/01-ui-ux-audit.md` |
 | 2 | Brand identity | **Approved / Merged** (PR #382, `a9c2bafc`) | 2026-12-11 | `docs/ui-ux/phases/02-brand-identity.md` |
-| 3 | Design system | Not started | — | `docs/ui-ux/phases/03-design-system.md` |
+| 3 | Design system | **Implementation approved and completed in the local working tree (branch `ui-ux/phase-3-design-system`); final review pending; commit/push not authorised; PR and merge not done** | — | `docs/ui-ux/phases/03-design-system.md` |
 | 4 | Responsive navigation | Not started | — | `docs/ui-ux/phases/04-navigation.md` |
 | 5 | Dashboards | Not started | — | `docs/ui-ux/phases/05-dashboards.md` |
 | 6 | Visitor management | Not started | — | `docs/ui-ux/phases/06-visitors.md` |
@@ -46,11 +46,20 @@ is the only audit phase.
 Recorded as DD-010 to DD-014: "DuxOS Signal" direction; Light keeps default, hero and accents now, neutrals in
 Phase 3; product name "DuxOS"; text wordmark at small sizes, no new mark; screenshots deferred to Phase 9.
 
+## Phase 3 follow-ups (2026-12-12)
+
+Final design review recorded: **DD-022** (E9/E10: Option A + B′, whole-control 2 px `primary` keyboard focus outline, G1–G7),
+**DD-023** (icon white only if the complete footprint reaches 3:1, else `AppTheme.brandNavy`; gradients and identities
+preserved) and **DD-024** (amber and green gradient darkening withdrawn; all other approved colour changes stand) are approved
+design decisions. E9 and E10 are resolved by decision; §12 was approved and the implementation is on the branch (see the Phase 3 paragraph above and the phase document §13).
+
+Implementation and review corrections (2026-12-12, phase doc §13): `PHASE3_PROPOSED` gate removed; `flutter test` 1,138 passed, 0 skipped (baseline 1,092); analyzer 587 infos, 0 errors (baseline 597); web release build succeeds; `git diff --check` clean. Added: accentFor slot 3/4/5/7 tests, Marathi 390 px at 1.3x widget test, `AppFilterPill` hit-target tests. The three approved assertion changes are applied; no assertion removed or weakened.
+
 ## Standing requirements (apply to every later phase)
 
 From the user, 2026-12-11:
 
-- **Running-app visual check.** Phone (~390 px) and desktop (~1440 px) screenshots of the running app, in **both
+- **Running-app visual check.** (Phase 3 was the exception: DD-020 made screenshots a merge requirement; satisfied locally, see phase doc §13.) Phone (~390 px) and desktop (~1440 px) screenshots of the running app, in **both
   Light and Command deck**, are deferred to Phase 9 because no demo/staging backend is available (DD-014). When they
   are taken: only a local build connected to a designated demo/staging backend; never production, never real
   resident data, never modify production data (DD-005). Until then each phase verifies with tests and code evidence
@@ -76,7 +85,7 @@ From the user, 2026-12-11:
 - ~150 screens on `AppPage`, 17 on `AppFormPage`, 3 truly raw `Scaffold` screens (49 more nest a `Scaffold` inside
   `AppPage`); 32 hardcoded `Color(0x` lines in 8 feature files; ~57 files switch layout on `isDesktopLayout`; local
   breakpoints 430–980 in 13 files.
-- 159 test files, 1,076 tests passing; analyzer 597 infos, 0 warnings, 0 errors (local Flutter 3.47.1; CI uses
+- 159 test files, 1,092 tests passing after Phase 2 (1,076 before it); analyzer 597 infos, 0 warnings, 0 errors (local Flutter 3.47.1; CI uses
   3.47.5). No golden tests. CI runs analyze, test and build web.
 
 ## Known documentation drift
@@ -87,7 +96,10 @@ From the user, 2026-12-11:
 
 ## Open items / waiting on
 
-- Phase 9 screenshots need a demo/staging backend URL and demo logins (DD-005, DD-014); none available yet.
+- Phase 9 (and any later phase): screenshots need a demo/staging backend. Phase 3's DD-020 set was taken against a local throwaway demo environment (phase doc §13) and approved; a shared staging backend still does not exist (DD-005, DD-014);
+  none available. Findings and the safe options are in the 2026-12-12 staging report (not yet a document). Default
+  `mobile/.env` and the in-code fallback both point at **production**; any screenshot run must override `API_BASE_URL`.
+- Design decisions: none open. E9/E10 (DD-022) and the accent icon rule (DD-023) are implemented; DD-024 withdrew the amber/green darkening. The §9.3 criterion 7 exceptions were approved 2026-12-12 (DD-025). Unresolved Phase 7 accessibility follow-ups (feature file): the department strip (line 179) and status strip (line 202) in `staff_list_screen.dart` cap the `AppFilterPill` hit height at 34 px. Awaiting your separate instructions for final review, commit, push, PR, merge and deployment.
 - Phase 9 real-device checks (Phase 2 §5.2); no phone or emulator is available here:
   - Android 7–11: the black `launch_background.xml` splash → Flutter splash (black fading to navy).
   - Android 12+: the Android system splash (launcher icon); its background is not set by the app and not yet

@@ -5,8 +5,8 @@ import 'package:ar_society_app/core/theme/app_theme.dart';
 /// shadow lets the shadow show through it and turns the fill a muddy grey.
 Color solidTint(Color tint, [double opacity = 0.08]) => Color.alphaBlend(tint.withOpacity(opacity), AppTheme.cardBg);
 
-/// A colour with a lighter partner, for gradient icon badges and accents. Every [dark] value is also dark enough
-/// for white icons to sit on at 3:1 or better.
+/// A colour with a lighter partner, for gradient icon badges and accents. [AccentBadge] draws its icon white where
+/// white reaches 3:1 over the whole icon area and dark navy where it does not (DD-023).
 class AppAccent {
   final Color light;
   final Color dark;
@@ -27,21 +27,48 @@ const List<AppAccent> kAccents = [
   AppAccent(Color(0xFFFF8A6B), Color(0xFFC2371B)), // coral
 ];
 
-/// The same label always gets the same accent, so a service keeps its colour wherever it appears.
+/// What [accentFor] returns in place of the four `kAccents` whose hue reads as a status colour (amber, rose, green and
+/// coral): sky, fuchsia, slate and purple (decisions 11 and 12). Services on the other four slots keep their colour.
+const Map<int, AppAccent> _serviceAccentOverrides = {
+  3: AppAccent(Color(0xFF4FB3F0), Color(0xFF0369A1)), // sky
+  4: AppAccent(Color(0xFFD96BE8), Color(0xFFA21CAF)), // fuchsia
+  5: AppAccent(Color(0xFF8A9BB5), Color(0xFF475569)), // slate
+  7: AppAccent(Color(0xFFB07CF5), Color(0xFF6D28D9)), // purple
+};
+
+/// The same label always gets the same accent, so a service keeps its colour wherever it appears. A service never gets
+/// a hue that reads as success, warning or error.
 AppAccent accentFor(String key) {
   var h = 0;
   for (final c in key.codeUnits) {
     h = (h * 31 + c) & 0x7fffffff;
   }
-  return kAccents[h % kAccents.length];
+  final slot = h % kAccents.length;
+  return _serviceAccentOverrides[slot] ?? kAccents[slot];
 }
 
-/// A rounded square with a gradient fill and a white icon.
+double _contrastRatio(Color a, Color b) {
+  final x = a.computeLuminance(), y = b.computeLuminance();
+  return (x > y ? x + 0.05 : y + 0.05) / (x > y ? y + 0.05 : x + 0.05);
+}
+
+/// A rounded square with a gradient fill and an icon: white if white reaches 3:1 over the whole icon area, otherwise
+/// the DuxOS navy (DD-023).
 class AccentBadge extends StatelessWidget {
   final IconData icon;
   final AppAccent accent;
   final double size;
   const AccentBadge({super.key, required this.icon, required this.accent, this.size = 44});
+
+  /// The icon sits in a box of half the tile, centred, on a top-left to bottom-right gradient: on a square tile that
+  /// box covers gradient positions 0.25 to 0.75. White is lowest at the light end, so every sampled position must reach 3:1.
+  Color get _iconColor {
+    for (var i = 0; i <= 8; i++) {
+      final under = Color.lerp(accent.light, accent.dark, 0.25 + 0.5 * i / 8)!;
+      if (_contrastRatio(Colors.white, under) < 3.0) return AppTheme.brandNavy;
+    }
+    return Colors.white;
+  }
 
   @override
   Widget build(BuildContext context) => Container(
@@ -52,7 +79,7 @@ class AccentBadge extends StatelessWidget {
           borderRadius: BorderRadius.circular(size * 0.32),
           boxShadow: [BoxShadow(color: accent.dark.withOpacity(0.28), blurRadius: 10, offset: const Offset(0, 4))],
         ),
-        child: Icon(icon, color: Colors.white, size: size * 0.5),
+        child: Icon(icon, color: _iconColor, size: size * 0.5),
       );
 }
 
@@ -159,7 +186,7 @@ class SectionHeading extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: Text(text,
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.textPrimary, letterSpacing: -0.1)),
+              style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w700, color: AppTheme.textPrimary, letterSpacing: -0.1, height: 1.2)),
         ),
       ]);
 }

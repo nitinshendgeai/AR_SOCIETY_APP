@@ -14,14 +14,14 @@ class AppStatusChip extends StatelessWidget {
     final c = kToneColors[tone]!;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: c.background, borderRadius: BorderRadius.circular(999)),
+      decoration: BoxDecoration(color: c.background, borderRadius: BorderRadius.circular(AppRadius.pill)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (icon != null) ...[Icon(icon, size: 14, color: c.foreground), const SizedBox(width: 4)],
         Flexible(
           child: Text(label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.foreground)),
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.foreground, letterSpacing: 0)),
         ),
       ]),
     );
@@ -117,7 +117,7 @@ class AppConnectionBanner extends StatelessWidget {
           child: Row(children: [
             Icon(Icons.cloud_off_rounded, size: 18, color: c.foreground),
             const SizedBox(width: AppSpacing.s),
-            Expanded(child: Text(message, style: TextStyle(fontSize: 13, color: c.foreground))),
+            Expanded(child: Text(message, style: Theme.of(context).textTheme.labelMedium!.copyWith(color: c.foreground, fontWeight: FontWeight.w400, height: 1.2))),
             if (onRetry != null)
               TextButton(
                 onPressed: onRetry,

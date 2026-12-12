@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:flutter/services.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
 import 'package:ar_society_app/core/motion/motion.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart' show insideAppPage;
+import 'package:ar_society_app/core/theme/design_tokens.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 
 // ── Responsive body wrapper ───────────────────────────────────────────────
@@ -138,12 +140,7 @@ class AppErrorBanner extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: TextStyle(
-                color: AppTheme.error,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w500,
-                height: 1.35,
-              ),
+              style: Theme.of(context).textTheme.titleSmall!.copyWith(color: AppTheme.error, fontWeight: FontWeight.w500, height: 1.35),
             ),
           ),
           if (onDismiss != null)
@@ -183,11 +180,11 @@ class AppErrorState extends StatelessWidget {
             const SizedBox(height: 10),
             Text(context.tr('This could not be loaded'),
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
+                style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 4),
             Text(message,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 13, color: AppTheme.textSecondary, height: 1.4)),
+                style: Theme.of(context).textTheme.bodySmall),
             const SizedBox(height: 14),
             OutlinedButton.icon(
               onPressed: onRetry,
@@ -218,11 +215,11 @@ class AppErrorState extends StatelessWidget {
                   const SizedBox(height: 16),
                   Text(context.tr('This could not be loaded'),
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
                   const SizedBox(height: 6),
                   Text(message,
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: AppTheme.textSecondary, height: 1.4)),
+                      style: Theme.of(context).textTheme.bodySmall),
                   const SizedBox(height: 20),
                   OutlinedButton.icon(
                     onPressed: onRetry,
@@ -267,10 +264,10 @@ class AppPrimaryButton extends StatelessWidget {
       enabled: onPressed != null && !isLoading,
       child: SizedBox(
         width: expand ? double.infinity : null,
-        height: expand ? 52 : 44,
+        height: expand ? AppSize.buttonPhone : AppSize.buttonCompact,
         child: ElevatedButton(
           // The theme's phone buttons are full width; a button beside others must say how wide it is.
-          style: expand ? null : ElevatedButton.styleFrom(minimumSize: const Size(150, 44)),
+          style: expand ? null : ElevatedButton.styleFrom(minimumSize: const Size(150, AppSize.buttonCompact)),
           onPressed: isLoading ? null : onPressed,
           child: AnimatedSwitcher(
             duration: AppMotion.base,
@@ -335,16 +332,19 @@ class AppToast {
 
   static void _show(BuildContext context, String message, _ToastKind kind) {
     final (color, icon) = switch (kind) {
-      _ToastKind.success => (AppTheme.success, Icons.check_circle_rounded),
-      _ToastKind.error => (AppTheme.error, Icons.error_rounded),
-      _ToastKind.warning => (AppTheme.warning, Icons.warning_rounded),
-      _ToastKind.info => (AppTheme.primary, Icons.info_rounded),
+      _ToastKind.success => (kToneColors[AppTone.success]!.foreground, Icons.check_circle_rounded),
+      _ToastKind.error => (kToneColors[AppTone.danger]!.foreground, Icons.error_rounded),
+      _ToastKind.warning => (kToneColors[AppTone.warning]!.foreground, Icons.warning_rounded),
+      _ToastKind.info => (kToneColors[AppTone.info]!.foreground, Icons.info_rounded),
     };
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
           backgroundColor: AppTheme.cardBg,
+          elevation: 4,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.m), side: BorderSide(color: AppTheme.border)),
           duration: const Duration(seconds: 3),
           content: Row(
             children: [
@@ -352,8 +352,8 @@ class AppToast {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(context.tr(message),
-                    style: TextStyle(
-                        color: AppTheme.textPrimary, fontSize: 14, fontWeight: FontWeight.w500)),
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppTheme.textPrimary, fontWeight: FontWeight.w500)),
               ),
             ],
           ),
@@ -382,7 +382,7 @@ class AppFilterPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChoiceChip(
+    return _MinHitTarget(child: ChoiceChip(
       label: Text(context.tr(label)),
       selected: selected,
       onSelected: (_) => onTap(),
@@ -394,12 +394,30 @@ class AppFilterPill extends StatelessWidget {
       backgroundColor: AppTheme.cardBg,
       selectedColor: AppTheme.primary,
       side: BorderSide(color: selected ? AppTheme.primary : AppTheme.border),
-      labelStyle: TextStyle(
-        fontSize: 13,
-        fontWeight: FontWeight.w600,
-        color: selected ? AppTheme.onPrimary : AppTheme.textSecondary,
-      ),
-    );
+      labelStyle: Theme.of(context).textTheme.labelMedium!.copyWith(fontWeight: FontWeight.w600, color: selected ? AppTheme.onPrimary : AppTheme.textSecondary, height: 1.2),
+    ));
+  }
+}
+
+/// Keeps [child]'s layout size (so a 34 px strip is not outgrown and nothing is clipped) but accepts pointer hits up to a
+/// 48 x 48 px area centred on it (WCAG 2.5.8 and `AppSpacing.minTouch`). Where a parent is too small to contain the larger
+/// area (a fixed-height strip), the hit area is limited by that parent.
+class _MinHitTarget extends SingleChildRenderObjectWidget {
+  const _MinHitTarget({required Widget child}) : super(child: child);
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderMinHitTarget();
+}
+
+class _RenderMinHitTarget extends RenderProxyBox {
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    final dx = (AppSpacing.minTouch - size.width).clamp(0.0, double.infinity) / 2;
+    final dy = (AppSpacing.minTouch - size.height).clamp(0.0, double.infinity) / 2;
+    if (!Rect.fromLTRB(-dx, -dy, size.width + dx, size.height + dy).contains(position)) return false;
+    // Forward the hit as if it landed on the nearest point of the child.
+    final inside = Offset(position.dx.clamp(0.0, size.width - 0.01), position.dy.clamp(0.0, size.height - 0.01));
+    return super.hitTest(result, position: inside);
   }
 }
 
@@ -445,13 +463,12 @@ class AppEmptyState extends StatelessWidget {
             const SizedBox(height: 16),
             Text(context.tr(title),
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
+                style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w600, color: AppTheme.textPrimary, height: 1.2)),
             if (subtitle != null) ...[
               const SizedBox(height: 6),
               Text(context.tr(subtitle!),
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 13, color: AppTheme.textSecondary, height: 1.4)),
+                  style: Theme.of(context).textTheme.bodySmall),
             ],
             if (actionLabel != null && onAction != null) ...[
               const SizedBox(height: 20),
@@ -534,8 +551,8 @@ class KpiCard extends StatelessWidget {
                       if (onTap != null)
                         Icon(
                           Icons.chevron_right_rounded,
-                          color: color.withOpacity(0.6),
-                          size: 16,
+                          color: color,
+                          size: AppSize.iconS,
                         ),
                     ],
                   ),
@@ -544,10 +561,9 @@ class KpiCard extends StatelessWidget {
                     value,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 20,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       fontWeight: FontWeight.w700,
-                      color: AppTheme.textPrimary,
+                      height: 1.2,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
@@ -556,11 +572,7 @@ class KpiCard extends StatelessWidget {
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: AppTheme.textSecondary,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(height: 1.2),
                   ),
                   if (note != null) ...[
                     const SizedBox(height: 3),
@@ -575,10 +587,7 @@ class KpiCard extends StatelessWidget {
                         softWrap: false,
                         // textSecondary, not textTertiary: the note can say something the person needs to act on
                         // (for example "Could not load. Tap to retry") and the lighter grey is below readable contrast.
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: AppTheme.textSecondary,
-                        ),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w400, height: 1.2),
                       ),
                     ),
                   ],

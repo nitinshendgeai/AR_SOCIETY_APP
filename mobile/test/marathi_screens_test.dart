@@ -4,6 +4,12 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:ar_society_app/core/theme/app_look.dart';
+import 'package:ar_society_app/core/theme/design_tokens.dart';
+import 'package:ar_society_app/shared/widgets/app_data_table.dart' show StatusPill;
+import 'package:ar_society_app/shared/widgets/app_status.dart' show AppStatusChip;
+import 'package:ar_society_app/shared/widgets/app_widgets.dart' show KpiCard, KpiGrid, AppFilterPill, AppEmptyState, AppErrorBanner, AppPrimaryButton;
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/domain/entities/user_entity.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
@@ -186,4 +192,69 @@ void main() {
     expect(find.textContaining('नाकारले: No pass'), findsOneWidget);
     _noRawSlots(t);
   });
+
+  // Phase 3 (§9.1): the 12 px labels and the shared widgets, in Marathi, on a 390 px phone at 1.3x text size, in both looks.
+  for (final look in AppLook.values) {
+    testWidgets('shared widgets in Marathi at 390 px and 1.3x text: nothing overflows or is cut ($look)', (t) async {
+      AppTheme.look = look;
+      addTearDown(() => AppTheme.look = AppLook.light);
+      t.view.physicalSize = const Size(390, 1400);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      await t.pumpWidget(MaterialApp(
+        theme: AppTheme.lightTheme,
+        locale: const Locale('mr'),
+        supportedLocales: kSupportedLocales,
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)), child: child!),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              KpiGrid(cards: [
+                KpiCard(icon: Icons.account_balance_wallet_outlined, label: 'थकबाकी', value: '₹42,481', color: AppTheme.error, note: 'लोड करता आले नाही'),
+                KpiCard(icon: Icons.receipt_long_outlined, label: 'भरलेली बिले', value: '10 / 24', color: AppTheme.success),
+              ]),
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                const StatusPill('प्रलंबित', Color(0xFFD97706)),
+                const StatusPill('मंजूर', Color(0xFF16A34A)),
+                const AppStatusChip(label: 'नाकारले', tone: AppTone.danger, icon: Icons.error_outline),
+                AppFilterPill(label: 'सर्व पाहुणे', selected: true, onTap: () {}),
+                AppFilterPill(label: 'सध्या आत', selected: false, onTap: () {}),
+              ]),
+              const SizedBox(height: 12),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'r', label: Text('पावती')),
+                  ButtonSegment(value: 'p', label: Text('देयक')),
+                  ButtonSegment(value: 'c', label: Text('कॉन्ट्रा')),
+                  ButtonSegment(value: 'j', label: Text('जर्नल')),
+                ],
+                selected: const {'r'},
+                showSelectedIcon: false,
+                onSelectionChanged: (_) {},
+              ),
+              const SizedBox(height: 12),
+              const AppErrorBanner(message: 'काहीतरी चुकले. कृपया पुन्हा प्रयत्न करा.'),
+              AppEmptyState(icon: Icons.inbox_outlined, title: 'काहीही सापडले नाही', subtitle: 'नवीन नोंद जोडा.', actionLabel: 'नोंद जोडा', onAction: () {}),
+              AppPrimaryButton(label: 'जतन करा', onPressed: () {}),
+            ]),
+          ),
+        ),
+      ));
+      await t.pumpAndSettle();
+      // A RenderFlex overflow is reported as a test exception, so reaching here means none occurred.
+      expect(t.takeException(), isNull);
+      // The one-line labels of the pills, chips and segments are shown whole, not cut with an ellipsis. (Flutter tests draw
+      // text in the Ahem font, one em per glyph, which is wider than Noto Sans Devanagari: a pass here is conservative, but
+      // the KpiCard labels in a half-width tile are not asserted, since Ahem alone would cut them. Real glyph widths are a
+      // screenshot check, which has not been done for Marathi.)
+      for (final label in ['प्रलंबित', 'मंजूर', 'नाकारले', 'सर्व पाहुणे', 'सध्या आत', 'पावती', 'देयक', 'कॉन्ट्रा', 'जर्नल']) {
+        final box = t.renderObject<RenderParagraph>(find.text(label).first);
+        expect(box.didExceedMaxLines, isFalse, reason: '$label is cut');
+      }
+    });
+  }
 }

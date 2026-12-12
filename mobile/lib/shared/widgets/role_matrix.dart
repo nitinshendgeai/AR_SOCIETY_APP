@@ -260,11 +260,11 @@ class _RoleMatrixState extends State<RoleMatrix> {
               child: Text(widget.description,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary)),
+                  style: Theme.of(context).textTheme.bodySmall!.copyWith(color: AppTheme.textSecondary, height: 1.2)),
             ),
             const SizedBox(width: 16),
             Text('$shown roles × ${widget.columns.length} ${widget.columnNoun}',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppTheme.textSecondary)),
+                style: Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w600, color: AppTheme.textSecondary, height: 1.2)),
           ],
         ]),
       );
@@ -275,9 +275,11 @@ class _RoleMatrixState extends State<RoleMatrix> {
         color: AppTheme.surface.withOpacity(0.6),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         alignment: Alignment.bottomLeft,
-        child: const Padding(
-          padding: EdgeInsets.only(bottom: 18),
-          child: Text('Role', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 18),
+          child: Builder(
+              builder: (context) =>
+                  Text('Role', style: Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w700, height: 1.2))),
         ),
       );
 
@@ -297,8 +299,7 @@ class _RoleMatrixState extends State<RoleMatrix> {
               ),
               child: Text((group ?? 'Other').toUpperCase(),
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: AppTheme.primary)),
+                  style: Theme.of(context).textTheme.labelSmall!.copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.6, color: AppTheme.primaryText, height: 1.2)),
             ),
         ]),
       );
@@ -318,7 +319,7 @@ class _RoleMatrixState extends State<RoleMatrix> {
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, height: 1.25)),
+                    style: Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w600, height: 1.25)),
               ),
             ),
         ]),
@@ -349,10 +350,10 @@ class _RoleMatrixState extends State<RoleMatrix> {
                   waitDuration: const Duration(milliseconds: 500),
                   child: Text(r.roleName,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600))),
+                      style: Theme.of(context).textTheme.titleSmall!.copyWith(fontWeight: FontWeight.w600, height: 1.2))),
             ),
             Text('${r.granted.intersection({for (final c in widget.columns) c.key}).length}',
-                style: TextStyle(fontSize: 12, color: AppTheme.textTertiary)),
+                style: Theme.of(context).textTheme.labelSmall!.copyWith(color: AppTheme.textTertiary, fontWeight: FontWeight.w400, height: 1.2, letterSpacing: 0)),
           ]),
         ),
       );

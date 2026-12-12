@@ -197,6 +197,7 @@ Template:
 - Alternatives considered: blanket replacement of all accents (rejected: loses service identities); keeping rose.
 - Approved by: user
 - Affects: `premium.dart`; Phase 3 screenshots (accent tiles)
+- Amended 2026-12-12 by DD-024 (amber and green darkening withdrawn; gradients unchanged) and DD-023 (icon colour rule).
 
 ## DD-019 — One toast look
 - Date: 2026-12-11
@@ -212,7 +213,7 @@ Template:
 - Phase: 3 — design system (decision 7)
 - Decision: Phase 3 cannot be merged until phone (~390 px) and desktop (~1440 px) screenshots in Light and Command
   deck are taken and reviewed. DD-005 governs how: demo/staging only, never production or resident data. Without a
-  staging environment the work may be reviewed on its branch but stays unmerged. Amends DD-014 for Phase 3.
+  staging environment the work may be reviewed on its branch but stays unmerged. Amends DD-014 for Phase 3. **Met 2026-12-12 on a local throwaway demo environment (separate PostgreSQL, synthetic data, no production access); screenshots approved. Hindi/Marathi widths and large-text settings were not tested in the running app.**
 - Why: token-wide colour changes need rendered evidence.
 - Alternatives considered: tests and code evidence only until Phase 9 (DD-014).
 - Approved by: user
@@ -229,3 +230,85 @@ Template:
 - Alternatives considered: leaving segments on `primary` as an exception.
 - Approved by: user
 - Affects: `design_tokens_test.dart`, `theme_hover_states_test.dart`
+
+## DD-022 — E9 and E10: SegmentedButton outline, selected cue and focus ring (APPROVED 2026-12-12; implemented)
+- Date: 2026-12-12 (direction chosen and the documented decision approved by the user the same day)
+- Phase: 3 — design system (E9 follow-up from the implementation-readiness review)
+- Decision: `SegmentedButton` outline uses `hairline` (3:1 against every fill and parent surface, both
+  looks, hover/pressed/focused included). The selected fill becomes `alphaBlend(primary 6%, inputFill)` instead of
+  `primarySoft`; overlays 4% hover / 5% pressed and focused. **Option B′:** selected label weight 600, unselected 500 (a 700
+  selected label would map to the same SemiBold face in Hindi and Marathi, which have only 400 and 600). **E10:** while any
+  segment has keyboard focus, the whole outline and dividers become `primary`, 2 px (≥ 3.80:1 everywhere); the user chose to
+  retain this whole-control focus outline. One shared helper serves the phone and desktop themes (a theme `textStyle` replaces
+  the default, so each needs its own label size). No new token; decision 3's values unchanged; no `isDeck` colour branch.
+  Details, figures and tests G1–G7: Phase 3 doc §6.7.
+- Why: `hairline` alone fails in the deck (selected `primarySoft` 2.98:1; pressed 2.79:1); `border` gives Light 1.28:1 on 27
+  controls; today's focus cue is about 1.1:1.
+- Alternatives considered: B as first written (ineffective in Devanagari); new `segmentSelected` token (needs separate
+  approval); leaving E9 open to Phase 4; weakening 3:1 (rejected).
+- Known consequences: deck selected/unselected fill difference falls from 1.23:1 to 1.08:1 (cue carried by label colour and
+  weight); a selected wide label may widen the control by a pixel or two (screenshot check); the ring marks the control, not
+  the single focused segment.
+- Tests: G1–G7 are in `theme_hover_states_test.dart` and run by default (the switch was removed on implementation). Before
+  the implementation 15 failed against the old source (expected); they now pass in both looks, phone and
+  desktop themes. The switch was removed when the implementation was built (2026-12-12).
+- Approved by: user, 2026-12-12 ("approved as documented: Option A + B′, including the 2px whole-control keyboard focus
+  outline and G1–G7 test coverage"). Phase 3 implementation was approved afterwards (2026-12-12) and completed in the local working tree; final review, commit, push, PR, merge and deployment are not yet authorised.
+- Affects: `app_theme.dart` segmented theme (phone and desktop); `theme_hover_states_test.dart`
+
+## DD-023 — C1: accent icon colour by whole-footprint contrast (APPROVED 2026-12-12; implemented)
+- Date: 2026-12-12 (revised the same day; the centre-only rule is replaced at the user's direction; approved the same day)
+- Phase: 3 — design system
+- Decision: every gradient value in `kAccents` is unchanged (teal `#3DD6C0 → #0B8577` included) and every
+  accent identity is preserved. The icon on an accent tile is **white only when the complete icon footprint reaches 3:1
+  against the gradient; otherwise `AppTheme.brandNavy` (`#0A123B`)**. Footprint = the icon box (half the tile, centred),
+  gradient positions 0.25 to 0.75. Result: dark icon on six tiles (white worst case: teal 2.22, amber 2.17 / 2.62, rose 2.68,
+  green 2.20 / 2.92, coral 2.84, sky 2.89; ink worst case 5.12, 5.35 / 5.00, 4.21, 5.26 / 4.76, 4.12, 3.94); white on the
+  other six (blue 3.42, violet 3.39, indigo 3.88, fuchsia 3.55, slate 3.52, purple 3.72). Supersedes the "white icon at the tile centre"
+  check. The four re-hued `accentFor` slots are untouched; amber and green keep their original gradients (DD-024). The rule
+  lives privately in `AccentBadge`; no new token or public API.
+- Why: the centre-only check left white icons below 3:1 at the light corner of several tiles even after Phase 3; the two
+  earlier options (leave the teal failure; change the protected teal slot) were declined.
+- Alternatives considered: (a) leave the teal failure; (b) darken teal; the centre-only rule (rejected by the user).
+- Related: DD-024 withdraws the amber and green darkening, whose only remaining effect would have been the tile colour.
+- Consequence: dark icons on teal, amber, rose, green, coral and sky tiles (More sheet and wherever `accentFor` or
+  `kAccents` returns them); to be checked in the screenshots.
+- Tests: `design_tokens_test.dart` group "C1 accent tile icon…": maths for 12 tile variants always on; rendered-pixel check
+  of the real `AccentBadge` (both looks, 38 and 44 px). They run by default since implementation (they failed on the
+  pre-implementation source and pass now).
+- Approved by: user, 2026-12-12 ("approved as documented, using the whole-icon-area contrast rule"). Phase 3 implementation was approved afterwards (2026-12-12) and completed in the local working tree; final review, commit, push, PR, merge and deployment are not yet authorised.
+- Affects: `premium.dart` (`AccentBadge`); `design_tokens_test.dart`
+
+## DD-024 — Amber and green gradient darkening withdrawn from decision 4 (APPROVED 2026-12-12)
+- Date: 2026-12-12
+- Phase: 3 — design system (amends decision 4 / DD-018)
+- Decision: the light-end darkening of `kAccents` amber (`#FFB454 → #F09A2E`) and green (`#5BD98B → #33B86A`) is withdrawn.
+  Both keep their original gradient values (as do all eight `kAccents`). Their white-icon contrast failure is handled by
+  DD-023 (dark `AppTheme.brandNavy` icon). Every other approved colour change stands, including the four `accentFor` re-hues
+  (sky, fuchsia, slate, purple), the semantic colours, `primaryText`, `fieldBorder` and `hairline`.
+- Why: under DD-023's whole-icon rule amber and green take the dark icon with or without the darkening, so the darkening
+  no longer fixed anything and only changed the tile colour.
+- Alternatives considered: keeping the darkening for tile colour only (rejected by the user).
+- Approved by: user, 2026-12-12 ("Withdraw the amber and green gradient darkening from decision 4").
+- Affects: Phase 3 §7, §8.1, §12 item 8; `premium.dart` (no `kAccents` value changes); `design_tokens_test.dart` pins all
+  eight gradients. DD-018's sentence "only failing light ends are darkened" no longer applies to amber and green.
+
+## DD-021 note (2026-12-12)
+The two test titles that accompany assertion change 1 were corrected (they cited the old 2.2:1 values); no assertion
+was changed, so DD-021's count of three assertion changes is unaffected. A regression test pinning accent slots 0, 1, 2
+and 6 was added (an addition, not an assertion change).
+
+## DD-025 — Phase 3 code-hygiene exceptions (APPROVED 2026-12-12)
+
+- Context: §9.3 criterion 7 of the Phase 3 proposal could not be met everywhere inside the approved scope.
+- Decision: accepted as scoped exceptions, explanations preserved in the phase document §13: `auth_page.dart` display sizes
+  (not an approved file); `Radius.circular(20)` (picker sheet) and `circular(2)` (handle, heading bar), no token; `AppFilterPill`
+  `shrinkWrap` and `VisualDensity.compact` (the 48 px default clipped the 34 px strips); `shrinkWrap: true` on content-sized
+  lists (`app_widgets.dart`, `typeahead_field.dart`); `isDeck` for `heroGradient` and the transparent scaffold; the bottom bar's
+  own font sizes (`phone_bottom_bar.dart`, shadow-only scope).
+- Condition: `AppFilterPill` must have an actual hit target of at least 48 x 48 px. Result: a shared hit-area extension widens the
+  **pointer hit area** to 48 x 48 px where the parent allows, keeping the 30 px look; tests cover pointer hit-testing only.
+  Accessibility semantics bounds were probed and remain the visual 30 px (not verified as 48 x 48). The requirement is not met
+  universally: the two fixed 34 px strips in `staff_list_screen.dart` (department strip line 179, status strip line 202, a feature file)
+  cap the hit height at 34 px. Both are **unresolved accessibility follow-ups for Phase 7**.
+- Approved by: user, 2026-12-12. Status: implementation completed in the local working tree; final review pending; commit, push, PR, merge and deployment not yet authorised.

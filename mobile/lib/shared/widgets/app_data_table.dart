@@ -3,6 +3,7 @@ import 'package:ar_society_app/core/layout/app_shell.dart' show kDesktopBreakpoi
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:ar_society_app/core/motion/motion.dart';
 import 'package:intl/intl.dart';
+import 'package:ar_society_app/core/theme/design_tokens.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 
 /// One column of an [AppDataTable].
@@ -49,16 +50,13 @@ class AppDataColumn<T> {
         cell: (r) => Tooltip(
           message: text(r),
           waitDuration: const Duration(milliseconds: 500),
-          child: Text(
-            text(r),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: numeric ? TextAlign.right : TextAlign.left,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-              color: AppTheme.textPrimary,
-              fontFeatures: numeric ? const [FontFeature.tabularFigures()] : null,
+          child: Builder(
+            builder: (context) => Text(
+              text(r),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: numeric ? TextAlign.right : TextAlign.left,
+              style: Theme.of(context).textTheme.titleSmall!.copyWith(fontWeight: bold ? FontWeight.w600 : FontWeight.w400, color: AppTheme.textPrimary, fontFeatures: numeric ? const [FontFeature.tabularFigures()] : null, height: 1.2),
             ),
           ),
         ),
@@ -268,11 +266,7 @@ class _AppDataTableState<T> extends State<AppDataTable<T>> {
       c.label,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: 12.5,
-        fontWeight: FontWeight.w600,
-        color: active ? AppTheme.textPrimary : AppTheme.textSecondary,
-      ),
+      style: Theme.of(context).textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w600, color: active ? AppTheme.textPrimary : AppTheme.textSecondary, height: 1.2),
     );
     final content = Row(
       mainAxisAlignment: c.numeric ? MainAxisAlignment.end : MainAxisAlignment.start,
@@ -296,7 +290,7 @@ class _AppDataTableState<T> extends State<AppDataTable<T>> {
       child: c.sortKey == null
           ? content
           : InkWell(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(AppRadius.xs),
               onTap: () => _toggleSort(i),
               child: Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: content),
             ),
@@ -340,12 +334,12 @@ class _AppDataTableState<T> extends State<AppDataTable<T>> {
         child: Row(children: [
           Text(
             '${start + 1}–${start + shown} of $total',
-            style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+            style: Theme.of(context).textTheme.bodySmall!.copyWith(color: AppTheme.textSecondary, height: 1.2),
           ),
           const Spacer(),
           if (pages > 1) ...[
             Text('Page ${_page + 1} of $pages',
-                style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary)),
+                style: Theme.of(context).textTheme.bodySmall!.copyWith(color: AppTheme.textSecondary, height: 1.2)),
             const SizedBox(width: 8),
             IconButton(
               tooltip: 'Previous page',
@@ -371,16 +365,22 @@ class StatusPill extends StatelessWidget {
   const StatusPill(this.label, this.color, {super.key});
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(6)),
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
-        ),
-      );
+  Widget build(BuildContext context) {
+    // Status colours become their tone (opaque pair, 4.5:1 text); any other colour is corrected until its text reads
+    // on the pill over the card and over a hovered row (design_tokens.dart).
+    final c = statusPillColors(color,
+        surface: AppTheme.cardBg, hoveredSurface: Color.alphaBlend(AppTheme.primarySoft.withOpacity(0.5), AppTheme.cardBg));
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: c.background, borderRadius: BorderRadius.circular(AppRadius.xs)),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: c.foreground, letterSpacing: 0),
+      ),
+    );
+  }
 }
 
 /// Two-line cell: a primary value with a muted secondary line under it.
@@ -397,12 +397,12 @@ class TwoLineCell extends StatelessWidget {
           Text(title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
+              style: Theme.of(context).textTheme.titleSmall!.copyWith(fontWeight: FontWeight.w600, color: AppTheme.textPrimary, height: 1.2)),
           if (subtitle != null && subtitle!.isNotEmpty)
             Text(subtitle!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                style: Theme.of(context).textTheme.labelSmall!.copyWith(color: AppTheme.textSecondary, fontWeight: FontWeight.w400, height: 1.2, letterSpacing: 0)),
         ],
       );
 }

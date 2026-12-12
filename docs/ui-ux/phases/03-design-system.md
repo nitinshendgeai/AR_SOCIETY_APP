@@ -1,14 +1,20 @@
 # Phase 3 — Core design system
 
-**Status: Proposed — awaiting user approval.** All requested proposal corrections are incorporated. The user's
-decisions 1–12 are recorded in §11.1 and in `docs/ui-ux/DESIGN_DECISIONS.md` (DD-015 to DD-021 added; DD-014
-amended). The §12 implementation checklist is **not approved**. No Phase 3 implementation has started or been
-authorised: no application code, tokens, components or tests have changed. One design exception remains open (§6.5
-E9).
+**Status (2026-12-12):** implementation approved (§12, 2026-12-12) and completed in the local working tree of branch `ui-ux/phase-3-design-system`; final human diff review pending; commit and push not yet authorised; no PR, merge or deployment has happened. DD-020 screenshots were taken and approved. The user's design decisions 1–15 are recorded in §11.1 and in
+`docs/ui-ux/DESIGN_DECISIONS.md` (DD-015 to DD-024; DD-014 amended). **DD-022 (E9/E10) and DD-023 (accent icon rule) were
+approved on 2026-12-12, and decision 4's amber and green gradient darkening was withdrawn (DD-024).** The §12
+implementation checklist was **approved on 2026-12-12** (implementation only; commit, push, PR, merge and deployment each need your separate instruction). The `PHASE3_PROPOSED` test gate is removed. Results: §13.
+No design exception remains open: E9 and E10 are resolved by DD-022 (implemented); E2–E8 keep their owning phases.
 
 **History:** started 2026-12-11 on `main` at `b22c69cd`; revised 2026-12-11 (user decisions 1–9, primary-text
 correction, boundary test method, decisions 10–12) and cleaned up 2026-12-12 (duplicates and contradictions removed;
-no decision changed).
+no decision changed); 2026-12-12 (readiness follow-up): E9 resolution proposed (§6.7), overlay figures documented
+(§4.3), accent regression test (§9.1), conflict C1 recorded (§7); 2026-12-12 (second follow-up): E9 revised to A + B′ with a
+focus ring (E10), every figure recomputed by script, C1 resolved by a dark icon (§7), test coverage G1–G7 and C1 added
+(off until approved); 2026-12-12 (third follow-up): your direction on DD-022 (A + B′, focus outline kept) and DD-023 (whole-footprint
+icon rule) recorded; tests applied to the repository behind `--dart-define=PHASE3_PROPOSED=true`; 2026-12-12 (final design review):
+DD-022 and DD-023 approved, amber and green darkening withdrawn (DD-024), §5.1, §6.5, §6.7, §7, §8, §9, §10, §11 and §12
+made consistent; 2026-12-12 (implementation): §12 approved and implemented, `PHASE3_PROPOSED` gate removed, local demo environment and screenshots (§13); 2026-12-12 (review corrections): text-role adoption completed in the approved shared files, exceptions listed in §13 for approval, Marathi 1.3x test, accentFor slot tests, documents reconciled.
 
 **Contrast figures in this document are design-time calculations** from source hex values. They are not test
 evidence: the implementation must compute and assert every figure, and only test output counts as a pass.
@@ -112,7 +118,7 @@ in `design_tokens_test.dart`.
 | F11 | L | Look colours outside the palette, so parity is not enforced for them | `app_theme.dart:144-156, 451` |
 | F12 | L | `KpiCard` chevron at 60%: 2.79:1 in secondary (Phase 2 exception) | `app_widgets.dart:537` |
 | F13 | L | `AppPrimaryButton` compact height 44 (< 48) | `app_widgets.dart:270-273` |
-| F14 | L | `kAccents`: amber, rose, green and coral share status hue families; teal, amber and green fail 3:1 for the white icon at the tile centre (2.76, 2.70, 2.71) | `premium.dart:19-28, 42-56` |
+| F14 | L | `kAccents`: amber, rose, green and coral share status hue families; teal, amber and green fail 3:1 for the white icon at the tile centre (2.76, 2.70, 2.71); over the whole icon box white also fails for rose, coral and sky (§7 C1). Resolved by the icon rule of DD-023, not by changing gradients | `premium.dart:19-28, 42-56` |
 | F15 | Info | Kept: deck text contrast (§4.4); tone pairs 5.7–10.8:1; themed hover/focus states; `showAppSheet`; `AppDataTable`; `AppPage`/`AppFormPage` adoption; deck backdrop honours reduced motion | — |
 
 ### §2.5 Semantic-colour usage audit (decision 1)
@@ -187,7 +193,7 @@ No `ThemeExtension` (decision 2): it would be a second source of truth for value
 | Token | Current | Proposed | Contrast (proposed) |
 |---|---|---|---|
 | `primary` | `#0066FF` | `#0066FF` (brand; unchanged) | fill, focus, indicator, icon; text only on `cardBg` (4.83) |
-| `primaryText` | — | `#0057D9` **new** | 6.24 white, 5.72 canvas, 5.45 `primarySoft`, 5.86 hovered row, 5.00 on a 10% primary overlay, 4.58 on a 16% pressed overlay |
+| `primaryText` | — | `#0057D9` **new** | 6.24 white, 5.72 canvas, 5.45 `primarySoft`, 5.86 hovered row; on primary overlays see §4.3 (overlay table) |
 | `primaryDark` | `#0050CC` | same | filled-button hover (white text 6.96) |
 | `primarySoft` / `hoverFill` | `#E8F0FF` | same | — |
 | `secondary` | `#6340E6` | same (Phase 2) | 6.16 white |
@@ -222,6 +228,24 @@ rule:
   (`typeahead_field.dart:224`), `RoleMatrix` header (`role_matrix.dart:301`). Deck value: `#22D3EE` (= `primary`,
   ≥ 8.24 on every deck surface).
 - `info` (new semantic getter, §4.5) has the same value `#0057D9`.
+
+**Overlay figures: method and compositing background.** Contrast is WCAG 2.1 relative luminance. A translucent
+overlay is composited as `round(primary × α + base × (1 − α))` per 8-bit channel, with `primary` = `#0066FF` and
+`base` = the opaque surface the overlay is painted on, then `primaryText` `#0057D9` is measured against the result.
+The figures first published here (5.00 and 4.58) used the **canvas** `#F3F5F9` as the base; they were correct for
+that base but did not say so. All three bases that can sit under a primary overlay:
+
+| Overlay (α) | Base white `#FFFFFF` | Base canvas `#F3F5F9` | Base `primarySoft` `#E8F0FF` |
+|---|---|---|---|
+| Hover 8% | `#EBF3FF` 5.59 | `#E0EAF9` 5.14 | `#D5E5FF` 4.90 |
+| Hover / focus 10% | `#E6F0FF` 5.43 | `#DBE7FA` **5.00** | `#D1E2FF` 4.76 |
+| Pressed 14% | `#DBEAFF` 5.12 | `#D1E1FA` 4.71 | `#C8DDFF` 4.53 |
+| Pressed 16% | `#D6E7FF` 4.97 | `#CCDEFA` **4.58** | `#C3DAFF` **4.40** |
+
+One cell is below 4.5: the 16% pressed overlay painted over `primarySoft` (4.40). No theme or shared widget places a
+`TextButton` on `primarySoft` today, so no listed combination fails; the tests (§9.1) must resolve the real overlay
+and base for each placement and must add this pair if a placement appears. The deck has no such issue (`primaryText`
+≥ 8.24 on every deck surface). Segmented overlays are specified separately in §6.7.
 
 **What this does not fix (feature or navigation code, out of scope):** see §6.5. The 4.5:1 rule is therefore claimed
 **for the theme and the shared widgets only**, not for the whole app.
@@ -355,7 +379,7 @@ Public APIs of all shared widgets are preserved; "Change" lists internal edits o
 | Tertiary | `TextButton` | ≥ 48 target | 36, ≥ 32 | foreground → `primaryText` |
 | Destructive | `FilledButton` with `error` fill | as primary | as primary | white on new `error` 5.56 |
 | Icon-only | `IconButton` | 48, translated tooltip | 40 | hover icon `primary` (icon, ≥ 3:1) unchanged |
-| Toggle | `SegmentedButton`, `ChoiceChip`, `AppFilterPill` | ≥ 48 row | 36 | chip selected label and segment hovered/selected foreground → `primaryText` (decision 10); segmented outline unchanged (§6.5 E9) |
+| Toggle | `SegmentedButton`, `ChoiceChip`, `AppFilterPill` | ≥ 48 row | 36 | chip selected label and segment hovered/selected foreground → `primaryText` (decision 10); segmented outline, selected fill, overlays, label weight and keyboard focus outline: §6.7 (E9/E10, DD-022 approved) |
 | Checkbox | themed | 48 target | — | unselected outline `border` → `fieldBorder`, transparent interior; selected `primary` fill with `onPrimary` tick (unchanged) |
 | Switch | themed | 48 target | — | off: track fill `border` → `inputFill`, outline transparent → `fieldBorder`, thumb white → `fieldBorder`; on: track `success`, thumb white → `onPrimary` (Light white, deck `#03050C`) |
 | Radio | themed | 48 target | — | unchanged (unselected `textTertiary`, selected `primary`); tested as §6.6 R1–R2 |
@@ -452,7 +476,7 @@ a word.
 | Element | Minimum | Scope in Phase 3 |
 |---|---|---|
 | Text | 4.5:1 on every surface the component can sit on | Theme and shared widgets; §6.5 lists what remains |
-| Interactive boundaries and state indicators | 3:1 (§6.6) | Outlined buttons, text fields, dropdowns, checkbox, switch, radio; not the segmented outline (open exception §6.5 E9) |
+| Interactive boundaries and state indicators | 3:1 (§6.6) | Outlined buttons, text fields, dropdowns, checkbox, switch, radio; the segmented outline and its keyboard focus outline are covered by §6.7 (DD-022, approved) |
 | Decorative borders, dividers | none | `border` only; never a control's only boundary |
 | Meaningful icons, focus indicators | 3:1 | Palette semantics, `primary`, accent tiles (white icon at tile centre) |
 | Status | word + colour (+ icon) | unchanged rule |
@@ -485,7 +509,120 @@ labels. Devanagari line height ≥ 1.4 kept; `labelSmall` at 12 px is checked in
 | E6 | Category uses of status colours (§2.5) | `lib/features` | Out of scope | 7 |
 | E7 | Direct `kAccents[3]`/`[5]`/`[7]` uses keep amber/green/coral (owes/paid; AI assistant, help, sign-out in the More sheet) | `resident_dues_card.dart:66`, `my_bills_screen.dart:166`, `my_ledger_screen.dart:146`, `phone_bottom_bar.dart:223-273` | Intentional status meaning in features; More sheet is navigation (Phase 4) | 4, 7 |
 | E8 | Feature-built control borders (`Border.all`, `OutlineInputBorder`, custom checkboxes) that do not go through the theme | `lib/features` | Out of scope; the §6.6 tests cover the theme and shared widgets only | 7 |
-| E9 | `SegmentedButton` outer outline stays the decorative `border` (Light est. 1.28:1). Moving it to `hairline` would sit against the selected segment's opaque `primarySoft` fill (deck est. 2.98:1), so it needs a combined outline-and-selected-fill change. Segments stay identifiable by their text labels and the `primaryText` selected foreground | `app_theme.dart:345-348` | Needs a design choice beyond the approved values (decision 3) | **Open**: needs a separate proposal and approval (Phase 4 or a Phase 3 amendment); not part of §12 |
+| E9 | `SegmentedButton` outer outline was the decorative `border` (Light 1.28:1); `hairline` alone fails in the deck (selected `primarySoft` 2.98:1; pressed overlay 2.79:1). **Resolved by DD-022 (§6.7, Options A + B′): outline `hairline`; selected fill and overlays re-derived from existing tokens; heavier selected label.** | `app_theme.dart:344-355` | In scope of Phase 3 (approved 2026-12-12); implementation pending, in §12 item 4 | **Resolved by decision; implementation pending** |
+| E10 | `SegmentedButton` keyboard focus was shown only by a faint overlay (about 1.1:1). **Resolved by DD-022 (§6.7): while any segment has keyboard focus the whole outline and dividers become `primary`, 2 px (≥ 3.80:1 Light, ≥ 8.61:1 deck against every fill and parent surface).** | `app_theme.dart:344-355` | Part of DD-022; in §12 item 4 | **Resolved by decision; implementation pending** |
+
+### §6.7 E9 and E10: `SegmentedButton` outline, selected cue and focus ring (DD-022, APPROVED 2026-12-12; implemented)
+
+**Approved by the user on 2026-12-12 as documented here: Option A + Option B′, including the whole-control 2 px `primary`
+keyboard focus outline (E10) and the G1–G7 test coverage.** B′ is Option B built so that it works in Hindi and Marathi.
+Implemented 2026-12-12 (§13). G1–G7 run by default (§9.1).
+
+**Investigation (code and Flutter source, 3.47).**
+- One theme serves the 27 `SegmentedButton`s in `lib/features` (the accounts-agent HUD has its own theme,
+  `agent_hud.dart:127`, out of scope). Today: stadium shape; `side` = `border` (decorative, 1.28:1 on white); selected
+  fill `primarySoft`; hovered/selected label `primary`; overlay 8% hover, 14% pressed; focus unthemed. 10 of the 27 call
+  sites pass `showSelectedIcon: false`, so there the selected state is carried only by fill and label.
+- **The outline is resolved per control, not per segment** (`segmented_button.dart:449-456, 648-653`): its states are
+  *selected* (true whenever anything is selected), *hovered* and *focused* (true if any segment is), *disabled*. The same
+  `side` also draws the dividers between segments. Fill, overlay, label and text style are resolved **per segment**
+  (hovered, pressed, focused, selected of that segment). The tests are built on this split.
+- A theme `textStyle` **replaces** the default label style (it is not merged), so it must carry the role's size: 16 phone,
+  14 desktop. The desktop theme therefore needs its own copy built from its own `labelLarge`.
+- Fonts: Inter is a variable font (any weight). **Noto Sans Devanagari ships only Regular 400 and SemiBold 600**
+  (`pubspec.yaml`). A selected label at 700 would resolve to the same SemiBold face as today's 600, so Option B as
+  written (selected w700) gives Hindi and Marathi no cue at all.
+
+**Why `hairline` alone is not enough.** Light is fine (3.71 against `primarySoft`). In the deck `#5B7096` is 2.98 against
+opaque `primarySoft` and 2.79 against an unselected segment under the 14% pressed overlay. Decision 3 fixes the boundary
+colours, so the surface behind the outline changes, not the outline colour.
+
+**Options.**
+
+| Option | What changes | Meets 3:1 (boundary) | Cost |
+|---|---|---|---|
+| **A + B′ (approved)** | Outline `hairline`; selected fill `alphaBlend(primary 6%, inputFill)`; overlays 4% hover, 5% pressed and focused; label weight 500 unselected, 600 selected; focus ring (E10) | Yes, every state, both looks (tables below) | `app_theme.dart` only; no new token; deck selected-fill difference falls 1.23 → 1.08; unselected labels lighten from 600 to 500 |
+| B as first written (selected w700) | A plus selected 700 | Same numbers | **Fails its purpose in Hindi/Marathi** (no 700 face); also widens the selected segment |
+| C | New token `segmentSelected` | Yes | New token needs separate approval; duplicates something derivable |
+| D | Keep `border` | **No** (1.28:1) | 27 controls without a 3:1 boundary; not a resolution |
+
+**Approved values (A + B′).**
+- `side` (per control): disabled → `border` (exempt); focused → `primary`, width 2; otherwise `hairline` (= `fieldBorder`).
+  The 2 px focus ring is drawn inside the control's box (default stroke alignment), so nothing reflows.
+- `backgroundColor`: selected → `Color.alphaBlend(primary.withValues(alpha: 0.06), inputFill)` (Light `#E4ECF9`, deck `#0B1D2E`); else `cardBg`.
+- `foregroundColor`: selected or hovered → `primaryText`; else `textSecondary`.
+- `textStyle`: the role's `labelLarge` with `fontWeight` w600 when selected, w500 when not. Semi-bold (600) equals today's weight, so the
+  selected label does not change; unselected labels become lighter (Latin w500; Devanagari resolves to Regular 400).
+- `overlayColor`: pressed or focused → `primary` 5%; hovered → `primary` 4%; else none.
+- Built by one shared helper used by both `lightTheme` and `desktopTheme` (the latter passes its own `labelLarge`).
+
+**Contrast method.** WCAG 2.1; translucent colours composited per 8-bit channel over the opaque base (§4.3); deck
+`cardBg` over the §4.4 composites gives unselected bases `#0B1224` (darkest) and `#0B1427` (lightest); `inputFill` is
+`#F3F5F9` (Light) and `#0A1122` (deck). The outline is measured against both sides: the fill inside (per state) and the
+parent surface outside. Disabled is exempt. All figures below were produced by script (`calc.py`/`e9.py` in the session
+scratchpad) and cross-checked against the earlier hand figures; every earlier §6.7 number was reproduced. They remain
+design-time figures; the tests (G1–G7) are the evidence.
+
+*Outline `hairline` against the fill inside the segment (minimum 3:1):*
+
+| State | Light unselected | Light selected | Deck unselected (dark / light card) | Deck selected |
+|---|---|---|---|---|
+| Rest | 4.24 (`#FFFFFF`) | 3.57 (`#E4ECF9`) | 3.73 / 3.68 | 3.42 (`#0B1D2E`) |
+| Hover (4%) | 4.02 | 3.40 | 3.50 / 3.44 | 3.18 |
+| Pressed or focused (5%) | 3.95 | 3.34 | 3.44 / 3.37 | 3.11 |
+
+*Outline `hairline` against the parent surface outside (minimum 3:1):* Light `cardBg` 4.24, canvas 3.89, hovered row 3.98,
+`inputFill` 3.89, `primarySoft` 3.71. Deck card 3.73 / 3.68, canvas 3.97 / 3.49, hovered row 3.34, `inputFill` 3.77.
+
+*Labels (minimum 4.5:1):* Light selected `primaryText` 5.25 / 5.00 / 4.91 (rest / hover / pressed-or-focused); unselected
+`textSecondary` 6.17 / 5.84 / 5.74. Deck selected `primaryText` 9.45 / 8.79 / 8.61; unselected `textSecondary` 8.45
+down to 7.64.
+
+*E10 focus ring, `primary` 2 px, against the fill inside (minimum 3:1):* Light unselected 4.83 / 4.58 / 4.49
+(rest / hover / pressed-or-focused), selected 4.07 / 3.87 / 3.80; deck unselected 10.32 down to 9.33, selected 9.45 /
+8.79 / 8.61. *Against the parent outside:* Light `cardBg` 4.83, canvas 4.43, hovered row 4.54, `inputFill` 4.43,
+`primarySoft` 4.22; deck 9.24 to 10.99. Lowest anywhere: Light selected segment under pressed or focused, 3.80.
+
+*Why these overlay values:* a 10% selected fill with the old overlay sizes (8% hover, 10–14% pressed) takes the deck
+selected segment to 2.69 hovered and 2.56 pressed, and an unselected segment to 2.79 under 14%; lowering the fill and the
+overlays keeps the outline at its approved value.
+
+**E10 (keyboard focus visibility).** Today nothing but a faint overlay marks the focused segment (Material's default,
+roughly 10%, ≈ 1.1:1). The outline state is per control, so "any segment focused" can recolour the whole outline and its
+dividers: `primary`, 2 px, 3.80:1 or more against every fill and parent in both looks (above). That is a compliant
+non-text focus indicator without a new widget, a new token or a feature edit. Limits stated: it marks the *control*, not
+the single focused segment (the 5% overlay still marks the segment); a mouse click does not show it, because Flutter
+buttons take focus from the keyboard only in practice, but G7 proves the keyboard path and the hover non-path.
+
+**Selected cue (Option B′).** The selected fill is close to the unselected fill (1.19:1 Light, 1.08:1 deck, against 1.15
+and 1.23 today), so selection is carried by label colour **and** weight. Weights 600/500 differ in Latin and (400/600) in
+Devanagari. Consequence to watch in the screenshots: segments are equal width (the widest label sets the width), so
+selecting the widest label may widen the whole control by a pixel or two. The unit environment cannot measure this
+(its test font has no weights), so it is a §9.2 screenshot check.
+
+**Still not covered (stated, not hidden):** the accounts-agent HUD theme; any feature that passes its own `style`;
+selected-state visibility rests on label colour and weight; the whole-control focus ring does not identify which segment.
+
+**Tests (additions in `theme_hover_states_test.dart`; run by default since implementation).** Both
+`AppLook` values; phone theme and desktop theme (desktop gets its own segmented theme, so it is resolved separately).
+
+| ID | Assertion |
+|---|---|
+| G1 | Outline per control: rest, selected and hovered+selected = `hairline` (never `border`); focused+selected = `primary`, width ≥ 2; disabled = `border` |
+| G2 | For every segment state {rest, hovered, pressed, focused} × {unselected, selected} on every parent surface: composite fill, then overlay (rounded to 8 bits); `hairline` against that fill ≥ 3:1 |
+| G3 | `hairline` and the focus ring against every parent surface ≥ 3:1 (Light: `cardBg`, canvas, hovered row, `inputFill`, `primarySoft`; deck: the §4.4 composites and `inputFill`) |
+| G3b | The focus ring against every composited fill, every state, every parent ≥ 3:1 |
+| G4 | Label against the composited fill ≥ 4.5:1 in every state and parent; hovered and selected labels = `primaryText` |
+| G5 | Selected fill = `alphaBlend(primary 6%, inputFill)` and is not `primarySoft`; unselected = `cardBg`; no `isDeck` colour branch (§9.3 criterion 7) |
+| G6 | Selected weight 600, unselected < 600 (straddles the Noto 400/600 faces), size = the theme's `labelLarge` size (16 phone, 14 desktop) |
+| G7 | Rendered check: pump a real `SegmentedButton`; the border Flutter paints (`_SegmentedButtonRenderWidget.enabledBorder.side`) is `hairline` at rest and on mouse hover, and `primary` ≥ 2 px after Tab |
+
+**How the tests were validated.** In the repository with the switch on and the source unchanged, 15 of the 16 E9 tests fail (the one that passes is the deck label check, which already holds); that is the expected red phase and shows they detect today's defect. In a throwaway copy of `mobile/` in the session scratchpad with the proposed theme
+patched in (and the Phase 3 `hairline`, `inputFill`, canvas and `primaryText` values): G1–G7 pass in both looks. A
+negative control (selected fill back to `primarySoft`, overlays 8/14%, outline `border`) fails G1, G2 and G3 as it must.
+The repository's application code was not touched. In the copy the one existing assertion that fails is
+`theme_hover_states_test.dart:43` (hovered segment foreground), which is exactly approved assertion change 3; the repo
+version is unchanged and passes.
 
 ### §6.6 Interactive boundaries: requirement and test method
 
@@ -570,14 +707,59 @@ without the user's approval.
 - **Both looks:** components never branch on `isDeck` for a colour; the remaining `isDeck` branches are structural
   (transparent scaffold over the backdrop, glass, deck border on `HeroBanner`). Parity is enforced by the required
   `AppPalette` fields and by tests that run every rule for `AppLook.values`.
-- **Accents (decision 4):** `kAccents` (public, indexed) keeps every hue and its dark end; only the light ends that
-  fail the white-icon check are darkened, same hue: teal `#3DD6C0 → #1FB3A0` (centre 3.41), amber `#FFB454 →
-  #F09A2E` (3.07), green `#5BD98B → #33B86A` (3.33). `accentFor(key)` keeps its hash and slot index; for the four
-  slots whose hue implies a status it returns a non-status hue instead: slot 3 amber → sky `#4FB3F0`/`#0369A1`
-  (3.62), slot 4 rose → fuchsia `#D96BE8`/`#A21CAF` (4.30), slot 5 green → slate `#8A9BB5`/`#475569` (4.50), slot 7
-  coral → purple `#B07CF5`/`#6D28D9` (4.66). Services hashed to blue, violet, teal and indigo keep exactly their
-  colour; services on the four status-hued slots change once to a stable new hue. Direct `kAccents[i]` uses are
-  unaffected (E7). Approved by decisions 11 and 12.
+- **Accents (decision 4, as amended by DD-024):** `kAccents` (public, indexed) keeps **every gradient value unchanged**: the
+  amber and green light-end darkening that decision 4 once included is **withdrawn** (DD-024), and teal was never changed.
+  `accentFor(key)` keeps its hash and slot index; for the four slots whose hue implies a status it returns a non-status hue
+  instead: slot 3 amber → sky `#4FB3F0`/`#0369A1`, slot 4 rose → fuchsia `#D96BE8`/`#A21CAF`, slot 5 green → slate
+  `#8A9BB5`/`#475569`, slot 7 coral → purple `#B07CF5`/`#6D28D9`. Services hashed to blue, violet, teal and indigo keep
+  exactly their colour; services on the four status-hued slots change once to a stable new hue. Direct `kAccents[i]` uses are
+  unaffected (E7): amber, rose, green and coral stay amber, rose, green and coral. White icons that fail 3:1 are handled by
+  the icon rule below, not by changing colours. Approved by decisions 11 and 12, DD-023 and DD-024.
+- **Icon rule (DD-023, APPROVED 2026-12-12; implemented).** `kAccents` keeps every gradient value (teal, amber and
+  green included) and every accent identity. What changes is the icon on the tile (`AccentBadge`, a private rule; its
+  public API, `kAccents` and `accentFor` are untouched): **white only when the complete icon footprint reaches 3:1;
+  otherwise `AppTheme.brandNavy` `#0A123B`** (existing constant, no new token). This replaces the earlier centre-only check,
+  which left white icons below 3:1 at the light corner of several tiles.
+  - *Footprint.* `AccentBadge` draws the icon in a box of half the tile size, centred, on a `topLeft → bottomRight`
+    gradient. On a square tile the gradient position at a point is the mean of its x and y fractions, so the box spans
+    positions **0.25 to 0.75** (corner to corner). The glyph lies inside the box, so the box is the conservative
+    footprint. Contrast is lowest at the light end (0.25) for white and at the dark end (0.75) for ink (checked at 51
+    positions; the implementation samples 9, which gives the same result). The rendered-pixel tests confirm the footprint
+    on real painted glyphs.
+  - *Method.* WCAG 2.1; gradient colour = per-channel sRGB lerp (Flutter's own interpolation); the tile is opaque and the same
+    in both looks, so no look, state or parent surface changes any figure. Tiles are 38 to 44 px in current use; the footprint
+    is proportional.
+  - *All tiles (worst case over the footprint, 3:1 minimum), with the original gradients:*
+
+    | Tile | White (worst, at 0.25) | `#0A123B` (worst, at 0.75) | Icon |
+    |---|---|---|---|
+    | slot 0 blue | 3.42 | 3.53 | white |
+    | slot 1 violet | 3.39 | 3.44 | white |
+    | **slot 2 teal** | **2.22** | 5.12 | **ink** |
+    | **slot 3 amber** | **2.17** | 5.35 | **ink** |
+    | **slot 4 rose** | **2.68** | 4.21 | **ink** |
+    | **slot 5 green** | **2.20** | 5.26 | **ink** |
+    | slot 6 indigo | 3.88 | 2.79 | white |
+    | **slot 7 coral** | **2.84** | 4.12 | **ink** |
+    | `accentFor` **sky** (slot 3) | **2.89** | 3.94 | **ink** |
+    | `accentFor` fuchsia (slot 4) | 3.55 | 3.44 | white |
+    | `accentFor` slate (slot 5) | 3.52 | 3.10 | white |
+    | `accentFor` purple (slot 7) | 3.72 | 3.12 | white |
+
+    Six tiles take the dark icon: teal, amber, rose, green, coral and sky. Every tile has at least one colour that clears
+    3:1 over its whole footprint (the chosen one is never lower than 3.39 for white or 3.94 for ink), so no tile is left
+    without a compliant icon, and the rule never reduces a requirement.
+  - *Consequences.* Dark icons on six tiles, among white icons on the other six: services that hash to teal and sky, and
+    wherever `kAccents` amber, green, rose or coral are used directly (E7). Gradients, hues and the `accentFor` slot mapping
+    are unchanged. The check is made again in the screenshots (More sheet).
+  - *Tests.* In `design_tokens_test.dart`: always on, the rule table above, the chosen colour at least 3:1 over the whole
+    footprint for every tile, exactly those six tiles on ink, white failing 3:1 at the light end of each of them, and every
+    `kAccents` gradient untouched. Always on: a rendered check for all 12 tile variants in both looks at 38 and
+    44 px that paints the real `AccentBadge`, paints the same gradient without an icon, finds every fully painted glyph pixel
+    and asserts the painted icon colour against the gradient pixel behind it at 3:1 or better, plus the `Icon` colour itself.
+- **Amber and green darkening withdrawn (DD-024, 2026-12-12).** Decision 4 originally lowered the light end of amber
+  (`#FFB454 → #F09A2E`) and green (`#5BD98B → #33B86A`). That darkening is withdrawn: both keep their original gradients and
+  their icon contrast is handled by the icon rule above. All other approved colour changes stand.
 - **Service identity vs status (decision 12):** service accents identify *what* something is; `success`, `warning`,
   `error` and the status tones say *how it is*. An `accentFor` service tile must not use a hue that reads as a status
   (green, amber/orange, red or pink-red). Slot 4 rose is re-hued for that reason: next to `error` pills it reads as
@@ -586,34 +768,34 @@ without the user's approval.
 
 ---
 
-## §8. File-level scope (proposed, not approved)
+## §8. File-level scope (approved 2026-12-12)
 
 ### §8.1 Files to modify
 
 | # | File | Change |
 |---|---|---|
-| 1 | `mobile/lib/core/theme/app_theme.dart` | §4.2–§4.6 values and new palette fields (both looks); move look literals into the palette; `primaryText` in text foregrounds including segments (§4.3); `hairline` at boundary grade and on the phone outlined button; `fieldBorder` outlines (fields phone and desktop, checkbox); switch off-track, thumbs and outline (§5.1); `labelSmall`; radius and elevation tokens; `cardTheme.shadowColor`; scrim; snackbar card look; `money()` |
+| 1 | `mobile/lib/core/theme/app_theme.dart` | §4.2–§4.6 values and new palette fields (both looks); move look literals into the palette; `primaryText` in text foregrounds including segments (§4.3); `hairline` at boundary grade and on the phone outlined button; `fieldBorder` outlines (fields phone and desktop, checkbox); switch off-track, thumbs and outline (§5.1); `labelSmall`; radius and elevation tokens; `cardTheme.shadowColor`; scrim; snackbar card look; `money()`; **segmented-button theme (DD-022): `hairline` outline, 2 px `primary` keyboard focus outline, selected fill, overlays, label weights, one helper for the phone and desktop themes** |
 | 2 | `mobile/lib/core/theme/design_tokens.dart` | `AppSpacing` additions; `AppRadius`, `AppSize`, `AppElevation`; `toneForColor`, `statusPillColors` |
 | 3 | `mobile/lib/shared/widgets/app_widgets.dart` | `AppPrimaryButton` compact 48; `AppToast` card + tone icon; `KpiCard` roles and full-colour chevron; `AppErrorBanner`/`AppErrorState`/`AppEmptyState` roles |
 | 4 | `mobile/lib/shared/widgets/app_data_table.dart` | `StatusPill` via `statusPillColors`; `TwoLineCell`, header and cell roles; radii |
 | 5 | `mobile/lib/shared/widgets/app_status.dart` | Text roles; `AppRadius.pill` |
 | 6 | `mobile/lib/shared/widgets/app_form.dart` | Action-bar shadow → `AppElevation.bar`; literal sizes → roles |
-| 7 | `mobile/lib/shared/widgets/premium.dart` | `kAccents` light ends (3 slots); `accentFor` service hues (4 slots); `PremiumSurface` shadow token |
+| 7 | `mobile/lib/shared/widgets/premium.dart` | `accentFor` service hues (slots 3, 4, 5, 7 only); `AccentBadge` whole-footprint icon colour rule (DD-023); **`kAccents` gradient values unchanged** (DD-024); `PremiumSurface` shadow token |
 | 8 | `mobile/lib/shared/widgets/typeahead_field.dart` | Highlight text `primaryText`; literal size → role |
 | 9 | `mobile/lib/shared/widgets/role_matrix.dart` | Header text `primaryText`, 11 → 12 px |
 | 10 | `mobile/lib/core/layout/phone_bottom_bar.dart` | Bar shadow → `AppElevation.bar` only (no navigation, label or accent change) |
 | 11 | `mobile/lib/core/layout/app_sheet.dart` | Barrier `scrim`; panel shadow `AppElevation.overlay` |
 
-### §8.2 Tests to modify (§9.1)
+### §8.2 Tests to modify (§9.1): as done
 
-| File | Role |
+| File | What happened |
 |---|---|
-| `mobile/test/design_tokens_test.dart` | Extended (tokens, text contrast, `StatusPill`, accents); approved assertion change 1 |
-| `mobile/test/theme_hover_states_test.dart` | Extended (theme text foregrounds, §6.6 boundaries); approved assertion changes 2 and 3 |
-| `mobile/test/app_look_test.dart` | Extended (default look, deck values) |
-| `mobile/test/app_form_test.dart` | Re-run; extended only where a shared form widget's layout changes |
-| `mobile/test/marathi_screens_test.dart` | Re-run; extended only for the 12 px label in Marathi at 390 px and 1.3× |
-| `mobile/test/dashboard_states_test.dart` | Re-run; extended only where `KpiCard` or a state widget changes size |
+| `mobile/test/design_tokens_test.dart` | Extended: "Phase 3 tokens" group, accent pins, `accentFor` slot 3/4/5/7 tests, C1 icon group (maths and rendered pixels); approved assertion change 1 |
+| `mobile/test/theme_hover_states_test.dart` | Extended: E9/E10 G1–G7, `AppFilterPill` hit-target group; approved assertion changes 2 and 3 |
+| `mobile/test/app_look_test.dart` | Extended 2026-12-12 (final pass): one test, "the Command deck keeps its values; only the control boundaries change and primaryText, info and infoSoft are added". "Light is the default" already existed ("Light is the default when nothing has been saved") and is unchanged. The deck's `primaryText`, `info`, `infoSoft`, `fieldBorder` and `hairline` were also asserted in `design_tokens_test.dart` ("deck keeps its colours except the control boundaries") |
+| `mobile/test/marathi_screens_test.dart` | Extended: shared widgets in Marathi at 390 px and 1.3x text, both looks (no overflow; pills, chips, filter pills and segments not cut) |
+| `mobile/test/app_form_test.dart` | Re-run only, passes unchanged (no shared form widget changed size beyond text roles) |
+| `mobile/test/dashboard_states_test.dart` | Re-run only, passes unchanged |
 
 Re-run only, never edited (they pin values Phase 3 keeps): `mobile/test/menu_architecture_test.dart`,
 `mobile/test/bank_reconciliation_statement_test.dart`. No other test file is in scope.
@@ -622,14 +804,23 @@ Re-run only, never edited (they pin values Phase 3 keeps): `mobile/test/menu_arc
 
 None. (`AppDeniedState` deferred to Phase 5.)
 
-### §8.4 Documentation after implementation
+### §8.4 Documentation after implementation: as done
 
-`docs/mobile/MOBILE_DESIGN_SYSTEM.md`, `.claude/skills/duxos-society-design/references/design-system.md` and
-`brand-principles.md` (accent and colour rules; `hairline` described as an interactive boundary, `border` as
-decorative), this document (§13), `docs/ui-ux/PROJECT_STATUS.md`, and `docs/ui-ux/DESIGN_DECISIONS.md`: implementation
-results added to the existing entries DD-015 (decision 1), DD-016 (2, 6), DD-017 (3), DD-018 (4, 11, 12), DD-019 (5),
-DD-020 (7; amends DD-014) and DD-021 (8, 10). Earlier decisions that still apply: DD-002, DD-004, DD-005, DD-006,
-DD-009, DD-010, DD-011. Decision 9 (file name) has no entry.
+All three reference files exist and are Git-tracked; each was updated in the final pass (2026-12-12), keeping its structure and
+unrelated content:
+
+- `docs/mobile/MOBILE_DESIGN_SYSTEM.md`: status line; colour table (Light values after Phase 3, `primaryText`, `info`, text-safe
+  `success`/`warning`/`error`, `fieldBorder`/`hairline` as the interactive boundary, `border` decorative); type roles incl.
+  `labelSmall` 12 and `AppTheme.money`; `AppRadius`/`AppSize`/`AppElevation`/`AppSpacing` additions; filter pill (48 x 48 hit area where
+  the parent has room, semantics bounds not verified), toast, segmented control; pitfall 3 (status colours); accent rules.
+- `.claude/skills/duxos-society-design/references/design-system.md`: palette table, new tokens, `primaryText`/boundary rules, shared
+  widgets take sizes from roles, scales, filter pill; two improvement candidates marked done.
+- `.claude/skills/duxos-society-design/references/brand-principles.md`: Light look description (cool neutrals, `primaryText`,
+  boundaries), accent rule (no status hues, icon white or `brandNavy`), service accents vs status.
+
+Also updated: this document (§13), `docs/ui-ux/PROJECT_STATUS.md` and `docs/ui-ux/DESIGN_DECISIONS.md` (results added to DD-015 to
+DD-024; DD-025 added). Earlier decisions that still apply: DD-002, DD-004, DD-005, DD-006, DD-009, DD-010, DD-011. Decision 9 (file
+name) has no entry.
 
 ### §8.5 Reused unchanged
 
@@ -656,11 +847,20 @@ values.
 
 | File | Mode | Looks and layouts | Add |
 |---|---|---|---|
-| `design_tokens_test.dart` | Extended | Both `AppLook` values | Exact token values (§4.2–§4.5); text tokens and `primaryText` ≥ 4.5 on `cardBg`, `surface`, `inputFill`, `primarySoft`, hovered row (deck: on the darkest and lightest composites of §4.4); Light `success/warning/error/info` ≥ 4.5 on white, canvas and own 12% tint and white text on each ≥ 4.5; token-level `fieldBorder`/`hairline` ≥ 3 against the §4.2/§4.4 surfaces (a token check only: it is not accepted as proof for any control, which §6.6 pairs provide); `toneForColor` for every palette input in §5.5; `statusPillColors` ≥ 4.5 for every listed input including the hardcoded colours and the hovered-row case, and for a sweep of hues; accent tiles: white icon ≥ 3 at gradient centre for every `kAccents` slot and every `accentFor` slot; `accentFor` returns the same `AppAccent` as before for slots 0, 1, 2, 6 |
+| `design_tokens_test.dart` | Extended | Both `AppLook` values | Exact token values (§4.2–§4.5); text tokens and `primaryText` ≥ 4.5 on `cardBg`, `surface`, `inputFill`, `primarySoft`, hovered row (deck: on the darkest and lightest composites of §4.4); Light `success/warning/error/info` ≥ 4.5 on white, canvas and own 12% tint and white text on each ≥ 4.5; token-level `fieldBorder`/`hairline` ≥ 3 against the §4.2/§4.4 surfaces (a token check only: it is not accepted as proof for any control, which §6.6 pairs provide); `toneForColor` for every palette input in §5.5; `statusPillColors` ≥ 4.5 for every listed input including the hardcoded colours and the hovered-row case, and for a sweep of hues; accent tiles: icon colour per the whole-footprint rule (§7 C1) for every `kAccents` slot and every `accentFor` slot, the chosen colour ≥ 3:1 over the footprint, rendered-pixel check; `accentFor` returns the same `AppAccent` as before for slots 0, 1, 2, 6 (**regression test already added and passing, 2026-12-12**: `design_tokens_test.dart`, group "service accents on slots 0, 1, 2 and 6 keep their colours"; it pins today's literal values for `kAccents[0,1,2,6]` and for `accentFor('Complaints'|'Events'|'Flats'|'Accounts')`; passes on current code; slot 2 stays pinned under C1) |
 | `theme_hover_states_test.dart` | Extended | Both `AppLook` values (the file's existing `AppLook.values` loop); phone and desktop themes per the §6.6 "Theme" column | **Every §6.6 pair (B1–B3, T1–T3, D1–D3, C1–C3, S1–S4, R1–R2)** by the §6.6 method; text-button, tab, chip-selected, segment (hovered and selected), phone outlined and floating-label foregrounds are `primaryText` and ≥ 4.5 on their backgrounds; desktop field outline is `fieldBorder`; `hairline == fieldBorder`; no §6.6 boundary uses `border`. The existing tick assertion (`checkColor` vs `primary` ≥ 4.5) is kept unchanged and serves as C3 |
 | `app_look_test.dart` | Extended | Per look by design | Light still default; deck values unchanged except `fieldBorder`, `hairline`, new `primaryText`/`info`/`infoSoft` |
 | `app_form_test.dart`, `marathi_screens_test.dart`, `dashboard_states_test.dart` | Regression re-run; extended only where a shared widget's size changes (§8.2) | As each file runs today; any added case runs in both looks | 12 px label in Marathi at 390 px and 1.3×; `KpiCard` and state widgets still fit |
 | `menu_architecture_test.dart`, `bank_reconciliation_statement_test.dart` | Regression re-run only; never edited | As each file runs today | — (they pin `primary` values Phase 3 keeps) |
+
+**DD-022 and DD-023 coverage (both approved).** G1–G7 (including G3b) in `theme_hover_states_test.dart`; the group "C1 accent tile icon…" in
+`design_tokens_test.dart`; plus the always-on accent pins (slots 0, 1, 2, 6 and, through the C1 group, every `kAccents`
+gradient). All additions; no existing assertion is touched. **Status:** the `PHASE3_PROPOSED` switch is removed and all these tests run by default and pass (1,138 passed, §13). **Evidence before implementation (source unchanged, switch on):** 19 failed as they had to (15 E9/E10, 4 rendered-icon). In a scratchpad copy with the decisions patched in they passed, except `theme_hover_states_test.dart:43`, which is approved assertion change 3 (now applied).
+
+**Test titles (done 2026-12-12, no assertion touched):** the titles of the two tests that carry assertion change 1 no
+longer say "the bright orange/green is 2.2:1" (true today, false after the change); they now read "the cautionary
+button fill carries white text at 4.5:1" and "the affirmative button fill carries white text at 4.5:1". The assertions
+(`lessThan(4.5)` on `warning`/`success`) are unchanged until implementation.
 
 **Approved assertion changes (decisions 8 and 10), exactly these three and no others:**
 
@@ -713,13 +913,14 @@ Visual checks the screenshots must show, in both looks:
 3. **Tests.** Every extended §9.1 rule passes in the looks and layouts §9.1 names (deck on the §4.4 composites), and
    every regression re-run passes unchanged. This includes: every §4 token value;
    `StatusPill` text ≥ 4.5:1 for every §5.5 input on the card and the hovered row; every §6.6 pair (B1–R2) as §6.6
-   specifies.
+   specifies; G1–G7 (§6.7) and the C1 icon and rendered-pixel tests (§7), with the `PHASE3_PROPOSED` switch removed.
 4. **Assertions.** Exactly the three approved assertion changes (§9.1); no assertion removed or weakened; only the
    §8.2 test files edited.
 5. **Text colour.** Theme and shared-widget text in the primary colour uses `primaryText`, segments included; the
    4.5:1 claim is made only for theme and shared widgets, with §6.5 exceptions documented.
 6. **Boundaries.** `fieldBorder` and `hairline` are the only boundary tokens on the §6.6 controls; `border` is
-   decorative only. The segmented outline remains the open exception E9.
+   decorative only. The segmented outline (DD-022): G1–G7 pass, `hairline` is its only boundary at rest and the
+   2 px `primary` outline appears on keyboard focus.
 7. **Code hygiene.** `shared/widgets/` has no `Color(0x` except accent constants, no `BorderRadius.circular(<number>)`,
    no `fontSize:` except `DuxWordmark`, no `shrinkWrap`/`compact`; no text below 12 px in `core/theme/` or
    `shared/widgets/`; `AppPrimaryButton` compact ≥ 48; no colour `isDeck ? … : …` in `app_theme.dart`; both palettes
@@ -743,24 +944,27 @@ Visual checks the screenshots must show, in both looks:
 | Neutral shift (`#1A2033`, cool canvas) | Small hue change, contrast improves; screenshots |
 | `primaryText` beside `#0066FF` fills reads as two blues | Same hue family, used only for text; screenshots |
 | `StatusPill` pills change hue (tone backgrounds; darkened fallbacks) | Tones already used in 144 places; tested inputs |
-| `accentFor` changes colour for services on slots 3, 4, 5, 7 | Only status-hued slots change; test pins slots 0, 1, 2, 6; purple vs violet proximity checked in screenshots |
-| Remaining exceptions E2–E9 | E2–E8 documented with owning phase; E9 open until separately decided |
-| No staging backend | Phase 3 stays unmerged (decision 7) |
+| `accentFor` changes colour for services on slots 3, 4, 5, 7 | Only status-hued slots change; test pins slots 0, 1, 2, 6 and every `kAccents` gradient; purple vs violet proximity checked in screenshots |
+| Remaining exceptions E2–E8 | Documented with owning phase; E9 and E10 are resolved by DD-022 (implemented) |
+| §6.7 lowers segmented hover/pressed overlays and darkens the deck selected fill | Needed for 3:1; screenshots; B′ label weight is the non-colour selected cue |
+| Six tiles take the dark icon (DD-023, whole-footprint rule) | Gradients and identities unchanged (amber and green keep their original gradients, DD-024); screenshots check the More sheet |
+| Selected segment may widen the control by a pixel or two (500 vs 600 label) | Screenshot check (§9.2); no test can measure it |
+| No shared staging backend | The isolated local demo environment satisfied Phase 3's DD-020 demo and screenshot prerequisite. A reusable shared staging environment remains a future operational requirement, but does not block Phase 3.
 
-**Dependencies:** a demo/staging backend and demo logins for §9.2; approval of §12; no new packages.
+**Dependencies:** a demo/staging backend and demo logins for §9.2; no new packages. §12 was approved on 2026-12-12, and the local demo and screenshot prerequisite has been completed (a local throwaway demo environment, §13).
 
 ---
 
 ## §11. Decisions
 
-### §11.1 Decided by the user (2026-12-11)
+### §11.1 Decided by the user (2026-12-11 and 2026-12-12)
 
 | # | Decision |
 |---|---|
 | 1 | Remap Light `success`/`warning`/`error` to text-safe values app-wide (§4.5); semantic-correctness audit in §2.5 |
 | 2 | No `ThemeExtension`; `AppTheme`/`AppPalette` remain the single source of truth |
 | 3 | `fieldBorder`: Light `#747B8B`, Command deck `#5B7096`, tested against actual adjacent surfaces (§4.2, §4.4) |
-| 4 | `kAccents`: keep service identities; re-hue only status-conflicting or failing colours, no blanket replacement (§7) |
+| 4 | `kAccents`: keep service identities; re-hue only status-conflicting colours, no blanket replacement (§7). **Amended 2026-12-12 (decision 15): the failing-colour darkening of amber and green is withdrawn** |
 | 5 | Toasts: white card with a semantic tone icon for `AppToast` and theme snackbars (§5.6) |
 | 6 | `AppDeniedState` deferred entirely to Phase 5 |
 | 7 | Screenshots mandatory before merge, demo/staging only; without staging Phase 3 is not merged (§9.2) |
@@ -770,22 +974,31 @@ Visual checks the screenshots must show, in both looks:
 | 11 | (was U2) `accentFor` slots 3, 4, 5, 7 become sky, fuchsia, slate, purple (§7); all other service identities kept; verified in screenshots (§9.2) |
 | 12 | (was U3) rose (slot 4) is re-hued because it can be read as danger; service accents stay separate from `error`/danger status colours (§7) |
 
+**Decided 2026-12-12 (final design review):**
+
+| # | Decision |
+|---|---|
+| 13 | **DD-022 approved as documented:** `SegmentedButton` Option A + B′, the whole-control 2 px `primary` keyboard focus outline, and tests G1–G7 (§6.7). Resolves E9 and E10 |
+| 14 | **DD-023 approved as documented:** icon white only when the whole icon footprint reaches 3:1, otherwise `AppTheme.brandNavy`; existing gradient values and accent identities preserved (§7) |
+| 15 | **DD-024:** the amber and green gradient darkening is withdrawn from decision 4; their original gradient values are retained and their icon contrast is handled by decision 14. All other approved colour changes stand |
+
 Mapping to the decision log: §8.4.
 
-### §11.2 Still open
+### §11.2 Remaining workflow gates (no design decisions open)
 
-- **E9 (§6.5): `SegmentedButton` outer outline.** Open design exception; needs a separate proposal and approval. It
-  is not part of §12.
-- **Approval of the §12 checklist.**
+- **No design decisions remain open.** The §12 checklist was approved on 2026-12-12 and implemented (§13); the DD-020 screenshots were
+  taken on a local throwaway demo environment and approved.
+- **Workflow gates, each a separate instruction from you and none yet given:** final human diff review, commit, push, PR, merge and deployment.
 
 U1–U3 are decided (decisions 10–12) and are no longer open.
 
 ---
 
-## §12. Implementation checklist — NOT APPROVED
+## §12. Implementation checklist — APPROVED 2026-12-12; items 1–11 done (§13); item 12 (commit, push, PR, merge) pending your instruction
 
-**Proposal only.** Committing or approving this proposal document is not approval of this checklist. Nothing below
-may be implemented until the user explicitly approves this §12 checklist.
+**Approved 2026-12-12 and implemented** (original wording: approving the proposal document was not approval of this
+checklist; the checklist was approved separately). Items 1–11 are done in the local working tree (§13). Item 12 (commit, push, PR,
+merge) is not authorised yet.
 
 1. Create branch `ui-ux/phase-3-design-system` from `main`.
 2. `design_tokens.dart`: `AppSpacing` additions, `AppRadius`, `AppSize`, `AppElevation`; `toneForColor` and
@@ -796,7 +1009,7 @@ may be implemented until the user explicitly approves this §12 checklist.
 4. `app_theme.dart` component themes: `primaryText` for text foregrounds, segments included; `hairline` on phone and
    desktop outlined buttons; `fieldBorder` on fields and checkbox; switch off-track `inputFill`, outline and off thumb
    `fieldBorder`, on thumb `onPrimary`; `labelSmall`; radius and elevation tokens; `cardTheme.shadowColor`; scrim;
-   snackbar card look. Extend `theme_hover_states_test.dart` with every §6.6 pair (B1–R2); apply approved assertion
+   snackbar card look; **the segmented-button theme of DD-022 (§6.7) for phone and desktop**. Extend `theme_hover_states_test.dart` with every §6.6 pair (B1–R2); enable G1–G7 (remove the `PHASE3_PROPOSED` switch); apply approved assertion
    changes 2 and 3. If any pair fails, stop and report it; do not change a value or an assertion without approval.
 5. Elevation and scrim in shared files: `premium.dart` (`PremiumSurface`), `app_form.dart` (action bar),
    `phone_bottom_bar.dart` (shadow only), `app_sheet.dart` (barrier and panel shadow).
@@ -805,8 +1018,9 @@ may be implemented until the user explicitly approves this §12 checklist.
    `AppErrorState`, `AppErrorBanner`), `app_data_table.dart` (`TwoLineCell`, header, cells, radii), `app_status.dart`,
    `app_form.dart`, `typeahead_field.dart`, `role_matrix.dart`; re-run `app_form_test.dart`,
    `marathi_screens_test.dart`, `dashboard_states_test.dart` and extend them only as §8.2 allows.
-8. Accents in `premium.dart`: `kAccents` light ends (3 slots); `accentFor` hues for slots 3, 4, 5, 7 only. Tests,
-   including unchanged slots 0, 1, 2, 6.
+8. Accents in `premium.dart`: `accentFor` hues for slots 3, 4, 5, 7 only; `kAccents` gradient values stay exactly as they are (amber,
+   green and teal included, DD-024); `AccentBadge` whole-footprint icon rule (DD-023). Enable the C1 icon and rendered-pixel
+   tests (remove the switch), keep the pins for slots 0, 1, 2, 6 and every `kAccents` gradient.
 9. Run analyze, the full test suite and the web build; restore Flutter-rewritten files; check `git diff --stat`
    against §8 and §9.3 criterion 1.
 10. Screenshots per §9.2 on demo/staging only. If no staging is available, stop: implemented and reviewable on the
@@ -814,11 +1028,94 @@ may be implemented until the user explicitly approves this §12 checklist.
 11. Update the §8.4 documents and record results and §9.3 evidence in §13.
 12. Commit, push or open a pull request only when the user asks; merge only after §9.3 criterion 9.
 
-E9 is not implemented by this checklist.
+E9 and E10 are implemented through item 4 (theme) and the tests above.
 
 ---
 
 ## §13. Implementation results
 
-Not started. Phase 3 is **proposed**; the §12 checklist awaits explicit approval. No contrast test or screenshot has
-been run for Phase 3; the figures above are design-time calculations.
+**Status (2026-12-12):** implementation approved and completed in the local working tree of branch `ui-ux/phase-3-design-system`; final human diff review pending; commit and push not yet authorised; no PR, merge or deployment. DD-020 screenshots taken and approved.
+The §9.3 criterion 7 exceptions below were **approved 2026-12-12** as scoped exceptions, with one verification condition (`AppFilterPill` hit target), addressed for pointer hits only; see the precise record below (semantics not verified, two staff-list strips unresolved).
+
+**Checks (2026-12-12, local, after the review corrections):**
+
+| Check | Result | Baseline |
+|---|---|---|
+| `flutter test` | **1,138 passed, 0 failed, 0 skipped** | 1,092 before Phase 3 |
+| `flutter analyze --no-fatal-infos` | **587 infos, 0 warnings, 0 errors** | 597 infos |
+| `flutter build web --release` (`API_BASE_URL` overridden to localhost) | Built `build/web` | — |
+| `git diff --check` | clean | — |
+
+**Tests.** The `PHASE3_PROPOSED` gate is removed; G1–G7 and the C1 rendered-icon tests run by default. Approved assertion
+changes applied exactly as listed in §9.1 (1: `warning`/`success` vs white `greaterThanOrEqualTo(4.5)`; 2 and 3: hovered
+outlined-button and segment foreground `primaryText`, plus a new selected-foreground assertion). Added: "Phase 3 tokens" group
+(palette values in both looks, 4.5:1 text and semantic colours, 3:1 boundaries incl. deck composites, `toneForColor`,
+`statusPillColors` over card and hovered row, hardcoded visitor/defaulter colours, hue sweep); **`accentFor` slot tests**
+(slots 3, 4, 5, 7 return sky, fuchsia, slate, purple; `kAccents[3,4,5,7]` unchanged; the pins for slots 0, 1, 2, 6 and all
+eight `kAccents` gradients are kept); **Marathi at 390 px and 1.3x text** in `marathi_screens_test.dart` (both looks: `KpiGrid`
+and `KpiCard` with a note, `StatusPill`, `AppStatusChip`, `AppFilterPill`, a four-segment `SegmentedButton`, `AppErrorBanner`,
+`AppEmptyState`, `AppPrimaryButton`: no overflow; pills, chips, filter pills and segment labels not cut). No assertion removed
+or weakened.
+
+**Implemented:** palette fields and values for both looks (including `chipFill`), `AppRadius`/`AppSize`/`AppElevation`,
+`AppSpacing` additions, `toneForColor`, `statusPillColors`, `AppTheme.money`; `primaryText` text foregrounds; `hairline` and
+`fieldBorder` boundaries; switch and checkbox; one toast look; scrim and bar/panel shadows; the segmented-button theme (DD-022);
+`StatusPill` via `statusPillColors`; `accentFor` re-hues for slots 3, 4, 5, 7 and the `AccentBadge` whole-footprint icon rule
+(DD-023); `kAccents` unchanged (DD-024). Text roles: every literal `fontSize:` in the approved shared files now comes from the
+theme text roles (`displaySmall` 24, `headlineMedium` 20, `titleMedium` 16, `bodyMedium` 15, `titleSmall` 14/13.5/14.5,
+`labelMedium` 13, `bodySmall` 12.5, `labelSmall` 12) with the original weight, colour and line height kept (`height: 1.2` where the
+original had none, so layouts do not move). Sizes follow the role, so on desktop a role is up to 1 px smaller than before
+(for example 15 → 14, 14 → 13.5); on phone 12.5 → 13 and 13.5 → 14.
+
+**§9.3 criterion 7 (code hygiene): scoped exceptions, APPROVED 2026-12-12 (explanations kept as approved).** Remaining in `shared/widgets/` and
+`core/theme/`, none changed:
+
+| File:line | What | Why it remains | Approved exception |
+|---|---|---|---|
+| `shared/widgets/auth_page.dart` 71, 80, 204, 207, 218 | `fontSize` 24/28, 15, 36, 18, 15 | `auth_page.dart` is not one of the 11 approved files (§8.1); the sizes are marketing-panel display sizes (28, 36, 18) with no role | Leave to Phase 7 / a sign-in redesign; or approve adding the file to scope |
+| `shared/widgets/app_form.dart` 593 | `Radius.circular(20)` (picker sheet top) | No `AppRadius` step of 20 (18 and 24 exist); a new token or a 2 px change was not approved | Keep 20, or approve `l`/`xl` |
+| `shared/widgets/app_form.dart` 602, `premium.dart` 184 | `BorderRadius.circular(2)` (drag handle, heading bar) | Hairline 2 px shapes; no token | Keep 2 (shape detail, not a corner radius scale value) |
+| `shared/widgets/app_widgets.dart` 392 | `VisualDensity.compact` (+ `shrinkWrap` tap target, line 391) in `AppFilterPill` | Deliberate: the 48 px default target clipped the 34 px strip (commented in code); the bubble is the target | Keep; the strip height is the constraint. **Condition: pointer hit area widened to 48 x 48 where the parent allows, look unchanged; semantics bounds not verified; two staff-list strips remain unresolved (see below)** |
+| `shared/widgets/app_widgets.dart` 596, `typeahead_field.dart` 205 | `ListView/GridView(shrinkWrap: true)` | Layout need (content-sized lists inside scroll views), not a density setting | Keep |
+| `core/theme/app_theme.dart` 186, 305 | `isDeck ? … : …` for `heroGradient` (list of colours) and the transparent scaffold | `heroGradient` is the Phase 2 constant (locked by tests); the scaffold branch is structural (deck backdrop) | Keep |
+| `core/layout/phone_bottom_bar.dart` 80, 130, 154, 158 | `fontSize` 11.5, 12.5, 15, 12.5 | Outside the criterion's folders; §8.1 limits this file to the shadow change ("no navigation, label or accent change"); 11.5 is the bar's own label | Keep for Phase 4 (navigation) |
+
+`app_theme.dart` itself still sets literal sizes, as it defines the roles. The remaining `isDeck` colour branch in the chip
+theme was replaced by a `chipFill` palette field with identical values.
+
+**`AppFilterPill` hit target (approval condition; recorded precisely).**
+- *Before:* pointer hit area equalled the visual size, 162.4 x 30 px for "Residents".
+- *Implementation (shared, `app_widgets.dart`):* a private `_MinHitTarget` keeps the layout size (30 px, so strips are neither outgrown nor
+  clipped) and accepts **pointer hits** over at least 48 x 48 px centred on the pill, as far as the parent's bounds allow.
+- *What the tests establish* (`theme_hover_states_test.dart`, "AppFilterPill hit target", both looks): taps at each edge of the 48 x 48
+  area (one pixel inside) trigger `onTap`; taps two pixels outside do not; the pill is at most 34 px high; in a fixed 34 px strip
+  there is no overflow, no clipping, and taps at the top and bottom of the strip hit. They prove **pointer hit-testing only**.
+- *Semantics not verified as 48 x 48:* a probe (2026-12-12, not a test) showed the accessibility semantics bounds are still the visual
+  162.4 x 30 px. The requirement is therefore **not** claimed as met for assistive-technology bounds, and it is **not** met universally.
+- *Unresolved follow-ups for Phase 7 (feature-owned, not edited):* the two fixed 34 px strips in
+  `mobile/lib/features/staff/presentation/screens/staff_list_screen.dart`: the department strip (`SizedBox(height: 34)`, line 179) and
+  the status strip (line 202). Inside them the hit height is capped at 34 px (the pills' strip is the constraint). Making them 48 px
+  tall needs a feature-file change. Where a pill sits in a `Wrap`, column or other parent with room (for example the More sheet), the
+  48 px hit height is available.
+
+**Other deviations.** `KpiCard` keeps `height: 1.2` (the roles' own 1.25 to 1.3 overflowed existing layouts by 3.7 to 5 px).
+The theme snackbar has the card look and a `primaryText` action but no tone icon, as §5.6 says. In Flutter tests text is drawn
+in the Ahem font (one em per glyph), wider than Noto Sans Devanagari, so the Marathi test cannot assert that a long label in a
+half-width `KpiCard` fits without an ellipsis (it asserts no overflow); real glyph widths need screenshots.
+
+**Local demo environment (DD-005, DD-020).** Separate throwaway PostgreSQL 18 cluster (own data directory, port 5544,
+database `phase3_demo`); fresh random `SECRET_KEY`; `SCHEDULER_ENABLED=false`; SMTP and Firebase empty; `alembic upgrade head`
+then `python -m app.utils.seed_demo` (synthetic society ARSDEMO, logins in `docs/DEMO_SOCIETY.md`); backend on `127.0.0.1:8000`;
+web build with `--dart-define=API_BASE_URL=http://localhost:8000/api/v1` served on `127.0.0.1:8080`. All API traffic went to
+`localhost:8000` (browser also fetched public CDN assets from gstatic: CanvasKit, fonts, Firebase JS, no DuxOS data). No
+production data or service, no Railway change.
+
+**Screenshots (DD-020): taken and approved 2026-12-12.** Phone (390) and desktop (1440), Light and Command deck: home; the phone
+More sheet (dark-icon tiles: sky, amber, coral legible; blue, violet, indigo keep white); New Receipt segmented control at rest
+and with real keyboard focus (Tab on phone, Shift+Tab on desktop until `document.activeElement` was a segment), 8 full-page and
+8 cropped files `seg-*` plus the home, More and Tab-sequence set in the session scratchpad `shots/`. Findings: no clipping,
+the Receipt segment is 74.95 px at rest and focused (no width change), one continuous 2 px focus outline in all four
+combinations, deck rest outline muted but visible (3.11:1). **Not tested: Hindi and Marathi visual widths in the running
+app, and large-text or zoom accessibility settings in the running app** (the Marathi 1.3x widget test above covers only
+overflow in the test environment). The deck More sheet is see-through over the dashboard (existing glass `cardBg`, not a Phase 3
+change).

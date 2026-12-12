@@ -32,7 +32,7 @@ Future<T?> showAppSheet<T>({
     context: context,
     barrierDismissible: true,
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-    barrierColor: Colors.black.withOpacity(0.32),
+    barrierColor: AppTheme.scrim,
     transitionDuration: const Duration(milliseconds: 220),
     pageBuilder: (ctx, _, __) => Align(
       alignment: Alignment.centerRight,
@@ -42,7 +42,7 @@ Future<T?> showAppSheet<T>({
         child: Material(
           color: AppTheme.cardBg,
           elevation: 16,
-          shadowColor: Colors.black26,
+          shadowColor: AppTheme.overlayShadow.first.color,
           child: Stack(children: [
             // The sheet bodies size themselves to their content and pin to
             // the bottom on phones; in a panel they read top-down.

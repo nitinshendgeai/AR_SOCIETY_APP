@@ -17,9 +17,11 @@ the society office.
 
 ## Current identity assets (audit, don't replace blindly)
 
-- **Light look** (`AppPalette.light`): iOS-inspired; vivid single accent `#0066FF`, layered neutrals (`#F2F2F7`
-  canvas, white cards), soft two-layer shadows. Since Phase 2 the hero is brand navy → deep blue with the signal
-  sweep (see Brand core below). Remaining risk: the Apple-grey neutrals still read as generic iOS (Phase 3, DD-011).
+- **Light look** (`AppPalette.light`): vivid single accent `#0066FF` (blue text uses `primaryText` `#0057D9`), cool
+  navy-tinted neutrals since Phase 3 (`#F3F5F9` canvas, `#1A2033` text, white cards; DD-011), soft two-layer shadows,
+  visible control boundaries (`#747B8B`). Since Phase 2 the hero is brand navy → deep blue with the signal sweep (see Brand
+  core below). Service accent tiles (`accentFor`) never use a status hue (green, amber, red); their icon is white or `brandNavy`
+  by contrast (DD-018, DD-023).
 - **Command deck** (`AppPalette.deck`, `app_look.dart`): deep-space navy, glass panels, neon cyan `#22D3EE` and
   violet, animated starfield (`HudBackdrop`). Strongly distinctive and on-brand for "technology"; risk: density of
   effects on low-end phones, contrast of glass over starfield, and fit for residents vs. office users.
@@ -44,7 +46,7 @@ given profile. It proposes; it does not change themes before approval.
   (`AppAccent`/`accentFor` in `premium.dart`), the logo mark, a consistent icon style (Material Rounded is in use;
   keep one family), illustration style for empty states, and the Command deck's HUD motifs used sparingly in Light.
 - Keep a **single primary accent per look**. Secondary (violet) is for emphasis, never for status.
-- Status meaning always comes from `AppTone`, never from brand colours.
+- Status meaning always comes from `AppTone`, never from brand colours. Service accents (sky, fuchsia, slate, purple and the unchanged blue, violet, teal, indigo) identify *what* something is, never *how it is*.
 - Desktop office use favours calm density; phone resident use favours warmth and clarity; gate/security favours
   high contrast and big targets. One brand, three moods.
 
