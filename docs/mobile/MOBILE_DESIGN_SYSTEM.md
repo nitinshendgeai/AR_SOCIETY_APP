@@ -1,6 +1,6 @@
 # DuxOS Mobile Design System
 
-Status: Phase 3 (core design system): implementation complete locally on branch `ui-ux/phase-3-design-system`; final human review pending; commit and push not authorized; no PR or merge yet. Phase 3 changed token values and shared-widget internals, not public APIs (detail: `docs/ui-ux/phases/03-design-system.md`).
+Status: Phase 3 (core design system): approved, implemented, validated and merged by PR #386 (merge commit `4dfeb4ab`). Phase 3 changed token values and shared-widget internals, not public APIs (detail: `docs/ui-ux/phases/03-design-system.md`).
 Source of truth in code: `mobile/lib/core/theme/app_theme.dart`, `core/theme/design_tokens.dart`, `shared/widgets/*`, `core/motion/*`.
 Direction: premium enterprise SaaS for an Indian residential society. Calm, high-contrast, generous whitespace, numbers first.
 Light is the default look; the Command deck is an existing alternate look, chosen per user (see section 10).
