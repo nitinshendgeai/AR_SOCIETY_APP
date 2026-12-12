@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:flutter/rendering.dart' show RenderParagraph;
-import 'package:ar_society_app/core/theme/app_look.dart';
 import 'package:ar_society_app/core/theme/design_tokens.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart' show StatusPill;
 import 'package:ar_society_app/shared/widgets/app_status.dart' show AppStatusChip;
