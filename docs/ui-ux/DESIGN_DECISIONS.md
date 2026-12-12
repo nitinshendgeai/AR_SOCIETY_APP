@@ -148,3 +148,84 @@ Template:
   available now. DD-005 still governs how they are taken when they are.
 - Approved by: user
 - Affects: Phase 2 to 8 verification (tests and code evidence only), Phase 9
+- Amended: DD-020 makes screenshots a merge requirement for Phase 3.
+
+## DD-015 — Text-safe Light semantic colours and a primaryText token
+- Date: 2026-12-11
+- Phase: 3 — design system (decision 1; primary-contrast correction)
+- Decision: Light `success`/`warning`/`error` are remapped app-wide to text-safe values (`#157535`, `#A85200`,
+  `#C8281C`). Brand blue `#0066FF` stays `primary` for fills, focus, indicators and icons; a new `primaryText`
+  (`#0057D9` Light, `#22D3EE` deck) is used for primary-coloured text in the theme and shared widgets.
+- Why: the bright values fail 4.5:1 as text; `#0066FF` is 4.43:1 on the proposed canvas.
+- Alternatives considered: keeping bright values for fills only (156 feature text uses would stay unreadable);
+  darkening the brand blue (would change the Phase 2 identity).
+- Approved by: user (proposal decisions; implementation not yet approved)
+- Affects: `app_theme.dart`; Phase 3 §4.3, §4.5; feature exceptions in Phase 3 §6.5
+
+## DD-016 — Phase 3 scope: no ThemeExtension; AppDeniedState in Phase 5
+- Date: 2026-12-11
+- Phase: 3 — design system (decisions 2 and 6)
+- Decision: `AppTheme`/`AppPalette` remain the single source of truth; no `ThemeExtension`. `AppDeniedState` and its
+  strings are deferred entirely to Phase 5.
+- Why: a second token source would duplicate values every screen already reads; the denied state belongs with role
+  experiences.
+- Alternatives considered: a `ThemeExtension` for semantic tokens; a denied-state widget in Phase 3.
+- Approved by: user
+- Affects: Phase 3 scope, Phase 5 scope
+
+## DD-017 — Interactive boundaries separate from decorative borders
+- Date: 2026-12-11
+- Phase: 3 — design system (decision 3; revision 3 corrections)
+- Decision: `fieldBorder` is Light `#747B8B`, Command deck `#5B7096`. Interactive boundaries (fields, dropdowns,
+  checkbox, switch via `fieldBorder`; outlined buttons via `hairline`, given the same value) must reach 3:1 against the
+  control's interior and every parent surface, per state, look and layout, measured from rendered theme values. `border`
+  is decorative only. No control boundary may sit on opaque deck `primarySoft`. The `SegmentedButton` outer outline is
+  an open exception (Phase 3 §6.5 E9), not covered by this decision.
+- Why: today's boundaries are 1.28–1.52:1; a general token check does not prove each control passes.
+- Alternatives considered: one token for all borders (would make dividers heavy); a new boundary token for outlined
+  buttons (would change a pinned test assertion).
+- Approved by: user
+- Affects: `app_theme.dart`; `theme_hover_states_test.dart`; Phase 3 §6.6
+
+## DD-018 — Service accents keep their identity; status hues are reserved
+- Date: 2026-12-11
+- Phase: 3 — design system (decisions 4, 11, 12)
+- Decision: `kAccents` keeps every hue; only failing light ends are darkened. `accentFor()` slots 3, 4, 5, 7 become
+  sky, fuchsia, slate and purple; slots 0, 1, 2, 6 are unchanged. Rose (slot 4) is re-hued because it reads as danger.
+  Service accents never use status hues; `error` and the danger tone stay reserved for status.
+- Why: service colours say what something is, status colours say how it is; the two must not be confused.
+- Alternatives considered: blanket replacement of all accents (rejected: loses service identities); keeping rose.
+- Approved by: user
+- Affects: `premium.dart`; Phase 3 screenshots (accent tiles)
+
+## DD-019 — One toast look
+- Date: 2026-12-11
+- Phase: 3 — design system (decision 5)
+- Decision: `AppToast` and the theme snackbar both use a white (`cardBg`) card; `AppToast` adds a status-tone icon.
+- Why: two toast looks today (white card and dark slab).
+- Alternatives considered: dark inverse slab for both.
+- Approved by: user
+- Affects: `app_theme.dart`, `app_widgets.dart`
+
+## DD-020 — Screenshots required before the Phase 3 merge
+- Date: 2026-12-11
+- Phase: 3 — design system (decision 7)
+- Decision: Phase 3 cannot be merged until phone (~390 px) and desktop (~1440 px) screenshots in Light and Command
+  deck are taken and reviewed. DD-005 governs how: demo/staging only, never production or resident data. Without a
+  staging environment the work may be reviewed on its branch but stays unmerged. Amends DD-014 for Phase 3.
+- Why: token-wide colour changes need rendered evidence.
+- Alternatives considered: tests and code evidence only until Phase 9 (DD-014).
+- Approved by: user
+- Affects: Phase 3 merge gate
+
+## DD-021 — Phase 3 test assertion changes
+- Date: 2026-12-11
+- Phase: 3 — design system (decisions 8 and 10)
+- Decision: exactly three existing assertions may change: `design_tokens_test.dart` white-on-success/warning
+  contrast now requires ≥ 4.5; `theme_hover_states_test.dart:36` desktop outlined hover foreground is `primaryText`;
+  `theme_hover_states_test.dart:43` segmented hovered foreground is `primaryText` (the selected foreground gets a new
+  assertion, which is an addition, not a change). No other assertion is removed or weakened.
+- Why: these assertions pinned the values being corrected.
+- Alternatives considered: leaving segments on `primary` as an exception.
+- Approved by: user
+- Affects: `design_tokens_test.dart`, `theme_hover_states_test.dart`
