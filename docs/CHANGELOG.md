@@ -2,6 +2,19 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-12 (Flat screens only for people who live in a flat)
+
+### fix: Accountants, managers and other non-resident logins no longer get the resident dashboard or flat buttons
+
+- Only a Resident or Tenant (`UserEntity.hasFlat`) lands on the flat dashboard. Any other role (Accounts Entry, an
+  accountant, a role the society made up) lands on a new Office home (`/office`) that lists just the screens its role has
+  been given. A person on the wrong dashboard is sent to their own.
+- My Bills and Edit My Info are hidden from people without a flat, even if granted. The phone bottom bar for an office
+  role leads with its accounts screens. Unknown roles are no longer labelled "Resident".
+- The standard "Accounts Entry" role no longer gets Visitors, Parcels, Daily help, Complaints, Amenities, Polls or
+  Certificates (migration `b4d6f8a0c2e4` removes them from existing databases); it keeps its accounts screens plus
+  Notices, Documents and Meetings.
+
 ## 2026-12-10 (Accounts Agent: contract and document review)
 
 ### feat: Upload a draft contract or any document and get legal-terms points with a highlighted PDF

@@ -33,6 +33,7 @@ void main() {
       'Gym Trainer': AppRoutes.staffHome,
       'Resident': AppRoutes.residentHome,
       'Tenant': AppRoutes.residentHome,
+      'Accounts Entry': AppRoutes.officeHome,      // works in the society, has no flat: no flat dashboard
     };
     expected.forEach((role, home) {
       test(role, () => expect(userRoleHome(_u([role])), home));
@@ -44,7 +45,21 @@ void main() {
 
     test('every canonical role is covered by the table above', () {
       // A new role added to the backend seed must be given a home here on purpose.
-      expect(expected.length, 16);
+      expect(expected.length, 17);
+    });
+
+    test('only a person with a flat gets the flat dashboard; every other role gets the office home', () {
+      expect(userRoleHome(_u(['Accountant'])), AppRoutes.officeHome);
+      expect(userRoleHome(_u(['Some Custom Role'])), AppRoutes.officeHome);
+      expect(userRoleHome(_u(const [])), AppRoutes.officeHome);
+      expect(userRoleHome(_u(['Resident', 'Accounts Entry'])), AppRoutes.residentHome);
+      expect(_u(['Accountant']).hasFlat, isFalse);
+      expect(_u(['Tenant']).hasFlat, isTrue);
+    });
+
+    test('a non-flat role is not labelled "Resident"', () {
+      expect(_u(['Accountant']).roleLabel, 'Accountant');
+      expect(_u(['Resident']).roleLabel, 'Resident');
     });
 
     test('admin wins over any other role the person holds', () {

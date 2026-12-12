@@ -120,6 +120,9 @@ const appMenuCategories = [
   ]),
 ];
 
+/// Screens that only make sense for a person with a flat (their bills, their own resident record).
+const flatOnlyFormCodes = {'my_bills', 'edit_my_info'};
+
 /// The resident's own group; for a resident it comes first, before the shared community screens.
 const residentPaymentsLabel = 'Payments';
 
@@ -142,12 +145,14 @@ List<AppMenuCategory> visibleMenuCategories(Set<String> grantedFormCodes, {UserE
             category.icon,
             category.items
                 .where((item) => allowed.contains(item.formCode))
+                // A flat's own screens are for people who live in a flat, whatever the grants say.
+                .where((item) => user == null || user.hasFlat || !flatOnlyFormCodes.contains(item.formCode))
                 .map((item) => _resolveFor(item, user))
                 .toList(),
           ))
       .where((category) => category.items.isNotEmpty)
       .toList();
-  if (user?.isResident != true) return visible;
+  if (user?.hasFlat != true) return visible;
   // A resident's money comes first: their bills, then the community screens, then their profile.
   final payments = visible.where((c) => c.label == residentPaymentsLabel).toList();
   return [...payments, ...visible.where((c) => c.label != residentPaymentsLabel)];
@@ -245,7 +250,8 @@ List<String> _tabPreference(UserEntity user) {
     return const ['visitors', 'complaints', 'maintenance_billing', 'notices'];
   }
   if (user.isSecurity) return const ['visitors', 'notices', 'complaints'];
-  if (user.isResident) return const ['my_bills', 'visitors', 'notices', 'complaints'];
+  if (user.hasFlat) return const ['my_bills', 'visitors', 'notices', 'complaints'];
+  if (userRoleHome(user) == AppRoutes.officeHome) return const ['accounts', 'vendor_bills', 'notices', 'documents'];
   // Field staff: the Gym Trainer's attendance book comes first (only he is granted it).
   return const ['gym_desk', 'notices', 'complaints', 'visitors'];
 }

@@ -36,7 +36,7 @@ import 'package:ar_society_app/core/navigation/route_access.dart';
 import 'package:ar_society_app/features/users/presentation/providers/user_providers.dart' show myFormCodesProvider;
 import 'package:ar_society_app/features/dashboard/role_dashboards.dart'
     show AdminDashboardScreen, CommitteeDashboardScreen, ResidentDashboardScreen,
-         SecurityDashboardScreen, ManagerDashboardScreen, SupervisorDashboardScreen;
+         SecurityDashboardScreen, ManagerDashboardScreen, SupervisorDashboardScreen, OfficeDashboardScreen;
 import 'package:ar_society_app/features/staff/presentation/screens/staff_home_screen.dart';
 import 'package:ar_society_app/features/staff/presentation/screens/attendance_screen.dart';
 import 'package:ar_society_app/features/staff/presentation/screens/duties_screen.dart';
@@ -191,6 +191,8 @@ class AppRoutes {
   static const adminHome          = '/admin';
   static const committeeHome      = '/committee';
   static const residentHome       = '/resident';
+  /// The home of a person who works for the society but has no flat and no dashboard of their own (an accountant).
+  static const officeHome         = '/office';
   static const securityHome       = '/security';
   static const staffHome          = '/staff';
   static const staffAttendance    = '/staff/attendance/:staffId';
@@ -598,6 +600,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               builder: (_, __) => const CommitteeDashboardScreen()),
           GoRoute(path: AppRoutes.residentHome,
               builder: (_, __) => const ResidentDashboardScreen()),
+          GoRoute(path: AppRoutes.officeHome,
+              builder: (_, __) => const OfficeDashboardScreen()),
           GoRoute(path: AppRoutes.securityHome,
               builder: (_, __) => const SecurityDashboardScreen()),
           GoRoute(path: AppRoutes.managerHome,
@@ -1349,5 +1353,8 @@ String userRoleHome(UserEntity user) {
     return AppRoutes.staffHome;
   }
   if (user.isSecurity) return AppRoutes.securityHome;
-  return AppRoutes.residentHome;
+  // The flat's dashboard is for the people who live in a flat. Any other role (an accountant, an "Accounts Entry" login, a
+  // role the society made up) works for the society and gets the plain home, not a dashboard of flat buttons.
+  if (user.hasFlat) return AppRoutes.residentHome;
+  return AppRoutes.officeHome;
 }

@@ -10,6 +10,7 @@ from app.services.email_service import EmailService
 from tests.conftest import make_user
 
 REGISTER_URL = "/api/v1/public/register"
+FLAT_FORMS = {"visitors", "parcels", "domestic_help", "complaints", "polls", "certificates", "amenities"}
 ACCOUNTS_FORMS = {"accounts", "vendor_bills", "bank_reconciliation", "cheque_register", "fd_register"}
 PAYLOAD = {
     "society_name": "Defaults Heights", "society_code": "DEF001", "contact_person_name": "Dev Owner",
@@ -49,6 +50,9 @@ def test_a_self_registered_society_gets_the_accounts_entry_role_with_its_permiss
     assert "admin_committee" not in perms and "manager_above" not in perms        # not a manager
     assert ACCOUNTS_FORMS <= forms
     assert "payroll" not in forms and "users_roles" not in forms and "maintenance_billing" not in forms
+    # an office role, not a flat dweller: none of the flat-life screens
+    assert not (FLAT_FORMS & forms)
+    assert {"notices", "documents", "meetings"} <= forms
 
 
 def test_a_platform_created_society_gets_the_role_too(client, db):
