@@ -2,6 +2,17 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-12 (Daily checklists by role)
+
+### feat: A checklist made for a role shows on that role's home screen every day
+
+- A new checklist type, "Daily checklist for a role" (Staff → Checklist Templates). The manager picks any role (standard
+  or the society's own, e.g. Accounts Entry, Cashier) and everyone holding it sees the checklist at the top of their home
+  screen, ticks it for themselves, and it starts fresh each day in the society's own time zone.
+- Backend: `POST/PUT /staff/daily-checklists/...`, `GET /staff/daily-checklists/mine`; tables `checklist_template_roles`
+  and `daily_checklist_ticks` (migration `c5e7a9b1d3f6`). Ticks are kept per person per day. Daily checklists are not
+  offered when assigning a duty.
+
 ## 2026-12-12 (Flat screens only for people who live in a flat)
 
 ### fix: Accountants, managers and other non-resident logins no longer get the resident dashboard or flat buttons

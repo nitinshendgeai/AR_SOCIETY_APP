@@ -1,0 +1,53 @@
+from typing import List
+from uuid import UUID
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from app.core.dependencies import get_current_user, require_manager_above
+from app.core.tenant_scope import assert_society_access
+from app.db.session import get_db
+from app.models.user import User
+from app.modules.staff.services.daily_checklists import DailyChecklistService
+from app.modules.staff.services.staff_service import StaffService
+
+router = APIRouter(prefix="/staff/daily-checklists", tags=["Daily checklists"])
+
+
+class RolesIn(BaseModel):
+    role_ids: List[UUID] = Field(default_factory=list, max_length=60)
+
+
+class TickIn(BaseModel):
+    done: bool = True
+
+
+@router.get("/mine")
+def mine(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The daily checklists of the signed-in person's roles, with today's ticks. Open to every role."""
+    return DailyChecklistService(db).mine(user)
+
+
+@router.post("/items/{item_id}/tick")
+def tick(item_id: UUID, data: TickIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return DailyChecklistService(db).tick(item_id, data.done, user)
+
+
+@router.get("/roles/{society_id}", dependencies=[Depends(require_manager_above)])
+def assignable_roles(society_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    assert_society_access(user, society_id)
+    return DailyChecklistService(db).assignable_roles(society_id)
+
+
+@router.get("/templates/{template_id}/roles", dependencies=[Depends(require_manager_above)])
+def template_roles(template_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    t = StaffService(db).get_checklist_template(template_id, user)
+    return DailyChecklistService(db).roles_of(t)
+
+
+@router.put("/templates/{template_id}/roles", dependencies=[Depends(require_manager_above)])
+def set_template_roles(template_id: UUID, data: RolesIn, db: Session = Depends(get_db),
+                       user: User = Depends(get_current_user)):
+    t = StaffService(db).get_checklist_template(template_id, user)
+    return DailyChecklistService(db).set_roles(t, data.role_ids)
