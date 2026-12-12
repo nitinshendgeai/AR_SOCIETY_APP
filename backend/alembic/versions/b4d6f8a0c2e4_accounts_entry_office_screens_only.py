@@ -1,6 +1,6 @@
 """Accounts Entry is an office role: take away the flat-oriented screens
 
-Revision ID: a7c9e1b3d5f2
+Revision ID: b4d6f8a0c2e4
 Revises: e5c7e9a1b3d6
 Create Date: 2026-12-12
 
@@ -11,7 +11,7 @@ so they are removed from the standard role (a society's own custom role is left 
 import sqlalchemy as sa
 from alembic import op
 
-revision      = 'a7c9e1b3d5f2'
+revision      = 'b4d6f8a0c2e4'
 down_revision = 'e5c7e9a1b3d6'
 branch_labels = None
 depends_on    = None

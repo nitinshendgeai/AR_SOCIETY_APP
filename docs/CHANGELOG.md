@@ -12,7 +12,7 @@ Format: `[YYYY-MM-DD] type: description`
 - My Bills and Edit My Info are hidden from people without a flat, even if granted. The phone bottom bar for an office
   role leads with its accounts screens. Unknown roles are no longer labelled "Resident".
 - The standard "Accounts Entry" role no longer gets Visitors, Parcels, Daily help, Complaints, Amenities, Polls or
-  Certificates (migration `a7c9e1b3d5f2` removes them from existing databases); it keeps its accounts screens plus
+  Certificates (migration `b4d6f8a0c2e4` removes them from existing databases); it keeps its accounts screens plus
   Notices, Documents and Meetings.
 
 ## 2026-12-10 (Accounts Agent: contract and document review)
