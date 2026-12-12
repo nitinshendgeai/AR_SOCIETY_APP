@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
+import 'package:ar_society_app/core/utils/server_time.dart';
 
 /// One line of a daily checklist, with whether this person has ticked it today.
 class DailyItem {
@@ -42,6 +43,27 @@ class RoleChoice {
   const RoleChoice(this.id, this.name);
 }
 
+/// One person's day against a daily checklist, for the manager.
+class DailyPersonReport {
+  final String name;
+  final List<String> roles;
+  final int doneCount, total;
+  final List<({String title, bool done, DateTime? tickedAt})> items;
+  const DailyPersonReport(
+      {required this.name, required this.roles, required this.doneCount, required this.total, required this.items});
+
+  factory DailyPersonReport.fromJson(Map<String, dynamic> j) => DailyPersonReport(
+        name: j['name'] as String,
+        roles: [for (final r in (j['roles'] as List? ?? const [])) r as String],
+        doneCount: (j['done_count'] as num).toInt(),
+        total: (j['total'] as num).toInt(),
+        items: [
+          for (final i in (j['items'] as List? ?? const []))
+            (title: (i as Map)['title'] as String, done: i['done'] as bool, tickedAt: parseStampOrNull(i['ticked_at'])),
+        ],
+      );
+}
+
 class DailyChecklistApi {
   final Dio _dio;
   DailyChecklistApi({Dio? dio}) : _dio = dio ?? ApiClient.instance;
@@ -50,6 +72,12 @@ class DailyChecklistApi {
     final r = await _dio.get('/staff/daily-checklists/mine');
     final list = (r.data as Map<String, dynamic>)['checklists'] as List? ?? const [];
     return [for (final e in list) DailyChecklist.fromJson(e as Map<String, dynamic>)];
+  }
+
+  Future<List<DailyPersonReport>> report(String templateId, DateTime day) async {
+    final d = '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+    final r = await _dio.get('/staff/daily-checklists/templates/$templateId/report', queryParameters: {'for_date': d});
+    return [for (final e in (r.data as Map)['people'] as List) DailyPersonReport.fromJson(e as Map<String, dynamic>)];
   }
 
   Future<void> tick(String itemId, bool done) async {
@@ -76,3 +104,6 @@ final dailyChecklistApiProvider = Provider<DailyChecklistApi>((_) => DailyCheckl
 /// The signed-in person's daily checklists (today's ticks included). Refresh with `ref.invalidate`.
 final myDailyChecklistsProvider = FutureProvider.autoDispose<List<DailyChecklist>>(
     (ref) => ref.watch(dailyChecklistApiProvider).mine());
+
+final dailyReportProvider = FutureProvider.autoDispose.family<List<DailyPersonReport>, ({String id, DateTime day})>(
+    (ref, a) => ref.watch(dailyChecklistApiProvider).report(a.id, a.day));

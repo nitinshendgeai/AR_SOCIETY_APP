@@ -1,7 +1,8 @@
-from typing import List
+from datetime import date
+from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -51,3 +52,11 @@ def set_template_roles(template_id: UUID, data: RolesIn, db: Session = Depends(g
                        user: User = Depends(get_current_user)):
     t = StaffService(db).get_checklist_template(template_id, user)
     return DailyChecklistService(db).set_roles(t, data.role_ids)
+
+
+@router.get("/templates/{template_id}/report", dependencies=[Depends(require_manager_above)])
+def report(template_id: UUID, for_date: Optional[date] = Query(None), db: Session = Depends(get_db),
+           user: User = Depends(get_current_user)):
+    """Who has ticked which lines of the checklist on a day (default today)."""
+    t = StaffService(db).get_checklist_template(template_id, user)
+    return DailyChecklistService(db).report(t, for_date)

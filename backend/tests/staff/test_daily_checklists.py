@@ -86,3 +86,22 @@ def test_only_a_manager_or_above_sets_it_up_and_only_a_daily_checklist_takes_rol
         "items": [{"title": "x"}]}).json()["id"]
     assert client.put(f"{D}/templates/{duty}/roles", headers=t["manager"],
                       json={"role_ids": [_role_id(db, "Resident")]}).status_code == 409
+
+
+def test_the_manager_sees_who_ticked_what(client, db):
+    t = _team(db, "h")
+    tid = _make(client, t, [_role_id(db, "Accounts Entry")])
+    first = client.get(f"{D}/mine", headers=t["entry"]).json()["checklists"][0]["items"][0]["id"]
+    client.post(f"{D}/items/{first}/tick", headers=t["entry"], json={"done": True})
+    rep = client.get(f"{D}/templates/{tid}/report", headers=t["manager"])
+    assert rep.status_code == 200, rep.text
+    people = rep.json()["people"]
+    assert len(people) == 2                                   # both Accounts Entry people, ticked or not
+    done = [p for p in people if p["done_count"] == 1]
+    assert len(done) == 1 and done[0]["total"] == 2 and done[0]["roles"] == ["Accounts Entry"]
+    assert [i["done"] for i in done[0]["items"]] == [True, False] and done[0]["items"][0]["ticked_at"]
+    assert [p["done_count"] for p in people if p is not done[0]] == [0]
+    # another day is empty, and a resident may not look
+    assert all(p["done_count"] == 0 for p in client.get(
+        f"{D}/templates/{tid}/report?for_date=2020-01-01", headers=t["manager"]).json()["people"])
+    assert client.get(f"{D}/templates/{tid}/report", headers=t["resident"]).status_code == 403
