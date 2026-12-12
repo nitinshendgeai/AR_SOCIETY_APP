@@ -48,6 +48,12 @@ class UserEntity {
       roles.any((r) => r.startsWith('Committee'));
 
   bool get isResident => roles.contains(AppConstants.roleResident);
+  bool get isTenant => roles.contains('Tenant');
+
+  /// Lives in a flat: a Resident or a Tenant. Only these people get a flat's dashboard, bills and the flat-related
+  /// buttons (My Flat, My Bills, Invite guest, ...). Everyone else who signs in (the accountant, the manager, the
+  /// committee, staff) works for the society and has no flat, whatever their role is called.
+  bool get hasFlat => isResident || isTenant;
   bool get isSecurity => roles.contains(AppConstants.roleSecurity) ||
       roles.any((r) => r.contains('Security'));
   bool get isStaff => roles.contains(AppConstants.roleStaff) ||
@@ -64,13 +70,15 @@ class UserEntity {
   bool hasService(String key) => enabledServices == null || enabledServices!.contains(key);
 
   /// Returns the primary role for routing decisions.
-  /// Priority: Admin > Committee > Security > Staff > Resident
+  /// Priority: Admin > Committee > Security > Staff > Resident. A role that is none of these (an accountant, a role the
+  /// society made up) is that role, not a Resident: only a person with a flat is one.
   String get primaryRole {
     if (isAdmin) return AppConstants.roleAdmin;
     if (isCommittee) return AppConstants.roleCommittee;
     if (isSecurity) return AppConstants.roleSecurity;
     if (isStaff) return AppConstants.roleStaff;
-    return AppConstants.roleResident;
+    if (hasFlat) return AppConstants.roleResident;
+    return roles.isNotEmpty ? roles.first : 'Society team';
   }
 
   /// Role-based display label
@@ -84,8 +92,10 @@ class UserEntity {
         return 'Security Officer';
       case AppConstants.roleStaff:
         return 'Staff Member';
-      default:
+      case AppConstants.roleResident:
         return 'Resident';
+      default:
+        return primaryRole;                 // the role's own name, e.g. "Accounts Entry"
     }
   }
 

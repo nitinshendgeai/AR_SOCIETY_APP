@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ar_society_app/core/auth/biometric_preference.dart';
 import 'package:ar_society_app/core/layout/app_shell.dart';
+import 'package:ar_society_app/core/navigation/app_menu.dart';
 import 'package:ar_society_app/core/motion/motion.dart';
 import 'package:ar_society_app/core/router/app_router.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
@@ -998,6 +999,57 @@ class ResidentDashboardScreen extends ConsumerWidget {
 }
 
 /// One service on the resident home: a big icon and a short name, like the service grids in MyGate / NoBrokerHood.
+/// Home for people who work in the society but do not live in a flat: an accountant, a data-entry clerk, a role the
+/// society made up. There is no flat, bill or visitor-invite here; the page is the screens this person has been
+/// granted, so a role with no screens sees how to get some.
+class OfficeDashboardScreen extends ConsumerWidget {
+  const OfficeDashboardScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final user = ref.watch(currentUserProvider);
+    final grantsAsync = ref.watch(myFormCodesProvider);
+    final grants = grantsAsync.valueOrNull?.toSet();
+    final role = (user?.roles.isNotEmpty ?? false) ? user!.roles.first : 'Society team';
+    final seen = <String>{};
+    final tiles = <_ServiceTile>[
+      if (grants != null && user != null)
+        for (final c in visibleMenuCategories(grants, user: user))
+          if (c.label != 'Platform')
+            for (final i in c.items)
+              if (i.route != null && seen.add(i.formCode)) _ServiceTile(i.icon, i.label, i.route!),
+    ];
+    final societyId = user?.societyId;
+    return _DashboardShell(
+      title: 'Home',
+      onRefresh: () async => ref.invalidate(myFormCodesProvider),
+      children: [
+        _GreetingCard(user: user, subtitle: role),
+        const SizedBox(height: 16),
+        if (grants == null && grantsAsync.hasError)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text("Couldn't load your screens. Pull down to try again."),
+          )
+        else if (grants != null && tiles.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('No screens have been given to your role yet. Ask the Society Admin to turn them on.'),
+          )
+        else ...[
+          const _SectionLabel('Your screens'),
+          const SizedBox(height: 8),
+          _ServiceGrid(tiles: tiles),
+        ],
+        if (societyId != null && (grants?.contains('notices') ?? false)) ...[
+          const SizedBox(height: 16),
+          _NoticeBoardPreview(societyId: societyId),
+        ],
+      ],
+    );
+  }
+}
+
 class _ServiceTile {
   final IconData icon;
   final String label;

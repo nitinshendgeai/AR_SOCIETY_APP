@@ -85,7 +85,7 @@ String _normalize(String path) {
 }
 
 /// The role dashboards. Each person has exactly one (see userRoleHome); the others are not theirs to open.
-const dashboardPaths = <String>{'/admin', '/committee', '/resident', '/security', '/manager', '/supervisor'};
+const dashboardPaths = <String>{'/admin', '/committee', '/resident', '/office', '/security', '/manager', '/supervisor'};
 
 class RouteDenial {
   final String location;

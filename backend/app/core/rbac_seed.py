@@ -210,8 +210,11 @@ _RESIDENT_ONLY_ROLE = ("Resident",)
 # two matrices can't drift out of sync with EXTENDED_DEFAULT_ROLES.
 _ALL_CANONICAL_ROLES = (
     *_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER,
-    *_SUPERVISORS, *_STAFF, *_RESIDENTS, *_ACCOUNTS_ENTRY,
+    *_SUPERVISORS, *_STAFF, *_RESIDENTS,
 )
+# "Accounts Entry" is an office role, not a flat dweller: it gets the society-wide screens below, not Visitors, Parcels,
+# Daily help, Complaints, Amenities, Polls or Certificates, which are about living in a flat.
+_ALL_WITH_ACCOUNTS_ENTRY = (*_ALL_CANONICAL_ROLES, *_ACCOUNTS_ENTRY)
 
 FORM_ROLE_GRANTS = {
     "residents":                _ADMIN_OR_COMMITTEE_ROLES,
@@ -228,9 +231,9 @@ FORM_ROLE_GRANTS = {
     "cheque_register":          tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_ACCOUNTS_ENTRY))),
     "automation":               _ADMIN_OR_COMMITTEE_ROLES,
     "manager_checklist":        tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
-    "meetings":                 _ALL_CANONICAL_ROLES,
+    "meetings":                 _ALL_WITH_ACCOUNTS_ENTRY,
     "polls":                    _ALL_CANONICAL_ROLES,
-    "documents":                _ALL_CANONICAL_ROLES,
+    "documents":                _ALL_WITH_ACCOUNTS_ENTRY,
     "certificates":             _ALL_CANONICAL_ROLES,
     "parcels":                  _ALL_CANONICAL_ROLES,
     "domestic_help":            _ALL_CANONICAL_ROLES,
@@ -256,7 +259,7 @@ FORM_ROLE_GRANTS = {
     "maintenance_elements":     tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
     "accounts":                 tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER) | set(_ACCOUNTS_ENTRY))),
     "defaulters":               tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
-    "notices":                  _ALL_CANONICAL_ROLES,
+    "notices":                  _ALL_WITH_ACCOUNTS_ENTRY,
     "assets":                   tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
     "inventory":                tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER))),
     "lights_check":             tuple(sorted(set(_ADMIN_OR_COMMITTEE_ROLES) | set(_MANAGER) | {"Technical Supervisor", "Technical Staff"})),

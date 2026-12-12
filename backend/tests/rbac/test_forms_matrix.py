@@ -69,6 +69,8 @@ def test_gaps_in_old_dashboard_logic_are_preserved_by_default():
 def test_visitors_and_complaints_granted_to_every_role():
     codes_by_role = default_role_form_codes()
     for role_name, codes in codes_by_role.items():
+        if role_name == "Accounts Entry":
+            continue                # an office role: no flat-life screens (see test_new_society_defaults)
         assert "visitors" in codes
         assert "complaints" in codes
 
