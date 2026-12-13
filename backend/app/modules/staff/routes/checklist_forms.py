@@ -1,3 +1,4 @@
+from datetime import date
 from typing import List, Optional
 from uuid import UUID
 
@@ -70,5 +71,5 @@ def submit(society_id: UUID, template_id: UUID, data: SubmitIn, db: Session = De
 
 @router.get("/{society_id}/{template_id}/history")
 def history(society_id: UUID, template_id: UUID, issues_only: bool = False, limit: int = Query(50, ge=1, le=200),
-            db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    return ChecklistFormService(db).history(society_id, template_id, user, issues_only, limit)
+            for_date: Optional[date] = Query(None), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return ChecklistFormService(db).history(society_id, template_id, user, issues_only, limit, for_date)

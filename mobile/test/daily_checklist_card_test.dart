@@ -9,14 +9,18 @@ import 'package:ar_society_app/features/staff/presentation/widgets/daily_checkli
 class _FakeApi extends DailyChecklistApi {
   final List<DailyChecklist> lists;
   final ticks = <String, bool>{};
+  final askedDays = <DateTime?>[];
   _FakeApi(this.lists) : super(dio: Dio());
   @override
-  Future<List<DailyChecklist>> mine() async => [
+  Future<List<DailyChecklist>> mine({DateTime? day}) async {
+    askedDays.add(day);
+    return [
         for (final c in lists)
           DailyChecklist(id: c.id, name: c.name, items: [
             for (final i in c.items) DailyItem(id: i.id, title: i.title, done: ticks[i.id] ?? i.done),
           ]),
-      ];
+    ];
+  }
   @override
   Future<List<DailyPersonReport>> report(String templateId, DateTime day) async => [
         DailyPersonReport(name: 'Asha', roles: const ['Accounts Entry'], doneCount: 1, total: 2, items: [
@@ -50,6 +54,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.ticks['i1'], isTrue);
     expect(find.text('1 / 2'), findsOneWidget);
+  });
+
+  testWidgets('an earlier day can be opened by date and is read only', (tester) async {
+    final api = _FakeApi([
+      const DailyChecklist(id: 'c1', name: 'Month-end close', items: [DailyItem(id: 'i1', title: 'Match bank book')]),
+    ]);
+    await tester.pumpWidget(_app(api));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('daily-read-only')), findsNothing);
+    await tester.tap(find.byKey(const Key('daily-prev-day')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('daily-read-only')), findsOneWidget);
+    expect(api.askedDays.last, isNotNull);
+    expect(tester.widget<CheckboxListTile>(find.byKey(const Key('daily-item-i1'))).onChanged, isNull);
+    await tester.tap(find.byKey(const Key('daily-item-i1')), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(api.ticks, isEmpty);
+    await tester.tap(find.byKey(const Key('daily-next-day')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('daily-read-only')), findsNothing);
+    expect(tester.widget<CheckboxListTile>(find.byKey(const Key('daily-item-i1'))).onChanged, isNotNull);
   });
 
   testWidgets('draws nothing for a role with no checklist', (tester) async {

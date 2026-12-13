@@ -30,9 +30,11 @@ class TickIn(BaseModel):
 
 
 @router.get("/mine")
-def mine(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """The daily checklists of the signed-in person's roles, with today's ticks. Open to every role."""
-    return DailyChecklistService(db).mine(user)
+def mine(for_date: Optional[date] = Query(None), db: Session = Depends(get_db),
+         user: User = Depends(get_current_user)):
+    """The daily checklists of the signed-in person's roles, with the ticks of a day (default today; any other day is
+    read-only). Open to every role."""
+    return DailyChecklistService(db).mine(user, for_date)
 
 
 @router.post("/items/{item_id}/tick")

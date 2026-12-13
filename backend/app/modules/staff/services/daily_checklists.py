@@ -113,11 +113,13 @@ class DailyChecklistService:
     def _my_role_ids(self, user: User) -> List[UUID]:
         return [ur.role_id for ur in user.user_roles if ur.role_id]
 
-    def mine(self, user: User) -> dict:
-        """The daily checklists of the user's roles, with what they have ticked today."""
+    def mine(self, user: User, for_date: date = None) -> dict:
+        """The daily checklists of the user's roles, with what they ticked on `for_date` (default today). Only today can
+        be changed: every other day is read-only (`editable` false)."""
         if user.society_id is None:
-            return {"date": None, "checklists": []}
-        today = self._today(user.society_id)
+            return {"date": None, "editable": False, "checklists": []}
+        real_today = self._today(user.society_id)
+        today = for_date or real_today
         role_ids = self._my_role_ids(user)
         templates = (self.db.query(ChecklistTemplate).filter(
             ChecklistTemplate.society_id == user.society_id, ChecklistTemplate.scope == SCOPE_DAILY,
@@ -141,7 +143,7 @@ class DailyChecklistService:
                           for i in items],
                 "done_count": sum(1 for i in items if i.id in ticked), "total": len(items),
             })
-        return {"date": today.isoformat(), "checklists": out}
+        return {"date": today.isoformat(), "editable": today == real_today, "checklists": out}
 
     def tick(self, item_id: UUID, done: bool, user: User) -> dict:
         item = self.db.query(ChecklistTemplateItem).filter(ChecklistTemplateItem.id == item_id,

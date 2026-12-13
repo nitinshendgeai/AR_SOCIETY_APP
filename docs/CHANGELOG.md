@@ -2,6 +2,17 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-13 (Checklists by date)
+
+### feat: Pick a date on checklists; earlier days are read-only
+
+- The daily checklist on the home screen and My Duties has a date bar (previous day, a date picker, next day). Today can be
+  ticked; any earlier day shows what was ticked then, marked "Read only", and the server refuses to change it.
+  `GET /staff/daily-checklists/mine?for_date=` returns `editable`.
+- Floor-wise and common-area forms: "Entries" has a date picker. A chosen day lists everything filled in that day (society
+  time) and each entry opens to show every line as it was marked, with remarks. Entries are records and are never edited.
+  `GET /staff/checklist-forms/{society}/{template}/history?for_date=` also returns `lines`.
+
 ## 2026-12-13 (Give any checklist to roles and people)
 
 ### feat: Floor-wise, common-area and daily checklists can be given to roles and to named people

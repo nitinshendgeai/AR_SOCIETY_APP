@@ -129,6 +129,8 @@ class FormSubmissionInfo {
   final DateTime? submittedAt;
   final int issueCount;
   final List<(String, String?)> issues;
+  /// Every line as it was marked (`ok`, `issue` or `na`), so a past entry can be read in full.
+  final List<({String title, String result, String? note})> lines;
   const FormSubmissionInfo({
     required this.target,
     this.submittedBy,
@@ -136,6 +138,7 @@ class FormSubmissionInfo {
     this.issueCount = 0,
     this.note,
     this.issues = const [],
+    this.lines = const [],
   });
 
   factory FormSubmissionInfo.fromJson(Map<String, dynamic> j) => FormSubmissionInfo(
@@ -147,6 +150,10 @@ class FormSubmissionInfo {
         issues: [
           for (final i in (j['issues'] as List? ?? const []))
             ((i as Map<String, dynamic>)['title'] as String, i['note'] as String?),
+        ],
+        lines: [
+          for (final l in (j['lines'] as List? ?? const []))
+            (title: (l as Map)['title'] as String, result: l['result'] as String, note: l['note'] as String?),
         ],
       );
 }
@@ -192,9 +199,15 @@ class ChecklistFormsApi {
     return (r.data as Map<String, dynamic>)['issues'] as int;
   }
 
-  Future<List<FormSubmissionInfo>> history(String societyId, String templateId, {bool issuesOnly = false}) async {
-    final r = await _dio.get('/staff/checklist-forms/$societyId/$templateId/history',
-        queryParameters: {'limit': 30, if (issuesOnly) 'issues_only': true});
+  /// The latest entries, or with [day] only what was filled in that day.
+  Future<List<FormSubmissionInfo>> history(String societyId, String templateId,
+      {bool issuesOnly = false, DateTime? day}) async {
+    final r = await _dio.get('/staff/checklist-forms/$societyId/$templateId/history', queryParameters: {
+      'limit': day == null ? 30 : 200,
+      if (issuesOnly) 'issues_only': true,
+      if (day != null)
+        'for_date': '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}',
+    });
     return [for (final e in r.data as List) FormSubmissionInfo.fromJson(e as Map<String, dynamic>)];
   }
 }
@@ -217,4 +230,9 @@ final checklistFormAreasProvider = FutureProvider.autoDispose.family<List<FormTa
 
 final checklistFormHistoryProvider = FutureProvider.autoDispose.family<List<FormSubmissionInfo>, FormKey>(
   (ref, k) => ref.watch(checklistFormsApiProvider).history(k.societyId, k.templateId),
+);
+
+typedef FormDayKey = ({String societyId, String templateId, DateTime day});
+final checklistFormDayProvider = FutureProvider.autoDispose.family<List<FormSubmissionInfo>, FormDayKey>(
+  (ref, k) => ref.watch(checklistFormsApiProvider).history(k.societyId, k.templateId, day: k.day),
 );

@@ -178,3 +178,20 @@ def test_residents_stay_out_of_the_forms_unless_one_is_given_to_them(client, db)
     client.put(f"{D}/templates/{tid}/assignees", headers=t["manager"],
                json={"role_ids": [_role_id(db, "Resident")], "user_ids": []})
     assert _forms(client, t["resident"], t["sid"]) == ["Electric Common Area"]
+
+
+def test_any_other_day_is_read_only_and_keeps_its_own_ticks(client, db):
+    from datetime import date, timedelta
+    t = _team(db, "date")
+    _make(client, t, [_role_id(db, "Accounts Entry")])
+    today = client.get(f"{D}/mine", headers=t["entry"]).json()
+    assert today["editable"] is True
+    item = today["checklists"][0]["items"][0]["id"]
+    client.post(f"{D}/items/{item}/tick", headers=t["entry"], json={"done": True})
+    day = date.fromisoformat(today["date"])
+    yesterday = client.get(f"{D}/mine", params={"for_date": (day - timedelta(days=1)).isoformat()}, headers=t["entry"]).json()
+    assert yesterday["editable"] is False and yesterday["checklists"][0]["done_count"] == 0
+    again = client.get(f"{D}/mine", params={"for_date": day.isoformat()}, headers=t["entry"]).json()
+    assert again["editable"] is True and again["checklists"][0]["done_count"] == 1
+    tomorrow = client.get(f"{D}/mine", params={"for_date": (day + timedelta(days=1)).isoformat()}, headers=t["entry"]).json()
+    assert tomorrow["editable"] is False
