@@ -375,12 +375,20 @@ class _History extends ConsumerStatefulWidget {
 }
 
 class _HistoryState extends ConsumerState<_History> {
-  DateTime? _day;
+  /// Today unless another date was picked: nobody has to pick a date to see today.
+  late DateTime _day = _today();
+
+  static DateTime _today() {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  bool get _isToday => _day == _today();
 
   Future<void> _choose() async {
     final now = DateTime.now();
     final d = await showDatePicker(
-        context: context, initialDate: _day ?? now, firstDate: DateTime(now.year - 1), lastDate: now);
+        context: context, initialDate: _day, firstDate: DateTime(now.year - 1), lastDate: now);
     if (d != null) setState(() => _day = d);
   }
 
@@ -397,15 +405,13 @@ class _HistoryState extends ConsumerState<_History> {
   Widget build(BuildContext context) {
     final key = (societyId: widget.societyId, templateId: widget.templateId);
     final async = widget.byDate
-        ? (_day == null
-            ? null
-            : ref.watch(checklistFormDayProvider((societyId: widget.societyId, templateId: widget.templateId, day: _day!))))
+        ? ref.watch(checklistFormDayProvider((societyId: widget.societyId, templateId: widget.templateId, day: _day)))
         : ref.watch(checklistFormHistoryProvider(key));
-    final rows = async?.valueOrNull ?? const <FormSubmissionInfo>[];
+    final rows = async.valueOrNull ?? const <FormSubmissionInfo>[];
     if (!widget.byDate && rows.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (widget.byDate) _dateRow() else const SectionHeader(title: 'Recent entries'),
-      if (!widget.byDate || _day != null) ..._entries(rows),
+      ..._entries(rows),
     ]);
   }
 
@@ -418,22 +424,22 @@ class _HistoryState extends ConsumerState<_History> {
           TextButton.icon(
             key: const Key('form-history-day'),
             icon: const Icon(Icons.calendar_today_rounded, size: 16),
-            label: Text(_day == null ? 'Pick a date' : _dayText(_day!)),
+            label: Text(_isToday ? 'Today · ${_dayText(_day)}' : _dayText(_day)),
             onPressed: _choose,
           ),
-          if (_day != null)
+          if (!_isToday)
             IconButton(
               key: const Key('form-history-clear'),
-              tooltip: 'Clear the date',
-              icon: const Icon(Icons.close_rounded),
-              onPressed: () => setState(() => _day = null),
+              tooltip: 'Back to today',
+              icon: const Icon(Icons.today_rounded),
+              onPressed: () => setState(() => _day = _today()),
             ),
         ]),
       );
 
   List<Widget> _entries(List<FormSubmissionInfo> rows) {
     return [
-      if (_day != null)
+      if (widget.byDate && !_isToday)
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
           child: Text('Read only. Entries made on this day cannot be changed.',
@@ -442,9 +448,9 @@ class _HistoryState extends ConsumerState<_History> {
       if (rows.isEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
-          child: Text('Nothing was filled in on this day.', style: TextStyle(color: AppTheme.textSecondary)),
+          child: Text(_isToday ? 'Nothing has been filled in today yet.' : 'Nothing was filled in on this day.', style: TextStyle(color: AppTheme.textSecondary)),
         ),
-      for (final s in (_day == null ? rows.take(10) : rows))
+      for (final s in (widget.byDate ? rows : rows.take(10)))
         ExpansionTile(
           tilePadding: EdgeInsets.zero,
           childrenPadding: const EdgeInsets.only(left: 8, bottom: 8),

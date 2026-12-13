@@ -2,6 +2,13 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-13 (Today's date by default)
+
+### feat: Checklists open on today's date; nobody has to pick it
+
+- Floor-wise and common-area forms show "Today · <date>" and today's entries straight away; another date can be picked
+  (read only) and a button returns to today. The daily checklist's date bar shows today's date too.
+
 ## 2026-12-13 (Date option always visible)
 
 ### fix: The date option on checklist forms sits at the top and shows even before any entry exists
