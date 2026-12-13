@@ -2,7 +2,7 @@
 
 **Status (2026-12-13): implementation complete, integrated with the latest `main`, ready for pull-request review.**
 Committed locally: the proposal (`cea768d3`), the implementation as a WIP commit (`6fb54dbb`), the follow-up `7fd24542`, the merge of
-`origin/main` at `13442778` (`50f0cc25`) and a documentation commit with these results. Not pushed, no pull request, not merged into GitHub
+`origin/main` at `13442778` (`50f0cc25`), the integration results (`14c53a8d`) and the populated-checklist test with these figures. Not pushed, no pull request, not merged into GitHub
 `main`, not deployed. Results: §11.
 Design direction = decisions 1–10, approved 2026-12-12; the §10 checklist was approved separately on 2026-12-13, and the narrow-label
 exception (decision 11, DD-032) the same day. §2, §3 and §7 describe the code and the plan as they stood before implementation (baseline
@@ -481,11 +481,11 @@ Approved by the user in the conversation on 2026-12-13, separately from the desi
 
 ## §11. Results (2026-12-13, final; validated on the merge with the latest `main`)
 
-### §11.1 Checks (run on the merge commit `50f0cc25`)
+### §11.1 Checks (run on the merged code, with the populated-checklist test)
 
 | Check | Result | Phase 4 before the merge (`7fd24542`) | Before Phase 4 |
 |---|---|---|---|
-| `flutter test` | **1,238 passed, 0 failed, 0 skipped** | 1,231 passed | 1,138 passed |
+| `flutter test` | **1,242 passed, 0 failed, 0 skipped** (the merge commit alone: 1,238; plus the four cases of §11.6) | 1,231 passed | 1,138 passed |
 | `flutter analyze --no-fatal-infos` | **0 errors, 0 warnings, 585 infos** | 0, 0, 584 | 586 infos |
 | `flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1` | succeeded; Wasm dry-run and icon-font notices from dependencies | succeeded | — |
 | `git diff --check` (merge, branch against `main`, working tree) | clean | clean | — |
@@ -550,7 +550,11 @@ least 3:1 on its tile (asserted from rendered values).
   content to the page bodies; Phase 4 changes the header and sign-out.
 - The acceptance criteria in §11.4 remain met on the merged code, AC-9 and AC-20 by the fresh run above. Comparisons with `main` in §11.4
   (AC-13, AC-22) hold against the newer `main`: the branch's own changes are the same files as before.
-- **Not covered:** in Phase 4's tests the new daily checklist card has no data and draws nothing, so no test combines a filled card with the
-  header and sign-out checks. `main`'s own tests of the card passed.
+- **Filled checklist with Phase 4 navigation** (test added at your request, a new file: `mobile/test/checklist_navigation_integration_test.dart`).
+  At 390 px, Light and deck, inside the real shell with the shipped fonts and a fake checklist API: the Resident dashboard and Staff Home
+  (Housekeeping Staff; it hosts the card in its own list) each show a filled card without a layout exception; the dashboard header has its
+  title only, Staff Home keeps its sign-out icon, the bottom bar is there, and More → Sign out or the icon opens the shared dialog (Cancel
+  keeps the session, confirm signs out once). No production code changed. Other dashboards, other widths and larger text were not tried
+  with a filled card.
 - **Follow-up from `main`, not Phase 4:** its nine new `tr()` strings have no Hindi or Marathi entry, and its report screen has plain English
   text.
