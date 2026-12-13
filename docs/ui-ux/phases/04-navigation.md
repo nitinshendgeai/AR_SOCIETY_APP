@@ -2,7 +2,7 @@
 
 **Status (2026-12-13): implementation complete, integrated with the latest `main`, ready for pull-request review.**
 Committed locally: the proposal (`cea768d3`), the implementation as a WIP commit (`6fb54dbb`), the follow-up `7fd24542`, the merge of
-`origin/main` at `13442778` (`50f0cc25`), the integration results (`14c53a8d`) the populated-checklist test (`bcd6a23e`), a second merge of
+`origin/main` at `13442778` (`50f0cc25`), the integration results (`14c53a8d`), the populated-checklist test (`bcd6a23e`), a second merge of
 `origin/main` at `ef253535` (`df55cfed`) and a documentation commit with these figures. Not pushed, no pull request, not merged into GitHub
 `main`, not deployed. Results: §11.
 Design direction = decisions 1–10, approved 2026-12-12; the §10 checklist was approved separately on 2026-12-13, and the narrow-label
