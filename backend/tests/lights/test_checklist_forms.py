@@ -127,6 +127,21 @@ def test_a_floor_wise_form_is_filled_in_per_wing_and_floor_and_kept_with_the_per
     assert hist[0]["issues"] == [{"title": "Fire extinguisher", "note": "Expired"}]
     assert client.get(f"{API}/{rig['sid']}/{t['id']}/history", params={"issues_only": "true"},
                       headers=rig["manager"]["headers"]).json()[0]["issue_count"] == 1
+    assert [(l["title"], l["result"]) for l in hist[0]["lines"]] == [
+        ("Lights", "ok"), ("Fire extinguisher", "issue"), ("Notice board", "na")]
+    # By date: the day it was filled in shows it, with every line; any other day shows nothing.
+    from datetime import date, timedelta
+    day = date.today()
+    for d in (day - timedelta(days=1), day, day + timedelta(days=1)):   # the society's local day may differ from UTC's by one
+        got = client.get(f"{API}/{rig['sid']}/{t['id']}/history", params={"for_date": d.isoformat()},
+                         headers=rig["manager"]["headers"]).json()
+        assert len(got) in (0, 1)
+    found = sum(len(client.get(f"{API}/{rig['sid']}/{t['id']}/history", params={"for_date": d.isoformat()},
+                               headers=rig["manager"]["headers"]).json())
+                for d in (day - timedelta(days=1), day, day + timedelta(days=1)))
+    assert found == 1
+    assert client.get(f"{API}/{rig['sid']}/{t['id']}/history", params={"for_date": (day - timedelta(days=30)).isoformat()},
+                      headers=rig["manager"]["headers"]).json() == []
 
 
 def test_a_common_area_form_is_filled_in_per_area(client, rig):

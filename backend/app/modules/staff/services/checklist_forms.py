@@ -4,7 +4,7 @@ The staff of the checklist's trade see it under My Duties > Checklist forms. For
 floor; for a common-area one, the area (the same areas the lights check uses). They mark each line OK, Issue (with a
 remark) or Not applicable, and the submission is kept with the date, the time and the person. Reading and writing are
 confined to the caller's society."""
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from typing import Dict, List, Optional
 from uuid import UUID
 
@@ -272,10 +272,16 @@ class ChecklistFormService:
                 "submitted_at": iso_utc(now)}
 
     def history(self, society_id: UUID, template_id: UUID, user: User, issues_only: bool = False,
-                limit: int = 50) -> List[dict]:
-        """The latest submissions of one form, newest first, with the lines that had an issue."""
+                limit: int = 50, for_date: Optional[date] = None) -> List[dict]:
+        """The latest submissions of one form, newest first, with the lines that had an issue. With `for_date`, only
+        what was filled in on that day (society time), each with every line as it was marked. Entries are never edited."""
         t = self._form(society_id, template_id, user)
         q = self.db.query(ChecklistSubmission).filter(ChecklistSubmission.template_id == t.id)
+        if for_date is not None:
+            society = self.db.get(Society, society_id)
+            tz = zone(getattr(society, "timezone", None))
+            q = q.filter(ChecklistSubmission.submitted_at >= local_to_utc_naive(for_date, time(0, 0), tz),
+                         ChecklistSubmission.submitted_at < local_to_utc_naive(for_date + timedelta(days=1), time(0, 0), tz))
         if issues_only:
             q = q.filter(ChecklistSubmission.issue_count > 0)
         rows = q.order_by(ChecklistSubmission.submitted_at.desc()).limit(min(max(limit, 1), 200)).all()
@@ -286,4 +292,6 @@ class ChecklistFormService:
             "target": f"{r.wing_name}, Floor {r.floor_number}" if r.scope == SCOPE_FLOOR else r.area_name,
             "issue_count": r.issue_count, "note": r.note,
             "issues": [{"title": i.title, "note": i.note} for i in r.items if i.result == ISSUE],
+            "lines": [{"title": i.title, "result": i.result, "note": i.note}
+                      for i in sorted(r.items, key=lambda x: x.sequence)],
         } for r in rows]

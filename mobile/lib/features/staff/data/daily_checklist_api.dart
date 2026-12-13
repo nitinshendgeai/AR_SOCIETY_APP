@@ -71,18 +71,24 @@ class DailyPersonReport {
       );
 }
 
+/// `2026-12-13`: how a day is sent to the server.
+String dayKey(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
 class DailyChecklistApi {
   final Dio _dio;
   DailyChecklistApi({Dio? dio}) : _dio = dio ?? ApiClient.instance;
 
-  Future<List<DailyChecklist>> mine() async {
-    final r = await _dio.get('/staff/daily-checklists/mine');
+  /// The checklists with the ticks of [day] (default today). Any day but today is read-only on the server too.
+  Future<List<DailyChecklist>> mine({DateTime? day}) async {
+    final r = await _dio.get('/staff/daily-checklists/mine',
+        queryParameters: {if (day != null) 'for_date': dayKey(day)});
     final list = (r.data as Map<String, dynamic>)['checklists'] as List? ?? const [];
     return [for (final e in list) DailyChecklist.fromJson(e as Map<String, dynamic>)];
   }
 
   Future<List<DailyPersonReport>> report(String templateId, DateTime day) async {
-    final d = '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+    final d = dayKey(day);
     final r = await _dio.get('/staff/daily-checklists/templates/$templateId/report', queryParameters: {'for_date': d});
     return [for (final e in (r.data as Map)['people'] as List) DailyPersonReport.fromJson(e as Map<String, dynamic>)];
   }
@@ -132,9 +138,10 @@ class DailyChecklistApi {
 
 final dailyChecklistApiProvider = Provider<DailyChecklistApi>((_) => DailyChecklistApi());
 
-/// The signed-in person's daily checklists (today's ticks included). Refresh with `ref.invalidate`.
-final myDailyChecklistsProvider = FutureProvider.autoDispose<List<DailyChecklist>>(
-    (ref) => ref.watch(dailyChecklistApiProvider).mine());
+/// The signed-in person's daily checklists with the ticks of a day (`null` = today; the key is `dayKey`).
+/// Refresh with `ref.invalidate(myDailyChecklistsProvider)`, which refreshes every day.
+final myDailyChecklistsProvider = FutureProvider.autoDispose.family<List<DailyChecklist>, String?>(
+    (ref, day) => ref.watch(dailyChecklistApiProvider).mine(day: day == null ? null : DateTime.parse(day)));
 
 final dailyReportProvider = FutureProvider.autoDispose.family<List<DailyPersonReport>, ({String id, DateTime day})>(
     (ref, a) => ref.watch(dailyChecklistApiProvider).report(a.id, a.day));
