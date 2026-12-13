@@ -241,7 +241,7 @@ enum MenuHub {
 }
 
 /// Short names for the bottom bar, where the menu's name is too long for it.
-const _tabLabels = {'my_bills': 'Bills', 'maintenance_billing': 'Billing', 'gym_desk': 'Gym'};
+const _tabLabels = {'my_bills': 'Bills', 'maintenance_billing': 'Billing', 'gym_desk': 'Gym', 'vendor_bills': 'Vendor Bill'};
 
 /// The screens each kind of person reaches for most, in order. The bar takes the
 /// first three they are allowed to open; "Home" and "More" are always there.

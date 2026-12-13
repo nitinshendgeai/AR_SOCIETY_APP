@@ -56,6 +56,17 @@ void main() {
           ['Home', 'Visitors', 'Notices', 'Complaints']);
     });
 
+    test('the bar calls Vendor Bills "Vendor Bill"; the menu keeps the full name, route and form code (DD-032)', () {
+      final user = _user('Accounts Entry', societyId: 's1');
+      const codes = {'accounts', 'vendor_bills', 'notices'};
+      final tabs = phoneTabsFor(user, codes);
+      expect(tabs.map((t) => t.label), ['Home', 'Accounts', 'Vendor Bill', 'Notices']);
+      expect(tabs[2].route, AppRoutes.vendorBills);
+      final items = [for (final c in visibleMenuCategories(codes, user: user)) ...c.items];
+      final item = items.singleWhere((i) => i.formCode == 'vendor_bills');
+      expect((item.label, item.route), ('Vendor Bills', AppRoutes.vendorBills));
+    });
+
     test('only hubs holding a screen the person may open are offered', () {
       final tabs = phoneTabsFor(_user('Society Admin', societyId: 's1'), {'visitors', 'notices'});
       expect(tabs.map((t) => t.label), ['Home', 'Operations']);
@@ -346,7 +357,31 @@ void main() {
         });
       }
 
-      test('the bar file has no literal text size left', () {
+      testWidgets('on screen the tab says "Vendor Bill" and More still lists "Vendor Bills"', (t) async {
+      final user = _user('Accounts Entry', societyId: 's1');
+      const codes = {'accounts', 'vendor_bills', 'notices'};
+      final menu = visibleMenuCategories(codes, user: user);
+      await t.pumpWidget(ProviderScope(
+        overrides: [pendingVisitorApprovalsProvider.overrideWith((ref) => Stream.value(const []))],
+        child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(
+            bottomNavigationBar:
+                PhoneBottomBar(location: AppRoutes.officeHome, user: user, tabs: phoneTabsFor(user, codes), menu: menu),
+          ),
+        ),
+      ));
+      await t.pumpAndSettle();
+      expect(find.text('Vendor Bill'), findsOneWidget);
+      expect(find.text('Vendor Bills'), findsNothing);
+      await t.tap(find.text('More'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const ValueKey('more-search')), 'vendor b');
+      await t.pumpAndSettle();
+      expect(find.text('Vendor Bills'), findsOneWidget);
+    });
+
+    test('the bar file has no literal text size left', () {
         final source = File('lib/core/layout/phone_bottom_bar.dart').readAsStringSync();
         expect(RegExp(r'TextStyle\([^)]*fontSize').hasMatch(source), isFalse);
       });

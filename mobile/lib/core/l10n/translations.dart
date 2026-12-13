@@ -75,6 +75,8 @@ const Map<String, Map<String, String>> kTranslations = {
     'mr': 'वापरकर्ते आणि भूमिका'
   },
   'Vendor Bills': {'hi': 'विक्रेता बिल', 'mr': 'विक्रेता बिले'},
+  // The phone bar's short name for Vendor Bills (DD-032). DRAFT: needs native review (DD-008).
+  'Vendor Bill': {'hi': 'विक्रेता बिल', 'mr': 'विक्रेता बिल'},
   'Vendors & Work': {'hi': 'विक्रेता और कार्य', 'mr': 'विक्रेते आणि कामे'},
   'Vendor Master': {'hi': 'विक्रेता मास्टर', 'mr': 'विक्रेता मास्टर'},
   'Visitors': {'hi': 'आगंतुक', 'mr': 'अभ्यागत'},

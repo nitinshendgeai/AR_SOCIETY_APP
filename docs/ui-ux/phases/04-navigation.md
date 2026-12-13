@@ -1,10 +1,11 @@
 # Phase 4 — Responsive navigation
 
-**Status (2026-12-13): implementation checklist approved; implementation completed on `ui-ux/phase-4-responsive-navigation`, awaiting review.**
-The implementation is not committed, pushed, merged or deployed. Results: §11. Design direction = decisions 1–10 (§9.1), approved
-2026-12-12; the §10 checklist was approved separately on 2026-12-13. §2 to §8 describe the code and the plan as they stood before
-implementation (baseline below). R-1 (§9.3) is still not approved. Phase 3 is merged (PR #386, merge commit
-`4dfeb4abd0a573fef40b589b53580b04f9593c2d`).
+**Status (2026-12-13): implementation complete on `ui-ux/phase-4-responsive-navigation`; ready for review.**
+Committed locally: the proposal (`cea768d3`), the implementation as a WIP commit (`6fb54dbb`) and the follow-up
+`fix(ui-ux): complete phase 4 narrow navigation labels`. Not pushed, no pull request, not merged, not deployed. Results: §11.
+Design direction = decisions 1–10, approved 2026-12-12; the §10 checklist was approved separately on 2026-12-13, and the narrow-label
+exception (decision 11, DD-032) the same day. §2, §3 and §7 describe the code and the plan as they stood before implementation (baseline
+below). R-1 (§9.3) is still not approved. Phase 3 is merged (PR #386, merge commit `4dfeb4abd0a573fef40b589b53580b04f9593c2d`).
 
 **Baseline inspected:** `main` at `4dfeb4ab`, clean working tree, 2026-12-12. This is the single final version of the proposal; it
 incorporates the user's approved design direction (decisions 1–10) and supersedes the earlier open-question draft.
@@ -15,8 +16,8 @@ codes, field edition and Admin/Committee/Manager web-only unchanged), DD-006 (Li
 DD-014 (running-app screenshots deferred to Phase 9; Phase 3's DD-020 exception does not apply), DD-015 (`primaryText`), DD-018
 (service accents never use status hues), DD-022 (label weights 600/500).
 
-**How to cite:** sections §1–§11; findings by ID (A1, A1b, A2, A3, D1, T1, T2, L1, I1, I2); proposed changes P1–P10; acceptance
-criteria AC-1 to AC-24; approved decisions 1–10 (§9.1); no open confirmations (§9.2); recommendation R-1 (§9.3); decisions in the log DD-026 to DD-031.
+**How to cite:** sections §1–§11; findings by ID (A1, A1b, A2, A3, D1, T1, T2, L1, I1, I2); proposed changes P1–P11; acceptance
+criteria AC-1 to AC-24; approved decisions 1–11 (§9.1); no open confirmations (§9.2); recommendation R-1 (§9.3); decisions in the log DD-026 to DD-032.
 
 **Reading convention.** **[FACT]** = read in the code or tests on `main` at `4dfeb4ab` (file and line); **[REC]** =
 recommendation; **[OPEN]** = unresolved. Contrast figures are design-time calculations from palette hex values, not test evidence.
@@ -254,6 +255,7 @@ for later phases, not an edit to feature files now.
 | **P8** | Replace W2–W7 with `isDesktopLayout(context)` (identical behaviour) | D1 | 5 | both |
 | **P9** | E2: `primaryText` for the **text** of the sidebar active/hovered item, the "← Dashboard" strip and the avatar initial (`app_shell.dart:495, 239, 645`); icons stay `primary`; one existing assertion updated (§6.3) | I1 | 8 | both |
 | **P10** | E7, More sheet only: Appearance and Help badges use `accentFor('Appearance')` and `accentFor('Help')`; Sign out's tile is an `errorSoft` rounded square with an `error` icon: the proposed implementation of the approved semantic error treatment (existing pattern in `app_widgets.dart:131, 212`; no new component, colour or token). Translations for the Menu Hub strings and the sign-out dialog (§4.2) | I2, L1, A1 | 8, 9, 10 | phone |
+| **P11** | The phone bar reads `Vendor Bill` for the `vendor_bills` tab (one entry in `_tabLabels`, the existing short-label map), with draft Hindi and Marathi. The feature stays `Vendor Bills` everywhere else; menu item, form code, route and access unchanged | T1 (found in review, §11.5) | 11 | phone |
 
 ### §4.1 Typography mapping for `phone_bottom_bar.dart` (decisions 6 and 7; existing roles only)
 
@@ -285,6 +287,7 @@ each is added to `translations.dart` under a `// DRAFT: needs native review (DD-
 | `Nothing here` | यहाँ कुछ नहीं है | येथे काहीही नाही | Menu Hub empty state | medium |
 | `Nothing here for your role` | आपकी भूमिका के लिए यहाँ कुछ नहीं है | तुमच्या भूमिकेसाठी येथे काहीही नाही | Menu Hub denied state | medium |
 | `Ask the society office if you need access to more screens` | अधिक स्क्रीन चाहिए तो सोसाइटी कार्यालय से पूछें | अधिक स्क्रीन हव्या असल्यास सोसायटी कार्यालयाला विचारा | Menu Hub denied hint | low (check "society office" against existing office terms) |
+| `Vendor Bill` | विक्रेता बिल | विक्रेता बिल | phone bar tab (decision 11, DD-032) | medium |
 
 ---
 
@@ -301,6 +304,7 @@ each is added to `translations.dart` under a `// DRAFT: needs native review (DD-
 | 7 | `mobile/lib/features/staff/presentation/screens/staff_home_screen.dart` | P7 | A1b |
 | 8 | `mobile/lib/features/platform/presentation/screens/platform_console_screen.dart` | P7 | A1b |
 | 9 | `mobile/lib/shared/widgets/app_form.dart` (4 sites), `app_data_table.dart` (1), `auth_page.dart` (1) | P8 | D1 |
+| 10 | `mobile/lib/core/navigation/app_menu.dart` (one `_tabLabels` entry only) | P11 | T1 |
 
 **Tests (extend existing files):** `phone_bottom_bar_test.dart`, `menu_architecture_test.dart` (one assertion change, §6.3), `role_menu_visibility_test.dart`,
 `dashboard_accessibility_test.dart`, `dashboard_states_test.dart`, `phone_bar_layout_test.dart`, `localization_test.dart`, `shared_widgets_translate_test.dart`,
@@ -308,7 +312,7 @@ each is added to `translations.dart` under a `// DRAFT: needs native review (DD-
 `mobile/test/auth_page_test.dart` (`AuthPage` breakpoint tests at 1023.5 and 1024, required by AC-15); Platform Console cases go into
 `dashboard_states_test.dart` (it has a Platform console group); a new test file would need your approval.
 
-**Unchanged by design:** `app_menu.dart`, `route_access.dart`, `app_router.dart`, `edition.dart`, `main.dart`, `app_theme.dart`,
+**Unchanged by design:** `app_menu.dart` apart from the one `_tabLabels` entry (decision 11), `route_access.dart`, `app_router.dart`, `edition.dart`, `main.dart`, `app_theme.dart`,
 `design_tokens.dart`, `premium.dart`, `menu_hub_screen.dart` (its strings reach `tr` through `AppPage`/`AppEmptyState`), `society_settings_screen.dart`, auth and
 session code, backend, API, database, permissions, deployment and Railway configuration.
 
@@ -339,6 +343,7 @@ production data. Both looks: `AppTheme.look = AppLook.deck`, reset in `tearDown`
 | Consolidation (P8) | existing form/page tests, `app_form_test.dart` | Behaviour at 1023.5 and 1024 unchanged for `AppPage`, `AppFormPage`, `AppFormSheet`, `SettingsColumn`, `HeaderActionButton`, `AuthPage`; `FormSection`/`FormGrid` still switch on their own `maxWidth` inside a 520 px panel at a 1440 window |
 | Hub strings (L1) | `menu_hub_test.dart` | The empty and denied states and the title fallback show Hindi and Marathi |
 | Preservation | existing: `phone_bottom_bar_test.dart:20-62`, `menu_architecture_test.dart`, `role_menu_visibility_test.dart`, `menu_hub_test.dart` | Unchanged and passing: tabs per role, hubs, menu visibility, breadcrumbs, active selection, sidebar collapse |
+| Narrow phone labels (P11) | `phone_bar_layout_test.dart`, `phone_bottom_bar_test.dart`, `localization_test.dart` | Every role's tab set at 390 and 411 px, en/hi/mr, both looks, 1.0/1.3/1.6 with the shipped fonts: one line, inside its own tab, `labelSmall`, cap 1.15, bar ≤ 90 px, no exception. Accounts Entry tabs read Home, Accounts, Vendor Bill, Notices; the menu item and More search still say Vendor Bills; route unchanged |
 
 ### §6.2 Acceptance criteria (checkable)
 
@@ -354,11 +359,11 @@ production data. Both looks: `AppTheme.look = AppLook.deck`, reset in `tearDown`
 - **AC-10** Selected label uses `primaryText` (DD-015); every label colour ≥ 4.5:1 on the bar surface in both looks.
 - **AC-11** E2: the four text sites of §2 I1 resolve to `primaryText` and are ≥ 4.5:1 in both looks; the icons keep `primary`; the deck is visually unchanged.
 - **AC-12** E7 (More sheet only): Appearance and Help use `accentFor`; Sign out uses the `errorSoft`/`error` tile; no new colour, token or shared component; feature-owned E7 uses are untouched.
-- **AC-13** Tab lists, routes, hubs, menu visibility, form codes and access are identical to `main`; `git diff` shows no change in `app_menu.dart`, `route_access.dart`, `app_router.dart`, `edition.dart`.
+- **AC-13** Tab lists, routes, hubs, menu visibility, form codes and access are identical to `main`; `git diff` shows no change in `app_menu.dart`, `route_access.dart`, `app_router.dart`, `edition.dart`. **Amended 2026-12-13 (decision 11):** `app_menu.dart` may differ by the one `vendor_bills` entry in `_tabLabels`; that tab's bar label is the only tab-list difference.
 - **AC-14** No literal width threshold value changes; `kDesktopBreakpoint` is 1024 and `kContentMaxWidth` 1600; no new breakpoint constant.
 - **AC-15** No `>= kDesktopBreakpoint` / `< kDesktopBreakpoint` comparison remains in `core/` or `shared/` outside `app_shell.dart`; tests at 1023.5 and 1024 pass. (`society_settings_screen.dart` is a Phase 7 item.)
 - **AC-16** The §3 inventory is in this document with results. `responsive-guidelines.md` is **not** edited unless R-1 is separately approved.
-- **AC-17** All six new translation keys exist with non-empty `hi` and `mr`, each under a DD-008 "needs native review" comment; no document claims them reviewed.
+- **AC-17** All six new translation keys exist with non-empty `hi` and `mr`, each under a DD-008 "needs native review" comment; no document claims them reviewed. Decision 11 adds a seventh key, `Vendor Bill`, under the same rule.
 - **AC-18** The four Menu Hub labels (`Screens`, `Nothing here`, `Nothing here for your role`, `Ask the society office…`) show in Hindi and Marathi.
 - **AC-19** Exactly one existing assertion changes (§6.3); no assertion is removed or weakened.
 - **AC-20** `flutter analyze --no-fatal-infos` shows no new warning or error (read the output with a filter that also matches lines that start without spaces: Phase 3's CI failure was an unused-import warning my filter had hidden); `flutter test` passes; `flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1` builds; `git diff --check` is clean.
@@ -401,7 +406,7 @@ production data. Both looks: `AppTheme.look = AppLook.deck`, reset in `tearDown`
 
 ## §8. Out of scope and follow-ups
 
-- **Not touched:** `app_menu.dart` ordering and form codes; routes, `route_access.dart`, redirects; `phoneTabsFor`, `_tabPreference`; hubs; breadcrumbs; sidebar collapse and group behaviour; field APK and roles; backend, API, database, permissions, roles, deployment, Railway.
+- **Not touched:** `app_menu.dart` ordering, menu items and form codes (only one `_tabLabels` entry was added, decision 11); routes, `route_access.dart`, redirects; `phoneTabsFor`, `_tabPreference`; hubs; breadcrumbs; sidebar collapse and group behaviour; field APK and roles; backend, API, database, permissions, roles, deployment, Railway.
 - **Not changed:** any width threshold value; `kDesktopBreakpoint`; `kContentMaxWidth`; no tablet profile; no drawer.
 - **Phase 5:** desktop multi-column dashboards (D2), role titles (E4), denied/empty states per tile (F1), `admin_overview.dart` thresholds F3/F4.
 - **Phase 7:** the two 34 px `AppFilterPill` strips in `features/staff/presentation/screens/staff_list_screen.dart` (department strip line 179, status strip line 202; unresolved accessibility follow-ups from Phase 3); feature-file thresholds F1–F21 (converting F1/F2 to `isDesktopLayout`, F5 and F21 to constraints); feature-owned E7 uses (`resident_dues_card.dart:66`, `my_bills_screen.dart:166`, `my_ledger_screen.dart:146`); the Platform Console's other untranslated menu strings (`Account`, `Language`, `Appearance`, `Signed-in devices`).
@@ -427,6 +432,7 @@ production data. Both looks: `AppTheme.look = AppLook.deck`, reset in `tearDown`
 | 8 | **E2 and E7:** address the navigation-owned E2 exceptions (sidebar active item, Dashboard strip, avatar initial, phone selected state); update the affected test expectation where necessary, with the reason; More-sheet part of E7 only (`accentFor` for Appearance and Help, semantic error treatment for Sign out; no new colour or token); feature-owned E7 uses stay in Phase 7 | I1, I2, P9, P10, §6.3, AC-11, AC-12, AC-19; DD-029, DD-030 |
 | 9 | **Menu Hub translations:** all four labels (`Screens`, `Nothing here`, `Nothing here for your role`, `Ask the society office if you need access to more screens`) | L1, §4.2, AC-18; DD-031 |
 | 10 | **Translation quality:** Hindi and Marathi drafts, including the dialog title and body; every new translation marked for native review (DD-008); none claimed reviewed | §4.2, AC-17; DD-031 |
+| 11 | **Narrow-phone label (approved 2026-12-13):** the phone bar may say `Vendor Bill` while the feature remains `Vendor Bills` everywhere else; `app_menu.dart` is in scope for this only | P11, AC-9, AC-13 (amended); DD-032 |
 
 Also required and represented: the shared dialog localized with `context.tr` and the missing title/body keys added (P1, §4.2); the desktop
 Close tooltip localized with the existing key (P4); the complete verified inventory with window and parent-constraint decisions separated
@@ -452,7 +458,7 @@ Decision 2 deliberately leaves Staff Home with an exit icon that the other phone
 
 ---
 
-## §10. Implementation checklist — **APPROVED 2026-12-13; items 1–12 done (§11)**
+## §10. Implementation checklist — **APPROVED 2026-12-13; items 1–13 done (§11)**
 
 Approved by the user in the conversation on 2026-12-13, separately from the design direction in §9.1.
 
@@ -468,20 +474,19 @@ Approved by the user in the conversation on 2026-12-13, separately from the desi
 - [x] 10. `flutter analyze --no-fatal-infos` (read warnings, not only the count), `flutter test`, `flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1`, `git diff --check`; restore the files the Flutter tools rewrite (`analysis_options.yaml`, `GeneratedPluginRegistrant.java`)
 - [x] 11. Results section (§11), `PROJECT_STATUS.md`, `MOBILE_DESIGN_SYSTEM.md` navigation row and type-role note (`responsive-guidelines.md` only if R-1 is separately approved)
 - [x] 12. Stop. Commit, push, PR, merge and deployment are separate instructions; Phase 5 does not start on its own
+- [x] 13. Follow-up approved 2026-12-13: the `Vendor Bill` phone label (P11), its tests and these documents; a follow-up commit, leaving the WIP commit as it is
 
 ---
 
-## §11. Results (2026-12-13, updated after the targeted and final reviews the same day)
+## §11. Results (2026-12-13, final)
 
-**Open: AC-9 and AC-20 are not met.** One tab label wraps on a 390 px phone and two tests fail on it (§11.5). A decision is needed.
-
-### §11.1 Checks
+### §11.1 Checks (run after the last code change)
 
 | Check | Result | Before Phase 4 |
 |---|---|---|
-| `flutter test` | **1,227 passed, 2 failed, 0 skipped** (1,229 run). Both failures are §11.5's wrap, in Light and deck | 1,138 passed |
-| `flutter analyze --no-fatal-infos` | **584 infos, 0 warnings, 0 errors** | 586 infos |
-| `flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1` | built `build/web`; it prints a Wasm dry-run notice about `flutter_secure_storage_web` and an icon-font notice (dependencies; `pubspec.yaml` unchanged) | — |
+| `flutter test` | **1,231 passed, 0 failed, 0 skipped** | 1,138 passed |
+| `flutter analyze --no-fatal-infos` | **0 errors, 0 warnings, 584 infos** | 586 infos |
+| `flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1` | succeeded; it prints a Wasm dry-run notice and an icon-font notice from dependencies (`pubspec.yaml` unchanged) | — |
 | `git diff --check` | clean | — |
 | `analysis_options.yaml`, `GeneratedPluginRegistrant.java` (rewritten by the Flutter tools) | restored | — |
 
@@ -490,56 +495,46 @@ environment. No real device was used. No backend was contacted.
 
 ### §11.2 What changed
 
-P1–P10 as written in §4. Source: the eleven files of §5. Tests: eleven existing files; no new test file. `role_menu_visibility_test.dart`,
-listed in §5, needed no change: its existing assertions cover the preserved menu and passed. One existing assertion changed (§6.3); none
-was removed or weakened. Two existing test helpers gained optional parameters (`menu_architecture_test.dart`, `menu_hub_test.dart`).
+P1–P11 as written in §4. Source: the eleven files of §5 rows 1–9 and `app_menu.dart` (one line, row 10). Tests: eleven existing files; no
+new test file. `role_menu_visibility_test.dart`, listed in §5, needed no change. One existing assertion changed (§6.3); none was removed or
+weakened. Two existing test helpers gained optional parameters.
 
-**Review correction: account menus at enlarged text** (requested by the user, beyond P9's three colours in the same file). Each row of the
-desktop account menu (`app_shell.dart`) and of the Platform Console's phone account menu (`platform_console_screen.dart`) was an icon and a
-label that could not wrap, inside Flutter's popup menu (at most 280 px wide). The labels are now `Flexible` and wrap; no text size, style,
-item or behaviour changed. This defect predates Phase 4.
+**Review correction: account menus at enlarged text.** Each row of the desktop account menu (`app_shell.dart`) and of the Platform
+Console's phone account menu was an icon and a label that could not wrap. The labels are now `Flexible` and wrap; no text size, style, item
+or behaviour changed. The 46 px overflow first seen was a test-font artifact, but with the shipped fonts the rows did overflow at 1.6
+(Hindi) and 2.0 (up to 60 px); this predates Phase 4. Regression tests use the shipped fonts (desktop menu en/hi/mr, console menu English
+only, both looks, 1.0 to 2.0).
 
-- The 46 px overflow first seen was a **test-font artifact**: the test font draws each letter as a full square. With the shipped fonts and
-  desktop theme the menu fits at 1.0 and 1.3 text.
-- A **real defect** sat behind it: with the shipped fonts the rows overflowed at 1.6 (Hindi, 2.8 px) and at 2.0 (up to 60 px).
-- Regression tests use the shipped fonts: desktop menu in en/hi/mr, both looks, 1.0 to 2.0; Platform Console menu (English only, its
-  strings are not translated) in both looks, 1.0 to 2.0. They failed before the fix. The 0.6 text-scale workaround added for the desktop
-  menu test is gone.
+**Final review: narrow phones.** Testing every tab set at 390 px showed `Vendor Bills` (Accounts Entry, English, both looks, 1.3 and 1.6)
+wrapping: Phase 4's 12 px label measured 80.6 px at the 1.15 cap in a 78 px tab (75.0 px at the old 11.5 px). Fixed by decision 11 (P11).
+Typography, cap, letter spacing, bar height and tests of the one-line rule are unchanged.
 
-**Text scale in tests.** The Staff Home sign-out tests now run at the default 1.0 with the shipped fonts (the 0.75 override Phase 4 had added
-is removed; with the test font a module tile, untouched by Phase 4, overflows by 2 px, and with the shipped fonts it does not). Below-default
-scales that predate Phase 4 remain in the older gate-panel tests of `role_home_test.dart` and in the shared helper of
-`dashboard_states_test.dart` (0.75), which the new dashboard-header and Platform Console dialog tests also use.
-
-**Phone widths.** Every role's tab set is checked at 390 and 411 px, in en/hi/mr, both looks, at 1.0, 1.3 and 1.6: one line, label size from
-`labelSmall`, bar height at most 90 px, no layout exception.
+**Text scale in tests.** The Staff Home sign-out tests run at the default 1.0 with the shipped fonts. Below-default scales that predate
+Phase 4 remain in the older gate-panel tests of `role_home_test.dart` and in the shared helper of `dashboard_states_test.dart` (0.75), which
+the new dashboard-header and Platform Console dialog tests also use.
 
 ### §11.3 Measurements
 
-The phone bar's selected icon (Flutter's default colour) against the indicator under it: **Light 7.64:1, deck 11.08:1** (needs 3:1). No
-change is needed. Text contrast on the bar, sidebar (selected and hovered), return strip and avatar is at least 4.5:1 in both looks, and the
-Sign out icon at least 3:1 on its tile (asserted from rendered values).
+The phone bar's selected icon (Flutter's default colour) against the indicator under it: **Light 7.64:1, deck 11.08:1** (needs 3:1). Text
+contrast on the bar, sidebar (selected and hovered), return strip and avatar is at least 4.5:1 in both looks, and the Sign out icon at
+least 3:1 on its tile (asserted from rendered values).
 
 ### §11.4 Acceptance criteria
 
-| Status | Criteria |
+| Status and evidence | Criteria |
 |---|---|
-| **Not met, pending a decision** | **AC-9** (one tab label wraps at 390 px, §11.5). **AC-20** (`flutter test` has 2 failures; analyzer, web build and `git diff --check` are clean) |
-| Met, asserted by tests | AC-1, AC-3, AC-4 (title on all seven dashboards), AC-5, AC-6, AC-7 (bar inside the shell for the eight role homes; More → Sign out per role), AC-8 (tooltip, 520 px panel, close button, barrier, phone sheet), AC-10, AC-11, AC-12, AC-15, AC-18, AC-21 |
-| Met, verified by search or diff, not by a test | AC-2 (the three methods are gone), AC-13 (no diff from `main` in `core/navigation`, `core/router`, `core/config`, `features/auth`), AC-14, AC-19, AC-22, AC-23, AC-24 |
-| Met, part test and part inspection | AC-16 (§3 and this section; `responsive-guidelines.md` not edited: inspection). AC-17 (the six keys are tested; the six DD-008 comments and the absence of any review claim were checked by search) |
+| Met: automated tests | AC-1, AC-3, AC-4, AC-5, AC-6, AC-7, AC-8, **AC-9** (every role's tab set, 390 and 411 px, en/hi/mr, both looks, 1.0/1.3/1.6), AC-10, AC-11, AC-12, AC-15, AC-18, AC-21 |
+| Met: running the commands | **AC-20** (§11.1) |
+| Met: source or diff inspection | AC-2, AC-13 as amended (a test also checks the menu item, route and label), AC-14, AC-16, AC-19, AC-22, AC-23, AC-24 |
+| Met: tests and inspection | AC-17 (seven keys tested; the DD-008 comments and absence of any review claim checked by search) |
+| Unresolved | none |
 
 ### §11.5 Limits and follow-ups
 
-- **Open failure: "Vendor Bills" wraps to a second line.** Role **Accounts Entry** (tabs Home, Accounts, Vendor Bills, Notices), **English**,
-  **Light and Command deck**, **390 px**, text scale **1.3 and 1.6** (both capped at 1.15). Not at 1.0, not at 411 px, not in Hindi or Marathi.
-  Caused by Phase 4: a tab is 78 px wide there, and the label at 1.15 measured 75.0 px before (11.5 px) and 80.6 px now (`labelSmall`,
-  12 px with +0.2 spacing). The bar stays within 90 px and nothing overflows. The test is left failing; neither the design nor the criterion
-  was changed.
-- **All six Hindi and Marathi strings are unreviewed drafts** (§4.2, DD-008).
+- **All seven new Hindi and Marathi strings are unreviewed drafts** (§4.2 and DD-032; DD-008).
+- Bar labels were tested at 390 and 411 px; **narrower phones were not tested**.
 - **Outside the account menus, at 2.0 text the desktop top bar and sidebar brand block still overflow** by about 11 to 13 px (fixed
-  heights, `app_shell.dart`; the account button's name and role column, and the brand column). Not part of the approved scope and not changed;
-  it predates Phase 4's colour changes. Candidate for Phase 8.
+  heights, `app_shell.dart`). Not in scope; predates Phase 4's colour changes. Candidate for Phase 8.
 - The Platform Console account menu's strings remain English (§8, Phase 7).
-- Widths below 390 px were not tested.
+- Phase 9: screenshots, real-device checks, native review.
 - Unchanged follow-ups: §8.

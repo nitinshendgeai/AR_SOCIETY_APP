@@ -182,12 +182,16 @@ void main() {
             final paragraph = t.renderObject<RenderParagraph>(find.text(translate(english, language)));
             expect(paragraph.size.height, lessThan(oneLine * 1.5), reason: '"$english" wrapped: $at');
             expect(paragraph.text.style!.fontSize, role12.fontSize, reason: '"$english": $at');
+            expect(paragraph.textScaler.scale(100), lessThanOrEqualTo(115.01), reason: '"$english": $at');
+            // Inside its own tab, so nothing is cut off or runs into the next one.
+            expect(paragraph.size.width, lessThanOrEqualTo(width / (tabs.length + 1)), reason: '"$english": $at');
           }
           expect(t.getSize(find.byType(NavigationBar)).height, lessThanOrEqualTo(90), reason: at);
         }
       }
       expect(seen.length, greaterThanOrEqualTo(3), reason: '$seen');
-      debugPrint('TAB SETS: $seen');
+      // The set with the longest label was among them, with the bar's short name (DD-032).
+      expect(seen, contains('Home|Accounts|Vendor Bill|Notices'));
     });
   }
 }

@@ -323,7 +323,7 @@ and 6 was added (an addition, not an assertion change).
 - Why: the shared helper and three duplicate confirmation dialogs (`_confirmLogout` in the role dashboards, `_logout` in Staff Home, `_signOut` in the Platform Console) are all English-only; the helper translates none of its strings.
 - Alternatives considered: leaving Staff Home and the console as they were (would leave three English-only dialogs).
 - Design direction approved: 2026-12-12, by the user (decisions 1, 2 and 4). Implementation approved: 2026-12-13.
-- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Not committed, pushed, merged or deployed.
+- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
 - Affects: `sign_out.dart`, `role_dashboards.dart`, `staff_home_screen.dart`, `platform_console_screen.dart`, `translations.dart`
 
 ## DD-027 — Phone dashboard header without wordmark or sign-out icon (design direction APPROVED 2026-12-12; implementation APPROVED 2026-12-13, completed, awaiting review)
@@ -335,7 +335,7 @@ and 6 was added (an addition, not an assertion change).
 - Why: the More sheet already carries the wordmark and Sign out; every phone dashboard has the bar (Home tab is `userRoleHome`).
 - Alternatives considered: keeping the icon on every dashboard (duplicate exit, crowded title).
 - Design direction approved: 2026-12-12, by the user (decision 3). Implementation approved: 2026-12-13.
-- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Not committed, pushed, merged or deployed.
+- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
 - Affects: `role_dashboards.dart` (`_DashboardShell`)
 
 ## DD-028 — Responsive thresholds: one profile test; no new breakpoint (design direction APPROVED 2026-12-12; implementation APPROVED 2026-12-13, completed, awaiting review)
@@ -349,7 +349,7 @@ and 6 was added (an addition, not an assertion change).
 - Why: one condition was written eight times; the other thresholds each fit their own content.
 - Alternatives considered: unifying local thresholds (rejected: they are content-fit, not breakpoints).
 - Design direction approved: 2026-12-12, by the user (decision 5). Implementation approved: 2026-12-13.
-- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Not committed, pushed, merged or deployed.
+- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
 - Affects: `app_form.dart`, `app_data_table.dart`, `auth_page.dart` (`responsive-guidelines.md` is not part of this decision)
 
 ## DD-029 — Navigation typography and contrast (design direction APPROVED 2026-12-12; implementation APPROVED 2026-12-13, completed, awaiting review)
@@ -362,7 +362,7 @@ and 6 was added (an addition, not an assertion change).
 - Why: `primary` text on `primarySoft` is 4.22:1 and on the canvas 4.43:1, below 4.5:1; the bar label was a literal 11.5 px.
 - Alternatives considered: deferring E2 to a later approval (declined).
 - Design direction approved: 2026-12-12, by the user (decisions 6, 7 and 8). Implementation approved: 2026-12-13.
-- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Not committed, pushed, merged or deployed.
+- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
 - Affects: `phone_bottom_bar.dart`, `app_shell.dart`, `menu_architecture_test.dart`, `phone_bar_layout_test.dart`
 
 ## DD-030 — More-sheet accents (E7, More-sheet portion only) (design direction APPROVED 2026-12-12; implementation APPROVED 2026-12-13, completed, awaiting review)
@@ -372,7 +372,7 @@ and 6 was added (an addition, not an assertion change).
   existing colours only (`errorSoft` tile, `error` icon). No new colour, token or shared component. Feature-owned E7 uses stay in Phase 7.
 - Why: the More sheet used amber, green and coral gradients directly (DD-018).
 - Design direction approved: 2026-12-12, by the user (decision 8). Implementation approved: 2026-12-13.
-- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Not committed, pushed, merged or deployed.
+- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
 - Affects: `phone_bottom_bar.dart` (More sheet)
 
 ## DD-031 — Menu Hub and sign-out translations as drafts (design direction APPROVED 2026-12-12; implementation APPROVED 2026-12-13, completed, awaiting review)
@@ -382,5 +382,19 @@ and 6 was added (an addition, not an assertion change).
   and `You will be returned to the login screen.`. The desktop sheet Close tooltip uses the existing key. Every new translation is a draft marked for native-speaker
   review (DD-008); none is claimed reviewed and no reviewer is assumed. Draft texts: Phase 4 §4.2.
 - Design direction approved: 2026-12-12, by the user (decisions 9 and 10). Implementation approved: 2026-12-13.
-- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Not committed, pushed, merged or deployed.
+- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
 - Affects: `translations.dart`, `app_sheet.dart`
+
+## DD-032 — Phone bar says "Vendor Bill" (APPROVED 2026-12-13; implemented, awaiting review)
+- Date: 2026-12-13
+- Phase: 4 — responsive navigation (decision 11; found in the final review)
+- Decision: the phone bottom bar labels the `vendor_bills` tab `Vendor Bill`, through the existing short-label map (`_tabLabels` in `app_menu.dart`).
+  The feature keeps its name, `Vendor Bills`, in the Menu Hub, the More sheet, screen titles, desktop navigation and everywhere else. Menu item, form code,
+  route, access and behaviour are unchanged. Hindi and Marathi for `Vendor Bill` (विक्रेता बिल) are drafts needing native-speaker review (DD-008).
+  This is an exception to Phase 4's "`app_menu.dart` unchanged" rule (AC-13), for this label only.
+- Why: at 390 px a tab is 78 px wide, and `Vendor Bills` at 12 px and the 1.15 cap (80.6 px) wrapped to two lines.
+- Alternatives considered: a 1.1 text cap (shrinks large text for everyone); accepting two lines (changes AC-9); returning to 11.5 px (undoes DD-029);
+  removing letter spacing (not enough).
+- Approved by: user, 2026-12-13.
+- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
+- Affects: `app_menu.dart`, `translations.dart`, `phone_bar_layout_test.dart`, `phone_bottom_bar_test.dart`, `localization_test.dart`
