@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -99,6 +100,39 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Go to Migration'), findsNothing);
     expect(find.textContaining('Needs a person with permission'), findsOneWidget);
+  });
+
+  testWidgets('a batch shows who prepared and submitted it, and tells the preparer another approver is needed', (t) async {
+    t.view.physicalSize = const Size(900, 3000);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        currentUserProvider.overrideWithValue(
+            const UserEntity(id: 'u', email: 'u@t.com', fullName: 'U', roles: ['Manager'], societyId: 's1')),
+        developerAdvanceGuideProvider.overrideWith((ref, id) async => {
+              'permissions': {'approve_developer_advance': true, 'post_developer_advance': true},
+              'progress': {'done': 0, 'total': 12},
+              'steps': <dynamic>[],
+            }),
+        developerAdvanceDashboardProvider.overrideWith((ref, id) async => {'amounts': <String, dynamic>{}}),
+        developerAdvanceApiProvider.overrideWithValue(DeveloperAdvanceApi(dio: Dio())),
+        developerAdvanceBatchesProvider.overrideWith((ref, id) async => [
+              {
+                'id': 'b1', 'batch_number': 'DAB-0001', 'status': 'PENDING_ACCEPTANCE', 'total_amount': '419105.00',
+                'record_count': 16, 'handover_acceptance': 'accepted', 'handover_reference': 'HD-01',
+                'created_by_name': 'Asha Admin', 'submitted_by_name': 'Asha Admin', 'you_prepared': true,
+              }
+            ]),
+      ],
+      child: MaterialApp(theme: AppTheme.lightTheme, home: const DeveloperAdvanceScreen()),
+    ));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Migration').first);
+    await t.pumpAndSettle();
+    expect(find.text('Prepared by Asha Admin · Submitted by Asha Admin'), findsOneWidget);
+    expect(find.byKey(const Key('advance-maker-note-b1')), findsOneWidget);
   });
 
   testWidgets('the Dashboard explains Developer outstanding in the exact words', (t) async {

@@ -473,6 +473,13 @@ class _Migration extends ConsumerWidget {
     });
   }
 
+  /// "Prepared by A · Submitted by B · Approved by C": who did each step, by name.
+  static String _people(Map<String, dynamic> b) => [
+        if (b['created_by_name'] != null) 'Prepared by ${b['created_by_name']}',
+        if (b['submitted_by_name'] != null) 'Submitted by ${b['submitted_by_name']}',
+        if (b['approved_by_name'] != null) 'Approved by ${b['approved_by_name']}',
+      ].join(' · ');
+
   Widget _batchCard(BuildContext context, WidgetRef ref, DeveloperAdvanceApi api, Map<String, dynamic> b, bool Function(String) allowed) {
     final status = '${b['status']}';
     final id = '${b['id']}';
@@ -489,6 +496,13 @@ class _Migration extends ConsumerWidget {
           Text('${b['batch_number'] ?? ''} · $status', style: const TextStyle(fontWeight: FontWeight.w700)),
           Text('Total ${advMoney(b['total_amount'])} · ${b['record_count'] ?? ''} flats'),
           Text(accepted ? 'Handover accepted: ${b['handover_reference'] ?? ''}' : 'Handover not yet accepted'),
+          if (_people(b).isNotEmpty) Text(_people(b), key: Key('advance-people-$id')),
+          if (b['you_prepared'] == true && (status == 'PENDING_ACCEPTANCE' || status == 'UNDER_REVIEW'))
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('You prepared or submitted this batch, so another approver has to approve it.',
+                  key: Key('advance-maker-note-$id'), style: TextStyle(color: AppTheme.warning, fontSize: 12)),
+            ),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 4, children: [
             btn('Verify', allowed('verify_developer_advance') && (status == 'IMPORTED' || status == 'UNDER_REVIEW'),

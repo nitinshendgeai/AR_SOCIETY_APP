@@ -184,7 +184,24 @@ def allocated_total_for_advance(db: Session, r: DeveloperAdvanceRecord) -> Decim
     return allocated_to_advance(db, r.id)
 
 
-def _batch_out(b: DeveloperAdvanceBatch) -> dict:
+def _batch_out(b: DeveloperAdvanceBatch, user: Optional[User] = None) -> dict:
+    """The batch as the screens show it, with who prepared, submitted and approved it (by name). With `user`, also
+    whether that person prepared or submitted it: the one who did cannot approve it while another approver exists."""
+    from sqlalchemy.orm import object_session
+    db = object_session(b)
+    ids = {i for i in (b.created_by, b.submitted_by, b.approved_by) if i}
+    names = {u.id: u.full_name for u in db.query(User).filter(User.id.in_(ids)).all()} if db and ids else {}
+    out = _batch_core(b)
+    out.update({
+        "created_by_name": names.get(b.created_by), "submitted_by": str(b.submitted_by) if b.submitted_by else None,
+        "submitted_by_name": names.get(b.submitted_by), "approved_by_name": names.get(b.approved_by),
+    })
+    if user is not None:
+        out["you_prepared"] = user.id in (b.created_by, b.submitted_by)
+    return out
+
+
+def _batch_core(b: DeveloperAdvanceBatch) -> dict:
     return {
         "id": str(b.id), "batch_number": b.batch_number, "title": b.title, "developer_id": str(b.developer_id),
         "developer": b.developer.name if b.developer else None, "status": b.status,
@@ -322,14 +339,14 @@ def batches(society_id: UUID, status: Optional[str] = None, skip: int = 0, limit
     q = db.query(DeveloperAdvanceBatch).filter(DeveloperAdvanceBatch.society_id == sid)
     if status:
         q = q.filter(DeveloperAdvanceBatch.status == status)
-    return [_batch_out(b) for b in q.order_by(DeveloperAdvanceBatch.created_at.desc()).offset(skip).limit(limit)]
+    return [_batch_out(b, user) for b in q.order_by(DeveloperAdvanceBatch.created_at.desc()).offset(skip).limit(limit)]
 
 
 @router.get("/batches/{batch_id}", dependencies=[VIEW])
 def batch_detail(batch_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     svc = BatchService(db)
     b = svc.get_batch(batch_id, user)
-    out = _batch_out(b)
+    out = _batch_out(b, user)
     out["records"] = [_record_out(db, r) for r in svc._records(b)]
     out["history"] = _history(db, b.society_id, "batch", b.id)
     return out
