@@ -284,6 +284,9 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
   // A daily checklist: the roles it is for (loaded once the editor opens).
   final Set<String> _roleIds = {};
   List<RoleChoice> _roleChoices = const [];
+  // Named people it is given to (id -> name); everyone in the society can be picked.
+  final Map<String, String> _people = {};
+  List<PersonChoice> _peopleChoices = const [];
 
   @override
   void initState() {
@@ -305,10 +308,66 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
     try {
       final api = ref.read(dailyChecklistApiProvider);
       final choices = await api.assignableRoles(widget.societyId);
-      final chosen = widget.existing != null && _scope == 'daily' ? await api.rolesOf(widget.existing!.id) : <String>{};
+      final given = widget.existing != null ? await api.assigneesOf(widget.existing!.id) : null;
+      final people = await api.people(widget.societyId);
       if (!mounted) return;
-      setState(() { _roleChoices = choices; _roleIds.addAll(chosen); });
+      setState(() {
+        _roleChoices = choices;
+        _peopleChoices = people;
+        if (given != null) { _roleIds.addAll(given.roleIds); _people.addAll(given.users); }
+      });
     } catch (_) {/* the picker stays empty; saving a daily checklist then says to choose roles */}
+  }
+
+  Future<void> _pickPeople() async {
+    final chosen = Set<String>.of(_people.keys);
+    final names = {for (final p in _peopleChoices) p.id: p.name, ..._people};
+    final picked = await showDialog<Set<String>>(
+      context: context,
+      builder: (ctx) {
+        var query = '';
+        return StatefulBuilder(builder: (ctx, setD) {
+          final shown = _peopleChoices
+              .where((p) => query.isEmpty || p.name.toLowerCase().contains(query.toLowerCase()))
+              .toList();
+          return AlertDialog(
+            title: const Text('Choose people'),
+            content: SizedBox(
+              width: 360,
+              height: 420,
+              child: Column(children: [
+                TextField(
+                  decoration: const InputDecoration(hintText: 'Search by name', prefixIcon: Icon(Icons.search_rounded)),
+                  onChanged: (v) => setD(() => query = v.trim()),
+                ),
+                Expanded(
+                  child: ListView(children: [
+                    for (final p in shown)
+                      CheckboxListTile(
+                        dense: true,
+                        value: chosen.contains(p.id),
+                        title: Text(p.name),
+                        subtitle: p.roles.isEmpty ? null : Text(p.roles.join(', ')),
+                        onChanged: (v) => setD(() => v == true ? chosen.add(p.id) : chosen.remove(p.id)),
+                      ),
+                  ]),
+                ),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              ElevatedButton(onPressed: () => Navigator.pop(ctx, chosen), child: const Text('Done')),
+            ],
+          );
+        });
+      },
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _people
+        ..clear()
+        ..addAll({for (final id in picked) id: names[id] ?? id});
+    });
   }
 
   @override
@@ -332,9 +391,9 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
       return;
     }
 
-    if (_scope == 'daily' && _roleIds.isEmpty) {
+    if (_scope == 'daily' && _roleIds.isEmpty && _people.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Choose at least one role this daily checklist is for'),
+        content: Text('Choose at least one role or person this daily checklist is for'),
         backgroundColor: AppTheme.error,
       ));
       return;
@@ -362,8 +421,8 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
         );
         templateId = widget.existing!.id;
       }
-      if (_scope == 'daily') {
-        await ref.read(dailyChecklistApiProvider).setRoles(templateId, _roleIds);
+      if (_scope != 'duty') {
+        await ref.read(dailyChecklistApiProvider).setAssignees(templateId, _roleIds, _people.keys);
         ref.invalidate(myDailyChecklistsProvider);
       }
       if (mounted) Navigator.pop(context);
@@ -412,9 +471,9 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
                 ),
             ],
           )),
-          if (_scope == 'daily') ...[
+          if (_scope != 'duty') ...[
             const SizedBox(height: 14),
-            FormFieldBox(label: 'Which roles see it?', required: true, child: Wrap(
+            FormFieldBox(label: _scope == 'daily' ? 'Who gets it? (roles)' : 'Who fills it in? (roles, optional)', child: Wrap(
               key: const Key('checklist-roles'),
               spacing: 8, runSpacing: 4,
               children: [
@@ -426,6 +485,26 @@ class _TemplateEditorScreenState extends ConsumerState<_TemplateEditorScreen> {
                   ),
               ],
             )),
+            const SizedBox(height: 14),
+            FormFieldBox(label: 'Or named people', child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Wrap(spacing: 8, runSpacing: 4, children: [
+                for (final e in _people.entries)
+                  InputChip(label: Text(e.value), onDeleted: () => setState(() => _people.remove(e.key))),
+                ActionChip(
+                  key: const Key('checklist-add-people'),
+                  avatar: const Icon(Icons.person_add_alt_1_rounded, size: 16),
+                  label: const Text('Add people'),
+                  onPressed: _pickPeople,
+                ),
+              ]),
+              const SizedBox(height: 6),
+              Text(
+                _scope == 'daily'
+                    ? 'It shows on the home screen of these roles and people, every day.'
+                    : 'Given to nobody, it shows for the ${departmentLabel(_department)} staff. Given to roles or people, only they (and the management) see it.',
+                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+              ),
+            ])),
           ],
           const SizedBox(height: 14),
           FormFieldBox(label: 'Template Name', required: true, child: TextField(

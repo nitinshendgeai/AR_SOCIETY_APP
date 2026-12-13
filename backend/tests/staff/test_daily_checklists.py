@@ -77,15 +77,16 @@ def test_a_societys_own_role_can_be_chosen(client, db):
     assert "Platform Admin" not in {r["name"] for r in roles}
 
 
-def test_only_a_manager_or_above_sets_it_up_and_only_a_daily_checklist_takes_roles(client, db):
+def test_only_a_manager_or_above_sets_it_up(client, db):
     t = _team(db, "g")
     tid = _make(client, t, [])
     assert client.put(f"{D}/templates/{tid}/roles", headers=t["resident"], json={"role_ids": []}).status_code == 403
     duty = client.post(f"{S}/checklist-templates", headers=t["manager"], json={
         "society_id": t["sid"], "department": "admin", "name": "Plain duty", "scope": "duty",
         "items": [{"title": "x"}]}).json()["id"]
+    # any kind of checklist can be given to roles now
     assert client.put(f"{D}/templates/{duty}/roles", headers=t["manager"],
-                      json={"role_ids": [_role_id(db, "Resident")]}).status_code == 409
+                      json={"role_ids": [_role_id(db, "Resident")]}).status_code == 200
 
 
 def test_the_manager_sees_who_ticked_what(client, db):
@@ -105,3 +106,75 @@ def test_the_manager_sees_who_ticked_what(client, db):
     assert all(p["done_count"] == 0 for p in client.get(
         f"{D}/templates/{tid}/report?for_date=2020-01-01", headers=t["manager"]).json()["people"])
     assert client.get(f"{D}/templates/{tid}/report", headers=t["resident"]).status_code == 403
+
+
+# ── Giving any kind of checklist to roles and named people ───────────────────
+
+def _wing_and_form(client, db, t, scope="common", dept="electrical", name="Electric Common Area"):
+    r = client.post(f"{S}/checklist-templates", headers=t["manager"], json={
+        "society_id": t["sid"], "department": dept, "name": name, "scope": scope, "items": [{"title": "Check MCBs"}]})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def _forms(client, headers, sid):
+    r = client.get(f"/api/v1/staff/checklist-forms/{sid}", headers=headers)
+    if r.status_code == 403:
+        return []                                     # not staff and nothing given to them: kept out
+    assert r.status_code == 200, r.text
+    return [f["name"] for f in r.json()]
+
+
+def test_a_form_given_to_a_role_shows_for_that_role_even_outside_its_trade(client, db):
+    t = _team(db, "i")
+    tid = _wing_and_form(client, db, t)
+    assert _forms(client, t["entry"], t["sid"]) == []                       # given to nobody: its trade's staff only
+    r = client.put(f"{D}/templates/{tid}/assignees", headers=t["manager"],
+                   json={"role_ids": [_role_id(db, "Accounts Entry")], "user_ids": []})
+    assert r.status_code == 200, r.text
+    assert _forms(client, t["entry"], t["sid"]) == ["Electric Common Area"]
+    assert _forms(client, t["resident"], t["sid"]) == []
+    assert _forms(client, t["manager"], t["sid"]) == ["Electric Common Area"]   # management still sees every form
+
+
+def test_a_form_can_be_given_to_one_named_person(client, db):
+    t = _team(db, "j")
+    tid = _wing_and_form(client, db, t)
+    people = client.get(f"{D}/people/{t['sid']}", headers=t["manager"]).json()
+    assert len(people) >= 5
+    entry_user = next(p for p in people if "Accounts Entry" in p["roles"])
+    r = client.put(f"{D}/templates/{tid}/assignees", headers=t["manager"],
+                   json={"role_ids": [], "user_ids": [entry_user["id"]]})
+    assert r.status_code == 200 and [u["id"] for u in r.json()["users"]] == [entry_user["id"]]
+    seen = [_forms(client, t[k], t["sid"]) for k in ("entry", "entry2")]
+    assert sorted(len(x) for x in seen) == [0, 1]                        # only that one person, not their role-mate
+
+
+def test_a_daily_checklist_can_be_given_to_a_named_person(client, db):
+    t = _team(db, "k")
+    tid = _make(client, t, [])
+    people = client.get(f"{D}/people/{t['sid']}", headers=t["manager"]).json()
+    resident = next(p for p in people if p["roles"] == ["Resident"])
+    client.put(f"{D}/templates/{tid}/assignees", headers=t["manager"], json={"role_ids": [], "user_ids": [resident["id"]]})
+    assert [c["name"] for c in client.get(f"{D}/mine", headers=t["resident"]).json()["checklists"]] == ["Month-end close"]
+    rep = client.get(f"{D}/templates/{tid}/report", headers=t["manager"]).json()["people"]
+    assert [p["roles"] for p in rep] == [["Named person"]]
+
+
+def test_the_assignee_endpoints_reject_outsiders(client, db):
+    t, u = _team(db, "l"), _team(db, "m")
+    tid = _wing_and_form(client, db, t)
+    other = next(p for p in client.get(f"{D}/people/{u['sid']}", headers=u["manager"]).json())
+    assert client.put(f"{D}/templates/{tid}/assignees", headers=t["manager"],
+                      json={"role_ids": [], "user_ids": [other["id"]]}).status_code == 422
+    assert client.put(f"{D}/templates/{tid}/assignees", headers=t["resident"],
+                      json={"role_ids": [], "user_ids": []}).status_code == 403
+
+
+def test_residents_stay_out_of_the_forms_unless_one_is_given_to_them(client, db):
+    t = _team(db, "n")
+    tid = _wing_and_form(client, db, t)
+    assert client.get(f"/api/v1/staff/checklist-forms/{t['sid']}", headers=t["resident"]).status_code == 403
+    client.put(f"{D}/templates/{tid}/assignees", headers=t["manager"],
+               json={"role_ids": [_role_id(db, "Resident")], "user_ids": []})
+    assert _forms(client, t["resident"], t["sid"]) == ["Electric Common Area"]

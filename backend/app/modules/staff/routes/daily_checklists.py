@@ -20,6 +20,11 @@ class RolesIn(BaseModel):
     role_ids: List[UUID] = Field(default_factory=list, max_length=60)
 
 
+class AssigneesIn(BaseModel):
+    role_ids: List[UUID] = Field(default_factory=list, max_length=60)
+    user_ids: List[UUID] = Field(default_factory=list, max_length=200)
+
+
 class TickIn(BaseModel):
     done: bool = True
 
@@ -60,3 +65,24 @@ def report(template_id: UUID, for_date: Optional[date] = Query(None), db: Sessio
     """Who has ticked which lines of the checklist on a day (default today)."""
     t = StaffService(db).get_checklist_template(template_id, user)
     return DailyChecklistService(db).report(t, for_date)
+
+
+@router.get("/people/{society_id}", dependencies=[Depends(require_manager_above)])
+def people(society_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The society's people, to give a checklist to by name."""
+    assert_society_access(user, society_id)
+    return DailyChecklistService(db).people(society_id)
+
+
+@router.get("/templates/{template_id}/assignees", dependencies=[Depends(require_manager_above)])
+def assignees(template_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    t = StaffService(db).get_checklist_template(template_id, user)
+    return DailyChecklistService(db).assignees(t)
+
+
+@router.put("/templates/{template_id}/assignees", dependencies=[Depends(require_manager_above)])
+def set_assignees(template_id: UUID, data: AssigneesIn, db: Session = Depends(get_db),
+                  user: User = Depends(get_current_user)):
+    """Who the checklist is for: roles and/or named people. Works for any kind of checklist."""
+    t = StaffService(db).get_checklist_template(template_id, user)
+    return DailyChecklistService(db).set_assignees(t, data.role_ids, data.user_ids)

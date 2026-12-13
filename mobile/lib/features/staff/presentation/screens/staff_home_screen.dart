@@ -8,6 +8,7 @@ import 'package:ar_society_app/core/layout/app_shell.dart' show isDesktopLayout;
 import 'package:ar_society_app/core/router/app_router.dart' show AppRoutes;
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:ar_society_app/features/staff/presentation/screens/checklist_form_screen.dart' show ChecklistFormsSection;
 import 'package:ar_society_app/features/dashboard/gate_panel.dart';
 import 'package:ar_society_app/features/staff/domain/entities/staff_entities.dart';
 import 'package:ar_society_app/features/staff/presentation/providers/staff_providers.dart';
@@ -129,6 +130,8 @@ class StaffHomeScreen extends ConsumerWidget {
               ],
 
               const DailyChecklistCard(),
+              if (ref.watch(currentUserProvider)?.societyId case final sid? when sid.isNotEmpty)
+                ChecklistFormsSection(societyId: sid),
 
               if (!managerOnly) ...[
               // ── Profile resolution status ─────────────────────────────────

@@ -1,17 +1,27 @@
 from typing import List, Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_any_staff
+from app.core.dependencies import _user_has_permission, get_current_user
 from app.db.session import get_db
 from app.models.user import User
 from app.modules.staff.services.checklist_forms import ChecklistFormService
 
-# The staff of the trade fill these in; the manager and committee see every form.
-router = APIRouter(prefix="/staff/checklist-forms", tags=["Checklist forms"], dependencies=[Depends(require_any_staff)])
+# The people a checklist is given to (or, if it was given to nobody, the staff of its trade) fill these in; the manager and committee see every form.
+
+
+def forms_access(db: Session = Depends(get_db), user: User = Depends(get_current_user)) -> User:
+    """Staff and above, and anyone a form was given to by role or by name (an accountant, a resident). Everyone else is
+    kept out."""
+    if _user_has_permission(user, "any_staff") or ChecklistFormService(db).has_forms_given_to(user):
+        return user
+    raise HTTPException(status_code=403, detail="Access requires permission: any_staff")
+
+
+router = APIRouter(prefix="/staff/checklist-forms", tags=["Checklist forms"], dependencies=[Depends(forms_access)])
 
 
 class ResultIn(BaseModel):
