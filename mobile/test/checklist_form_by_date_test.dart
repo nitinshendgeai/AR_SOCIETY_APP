@@ -7,7 +7,8 @@ import 'package:ar_society_app/features/staff/presentation/screens/checklist_for
 
 class _Api extends ChecklistFormsApi {
   final days = <DateTime?>[];
-  _Api() : super(dio: Dio());
+  final bool empty;
+  _Api({this.empty = false}) : super(dio: Dio());
 
   @override
   Future<List<FormTarget>> areas(String societyId, String templateId) async => const [];
@@ -16,6 +17,7 @@ class _Api extends ChecklistFormsApi {
   Future<List<FormSubmissionInfo>> history(String societyId, String templateId,
       {bool issuesOnly = false, DateTime? day}) async {
     days.add(day);
+    if (empty) return const [];
     if (day == null) {
       return [const FormSubmissionInfo(target: 'Lobby', submittedBy: 'Eli', issueCount: 0)];
     }
@@ -42,6 +44,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Lobby'), findsOneWidget);
+    expect(find.byKey(const Key('form-history-day')), findsOneWidget);
+    expect(find.byKey(const Key('form-history-day')), findsOneWidget);
     await tester.scrollUntilVisible(find.byKey(const Key('form-history-day')), 200);
     await tester.tap(find.byKey(const Key('form-history-day')));
     await tester.pumpAndSettle();
@@ -55,5 +59,19 @@ void main() {
     expect(find.text('Water tank'), findsOneWidget);
     expect(find.text('Leaking'), findsOneWidget);
     expect(find.byType(Checkbox), findsNothing);
+  });
+
+  testWidgets('the date option is there even before any entry was made', (tester) async {
+    await tester.pumpWidget(ProviderScope(
+      overrides: [checklistFormsApiProvider.overrideWithValue(_Api(empty: true))],
+      child: const MaterialApp(
+        home: ChecklistFormScreen(
+          societyId: 's1',
+          form: ChecklistFormInfo(templateId: 't1', name: 'Common area', scope: 'common', department: 'electrical'),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('form-history-day')), findsOneWidget);
   });
 }

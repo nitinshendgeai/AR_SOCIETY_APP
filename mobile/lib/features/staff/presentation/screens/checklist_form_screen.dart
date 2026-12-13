@@ -156,6 +156,8 @@ class _ChecklistFormScreenState extends ConsumerState<ChecklistFormScreen> {
       body: ListView(padding: const EdgeInsets.all(20), children: [
         if ((f.description ?? '').isNotEmpty)
           Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(f.description!)),
+        // The date lookup is always on top (not at the bottom, and shown even while there are no entries yet).
+        _History(societyId: widget.societyId, templateId: f.templateId, byDate: true),
         ...(f.isFloorWise ? _floorPicker() : _areaPicker()),
         const SizedBox(height: 16),
         if (!_hasTarget)
@@ -167,7 +169,7 @@ class _ChecklistFormScreenState extends ConsumerState<ChecklistFormScreen> {
         else
           _sheet(),
         const SizedBox(height: 24),
-        _History(societyId: widget.societyId, templateId: f.templateId),
+        _History(societyId: widget.societyId, templateId: f.templateId, byDate: false),
       ]),
     );
   }
@@ -363,7 +365,10 @@ final _sheetProvider = FutureProvider.autoDispose.family<FormSheet, _SheetKey>(
 /// line as it was marked. Entries are records: they are only ever read.
 class _History extends ConsumerStatefulWidget {
   final String societyId, templateId;
-  const _History({required this.societyId, required this.templateId});
+
+  /// true: the date row (always shown) and, once a day is picked, that day's entries. false: the latest entries.
+  final bool byDate;
+  const _History({required this.societyId, required this.templateId, required this.byDate});
 
   @override
   ConsumerState<_History> createState() => _HistoryState();
@@ -391,29 +396,43 @@ class _HistoryState extends ConsumerState<_History> {
   @override
   Widget build(BuildContext context) {
     final key = (societyId: widget.societyId, templateId: widget.templateId);
-    final rows = (_day == null
-                ? ref.watch(checklistFormHistoryProvider(key))
-                : ref.watch(checklistFormDayProvider((societyId: widget.societyId, templateId: widget.templateId, day: _day!))))
-            .valueOrNull ??
-        const <FormSubmissionInfo>[];
-    if (rows.isEmpty && _day == null) return const SizedBox.shrink();
+    final async = widget.byDate
+        ? (_day == null
+            ? null
+            : ref.watch(checklistFormDayProvider((societyId: widget.societyId, templateId: widget.templateId, day: _day!))))
+        : ref.watch(checklistFormHistoryProvider(key));
+    final rows = async?.valueOrNull ?? const <FormSubmissionInfo>[];
+    if (!widget.byDate && rows.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        const Expanded(child: SectionHeader(title: 'Entries')),
-        TextButton.icon(
-          key: const Key('form-history-day'),
-          icon: const Icon(Icons.calendar_today_rounded, size: 16),
-          label: Text(_day == null ? 'Pick a date' : _dayText(_day!)),
-          onPressed: _choose,
-        ),
-        if (_day != null)
-          IconButton(
-            key: const Key('form-history-clear'),
-            tooltip: 'Show the latest',
-            icon: const Icon(Icons.close_rounded),
-            onPressed: () => setState(() => _day = null),
+      if (widget.byDate) _dateRow() else const SectionHeader(title: 'Recent entries'),
+      if (!widget.byDate || _day != null) ..._entries(rows),
+    ]);
+  }
+
+  Widget _dateRow() => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(children: [
+          const Icon(Icons.event_note_rounded, size: 18),
+          const SizedBox(width: 8),
+          const Expanded(child: Text('See entries of a date', style: TextStyle(fontWeight: FontWeight.w600))),
+          TextButton.icon(
+            key: const Key('form-history-day'),
+            icon: const Icon(Icons.calendar_today_rounded, size: 16),
+            label: Text(_day == null ? 'Pick a date' : _dayText(_day!)),
+            onPressed: _choose,
           ),
-      ]),
+          if (_day != null)
+            IconButton(
+              key: const Key('form-history-clear'),
+              tooltip: 'Clear the date',
+              icon: const Icon(Icons.close_rounded),
+              onPressed: () => setState(() => _day = null),
+            ),
+        ]),
+      );
+
+  List<Widget> _entries(List<FormSubmissionInfo> rows) {
+    return [
       if (_day != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
@@ -455,6 +474,6 @@ class _HistoryState extends ConsumerState<_History> {
               Padding(padding: const EdgeInsets.only(top: 4), child: Text('Note: ${s.note}')),
           ],
         ),
-    ]);
+    ];
   }
 }
