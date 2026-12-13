@@ -531,8 +531,9 @@ class AccountsService:
             MaintenanceSettings.society_id == society_id).first()
         return bool(st and st[0])
 
-    def other_approver_exists(self, society_id: UUID, user_id: UUID) -> bool:
-        """Is there an active admin or committee member besides `user_id` who could approve a voucher?"""
+    def other_approver_exists(self, society_id: UUID, user_id: UUID, also_excluding=()) -> bool:
+        """Is there an active admin or committee member besides `user_id` who could approve a voucher? `also_excluding`
+        leaves out people who cannot count as the independent approver (those who prepared the thing being approved)."""
         from app.models.permission import Permission, RolePermission
         from app.models.user import UserRole
         return (self.db.query(User.id)
@@ -540,7 +541,8 @@ class AccountsService:
                 .join(RolePermission, RolePermission.role_id == UserRole.role_id)
                 .join(Permission, Permission.id == RolePermission.permission_id)
                 .filter(User.society_id == society_id, User.is_active == True,  # noqa: E712
-                        Permission.code == "admin_committee", User.id != user_id)
+                        Permission.code == "admin_committee", User.id != user_id,
+                        User.id.notin_([i for i in also_excluding if i]))
                 .first()) is not None
 
     # ── The accounts data-entry person ────────────────────────────────────────

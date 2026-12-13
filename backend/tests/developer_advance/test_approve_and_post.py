@@ -2,6 +2,7 @@
 from decimal import Decimal
 from uuid import UUID
 
+from tests.conftest import make_user, place_in
 from tests.developer_advance.helpers import API, Rig
 
 D = Decimal
@@ -67,3 +68,37 @@ def test_a_batch_shows_who_prepared_and_submitted_it(client, db):
     assert b["you_prepared"] is True
     admin_view = next(x for x in client.get(f"{API}/society/{rig.sid}/batches", headers=rig.ah).json() if x["id"] == bid)
     assert admin_view["you_prepared"] is False and admin_view["created_by_name"] == b["created_by_name"]
+
+
+def _two_admins_prepare(rig):
+    """Admin A imports and verifies, admin B submits: both took part in preparing the batch."""
+    admin2 = place_in(rig.db, make_user(rig.db, f"admin2@{rig.tag}.com", role="Society Admin"), rig.society)
+    c = rig.client
+    out = c.post(f"{API}/society/{rig.sid}/import", headers=rig.ah,
+                 json={"rows": [rig.row("A-101", 30000)], "developer_name": "Sunrise Developers", "dry_run": False})
+    assert out.status_code == 200, out.text
+    bid, total = out.json()["batch"]["id"], out.json()["batch"]["total_amount"]
+    assert c.post(f"{API}/batches/{bid}/verify", json={}, headers=rig.ah).status_code == 200
+    r = c.post(f"{API}/batches/{bid}/submit", json={"control_total": total}, headers=admin2["headers"])
+    assert r.status_code == 200, r.text
+    r = c.post(f"{API}/batches/{bid}/handover", json={"accepted": True, "reference": "HD-01"}, headers=rig.ah)
+    assert r.status_code == 200, r.text
+    return bid, admin2
+
+
+def test_when_every_other_approver_also_prepared_it_the_batch_is_not_left_stuck(client, db):
+    from app.models.user import User
+    rig = Rig(client, db, "ap5")
+    db.query(User).filter(User.id == rig.treasurer["user"].id).update({"is_active": False})   # no independent approver
+    db.commit()
+    bid, _ = _two_admins_prepare(rig)
+    r = client.post(f"{API}/batches/{bid}/approve-and-post", json={"note": "ok"}, headers=rig.ah)
+    assert r.status_code == 200, r.text
+    assert r.json()["batch"]["status"] == "POSTED"
+
+
+def test_the_preparer_still_cannot_approve_while_an_independent_approver_exists(client, db):
+    rig = Rig(client, db, "ap6")       # the treasurer is active and took no part
+    bid, _ = _two_admins_prepare(rig)
+    r = client.post(f"{API}/batches/{bid}/approve-and-post", json={}, headers=rig.ah)
+    assert r.status_code == 403 and "prepared the batch" in r.text

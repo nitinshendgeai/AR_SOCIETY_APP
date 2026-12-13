@@ -294,7 +294,10 @@ class BatchService:
             raise HTTPException(409, f"Batch {batch.batch_number} is {batch.status}: only a submitted batch can be approved")
         if batch.handover_acceptance != "accepted":
             raise HTTPException(409, "The handover has not been accepted yet: record the acceptance before approving")
-        if self._is_maker(batch, user) and self.ledger.accounts.other_approver_exists(batch.society_id, user.id):
+        # The preparer cannot approve while someone else who did not prepare or submit it could. When the only other
+        # admins also took part in preparing it, nobody independent exists, so the batch must not be left stuck.
+        if self._is_maker(batch, user) and self.ledger.accounts.other_approver_exists(
+                batch.society_id, user.id, also_excluding=(batch.created_by, batch.submitted_by)):
             raise HTTPException(403, "The person who prepared the batch cannot approve it — another approver is available")
         old = batch.status
         batch.status = APPROVED
