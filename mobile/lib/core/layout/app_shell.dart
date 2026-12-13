@@ -236,7 +236,7 @@ class _PhoneFrameState extends ConsumerState<_PhoneFrame> {
                 Icon(Icons.arrow_back_rounded, size: 18, color: AppTheme.primary),
                 const SizedBox(width: 6),
                 Text(context.tr('Dashboard'),
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.primary)),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppTheme.primaryText)),
               ]),
             ),
           ),
@@ -452,7 +452,8 @@ class _NavTileState extends State<_NavTile> {
   @override
   Widget build(BuildContext context) {
     final w = widget;
-    // Selected or under the pointer, the item takes the look's accent: its tint behind, its colour on the text.
+    // Selected or under the pointer, the item takes the look's accent: its tint behind, the accent on the icon and
+    // the readable accent (primaryText) on the text.
     final lit = w.selected || _hover;
     final color = lit ? AppTheme.primary : AppTheme.textSecondary;
     final tile = Padding(
@@ -492,7 +493,7 @@ class _NavTileState extends State<_NavTile> {
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: w.selected ? FontWeight.w600 : FontWeight.w500,
-                        color: lit ? AppTheme.primary : AppTheme.textPrimary,
+                        color: lit ? AppTheme.primaryText : AppTheme.textPrimary,
                       ),
                     ),
                   ),
@@ -593,7 +594,7 @@ class _UserMenu extends ConsumerWidget {
             child: Row(children: [
               Icon(Icons.swap_horiz_rounded, size: 18, color: AppTheme.textSecondary),
               const SizedBox(width: 10),
-              Text(context.tr('Switch society')),
+              Flexible(child: Text(context.tr('Switch society'))),
             ]),
           ),
         PopupMenuItem<String>(
@@ -601,7 +602,7 @@ class _UserMenu extends ConsumerWidget {
           child: Row(children: [
             Icon(Icons.translate_rounded, size: 18, color: AppTheme.textSecondary),
             const SizedBox(width: 10),
-            Text(context.tr('Language')),
+            Flexible(child: Text(context.tr('Language'))),
           ]),
         ),
         PopupMenuItem<String>(
@@ -609,7 +610,7 @@ class _UserMenu extends ConsumerWidget {
           child: Row(children: [
             Icon(Icons.auto_awesome_outlined, size: 18, color: AppTheme.textSecondary),
             const SizedBox(width: 10),
-            Text(context.tr('Appearance')),
+            Flexible(child: Text(context.tr('Appearance'))),
           ]),
         ),
         PopupMenuItem<String>(
@@ -617,7 +618,7 @@ class _UserMenu extends ConsumerWidget {
           child: Row(children: [
             Icon(Icons.help_outline_rounded, size: 18, color: AppTheme.textSecondary),
             const SizedBox(width: 10),
-            Text(context.tr('Help')),
+            Flexible(child: Text(context.tr('Help'))),
           ]),
         ),
         PopupMenuItem<String>(
@@ -625,7 +626,7 @@ class _UserMenu extends ConsumerWidget {
           child: Row(children: [
             Icon(Icons.devices_rounded, size: 18, color: AppTheme.textSecondary),
             const SizedBox(width: 10),
-            Text(context.tr('Signed-in devices')),
+            Flexible(child: Text(context.tr('Signed-in devices'))),
           ]),
         ),
         PopupMenuItem<String>(
@@ -633,7 +634,7 @@ class _UserMenu extends ConsumerWidget {
           child: Row(children: [
             Icon(Icons.logout_rounded, size: 18, color: AppTheme.error),
             const SizedBox(width: 10),
-            Text(context.tr('Sign out'), style: TextStyle(color: AppTheme.error)),
+            Flexible(child: Text(context.tr('Sign out'), style: TextStyle(color: AppTheme.error))),
           ]),
         ),
       ],
@@ -642,7 +643,7 @@ class _UserMenu extends ConsumerWidget {
           radius: 16,
           backgroundColor: AppTheme.primarySoft,
           child: Text(_initials,
-              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primary)),
+              style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.primaryText)),
         ),
         const SizedBox(width: 10),
         Column(

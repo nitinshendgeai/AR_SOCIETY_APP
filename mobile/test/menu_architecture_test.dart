@@ -19,6 +19,11 @@ import 'package:ar_society_app/features/auth/presentation/providers/auth_provide
 import 'package:ar_society_app/features/notices/presentation/providers/notices_providers.dart';
 import 'package:ar_society_app/features/users/presentation/providers/user_providers.dart';
 import 'package:ar_society_app/features/visitor/presentation/providers/visitor_providers.dart';
+import 'package:ar_society_app/core/layout/phone_bottom_bar.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 
 // Form codes each seeded role is granted by default (mirrors FORM_ROLE_GRANTS in backend/app/core/rbac_seed.py).
 const _member = ['meetings', 'polls', 'documents', 'certificates', 'parcels', 'domestic_help', 'visitors', 'complaints', 'notices', 'amenities'];
@@ -213,7 +218,8 @@ void main() {
   });
 
   group('the sidebar', () {
-    Future<GoRouter> boot(WidgetTester t, UserEntity user, Set<String> granted, {String start = '/admin'}) async {
+    Future<GoRouter> boot(WidgetTester t, UserEntity user, Set<String> granted,
+        {String start = '/admin', ThemeData? theme, String language = 'en'}) async {
       t.view.physicalSize = const Size(1400, 1000);
       t.view.devicePixelRatio = 1.0;
       addTearDown(t.view.resetPhysicalSize);
@@ -235,7 +241,13 @@ void main() {
           pendingVisitorApprovalsProvider.overrideWith((ref) => Stream.value(const [])),
           activeAlertsProvider.overrideWith((ref) => Stream.value(const [])),
         ],
-        child: MaterialApp.router(theme: AppTheme.lightTheme, routerConfig: router),
+        child: MaterialApp.router(
+          theme: theme ?? AppTheme.lightTheme,
+          locale: Locale(language),
+          supportedLocales: kSupportedLocales,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          routerConfig: router,
+        ),
       ));
       await t.pumpAndSettle();
       return router;
@@ -274,10 +286,10 @@ void main() {
       expect(find.text('Users & Roles'), findsNothing);
     });
 
-    // The selected entry is drawn in the primary colour.
+    // The selected entry is drawn in the accent's text colour (primaryText, DD-015).
     bool selected(WidgetTester t, String label) {
       final text = t.widget<Text>(find.descendant(of: find.byType(ListView).first, matching: find.text(label)).first);
-      return text.style?.color == AppTheme.primary;
+      return text.style?.color == AppTheme.primaryText;
     }
 
     testWidgets('the current page is the selected entry; a page below it keeps its parent selected', (t) async {
@@ -372,11 +384,217 @@ void main() {
       expect(find.text('DuxOS'), findsOneWidget);
       expect(find.text('Collapse'), findsOneWidget);
     });
+
+    for (final look in AppLook.values) {
+      testWidgets('selected and hovered entries and the avatar initial are readable (${look.name})', (t) async {
+        AppTheme.look = look;
+        addTearDown(() => AppTheme.look = AppLook.light);
+        await boot(t, _user('Society Admin'), _admin, start: '/residents');
+
+        double entry(String label) {
+          final text = find.descendant(of: find.byType(ListView).first, matching: find.text(label)).first;
+          final fill = t.widget<Material>(find.ancestor(of: text, matching: find.byType(Material)).first).color!;
+          final under = Color.alphaBlend(fill, _onBackdrop(AppTheme.cardBg));
+          return _contrast(t.widget<Text>(text).style!.color!, under);
+        }
+
+        expect(entry('Residents'), greaterThanOrEqualTo(4.5));
+        final row = find.ancestor(of: find.descendant(of: find.byType(ListView).first, matching: find.text('Residents')), matching: find.byType(Row)).first;
+        expect(t.widget<Icon>(find.descendant(of: row, matching: find.byType(Icon))).color, AppTheme.primary);
+        if (look == AppLook.deck) expect(AppTheme.primaryText, AppTheme.primary, reason: 'the deck does not change');
+        final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+        await mouse.addPointer(location: Offset.zero);
+        addTearDown(mouse.removePointer);
+        await mouse.moveTo(t.getCenter(find.descendant(of: find.byType(ListView).first, matching: find.text('Tenants'))));
+        await t.pumpAndSettle();
+        expect(t.widget<Text>(find.text('Tenants')).style!.color, AppTheme.primaryText);
+        expect(entry('Tenants'), greaterThanOrEqualTo(4.5));
+
+        final avatar = t.widget<CircleAvatar>(find.byType(CircleAvatar));
+        final initial = (avatar.child! as Text).style!.color!;
+        expect(initial, AppTheme.primaryText);
+        expect(_contrast(initial, Color.alphaBlend(avatar.backgroundColor!, _onBackdrop(AppTheme.cardBg))), greaterThanOrEqualTo(4.5));
+      });
+
+      testWidgets('the phone "Dashboard" return strip is readable (${look.name})', (t) async {
+        AppTheme.look = look;
+        addTearDown(() => AppTheme.look = AppLook.light);
+        await boot(t, _user('Society Admin'), _admin, start: '/accounts/expenses');
+        t.view.physicalSize = const Size(390, 844);
+        await t.pumpAndSettle();
+        final text = find.text('Dashboard');
+        final color = t.widget<Text>(text).style!.color!;
+        expect(color, AppTheme.primaryText);
+        expect(_contrast(color, _onBackdrop(AppTheme.surface)), greaterThanOrEqualTo(4.5));
+        expect(t.widget<Icon>(find.byIcon(Icons.arrow_back_rounded)).color, AppTheme.primary);
+      });
+    }
+
+    testWidgets('1023 shows the phone frame; 1024 and 1440 the sidebar; the route and collapsed rail survive', (t) async {
+      final router = await boot(t, _user('Society Admin'), _admin, start: '/residents');
+      // A group the person opened stays open through a trip to the phone frame and back.
+      await t.tap(find.byKey(const Key('nav-group-Accounts & Financial Reports')));
+      await t.pumpAndSettle();
+      for (final width in [1023.0, 1024.0]) {
+        t.view.physicalSize = Size(width, 1000);
+        await t.pumpAndSettle();
+      }
+      expect(find.text('Accounts'), findsOneWidget);
+      await t.tap(find.text('Collapse'));
+      await t.pumpAndSettle();
+      for (final width in [1023.0, 1024.0, 1023.0, 1440.0]) {
+        t.view.physicalSize = Size(width, 1000);
+        await t.pumpAndSettle();
+        final phone = width < 1024;
+        expect(find.byType(PhoneBottomBar), phone ? findsOneWidget : findsNothing, reason: '$width');
+        expect(find.byType(CircleAvatar), phone ? findsNothing : findsOneWidget, reason: '$width');
+        if (!phone) expect(find.byTooltip('Residents'), findsOneWidget, reason: 'still a collapsed rail at $width');
+        expect(router.routeInformationProvider.value.uri.path, '/residents');
+        expect(t.takeException(), isNull, reason: '$width');
+      }
+    });
+
+    testWidgets('a platform admin on a phone gets no bottom bar (the console carries Sign out)', (t) async {
+      await boot(t, _user('Platform Admin', societyId: null), const {}, start: '/admin');
+      t.view.physicalSize = const Size(390, 844);
+      await t.pumpAndSettle();
+      expect(find.byType(PhoneBottomBar), findsNothing);
+    });
+
+    for (final look in AppLook.values) {
+    testWidgets('the account menu asks with the shared dialog: Cancel keeps the session, confirm signs out once (${look.name})', (t) async {
+      AppTheme.look = look;
+      addTearDown(() => AppTheme.look = AppLook.light);
+      await _loadAppFonts();
+      await boot(t, _user('Society Admin'), _admin, start: '/residents', theme: AppTheme.desktopTheme(AppTheme.lightTheme));
+      final auth = _SignedIn.last!;
+      Future<void> ask() async {
+        await t.tap(find.byType(CircleAvatar));
+        await t.pumpAndSettle();
+        await t.tap(find.text('Sign out'));
+        await t.pumpAndSettle();
+        expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('Sign out?')), findsOneWidget);
+        expect(find.text('You will be returned to the login screen.'), findsOneWidget);
+        expect(find.widgetWithText(FilledButton, 'Sign out'), findsOneWidget);
+      }
+
+      await ask();
+      await t.tap(find.text('Cancel'));
+      await t.pumpAndSettle();
+      expect(auth.logouts, 0);
+      await ask();
+      await t.tap(find.widgetWithText(FilledButton, 'Sign out'));
+      await t.pumpAndSettle();
+      expect(auth.logouts, 1);
+    });
+    }
+
+    // Every role home, inside the real shell at phone width: the bar (and so More) is there (AC-7).
+    testWidgets('every role home shows the phone bar inside the shell', (t) async {
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+      for (final role in [
+        'Society Admin', 'Committee Member', 'Manager', 'Security Supervisor', 'Housekeeping Supervisor', 'Security Staff',
+        'Resident', 'Accounts Entry',
+      ]) {
+        t.view.physicalSize = const Size(390, 844);
+        final user = _user(role);
+        final router = GoRouter(initialLocation: userRoleHome(user), routes: [
+          ShellRoute(
+            builder: (_, state, child) => AppShell(location: state.uri.path, child: child),
+            routes: [GoRoute(path: userRoleHome(user), builder: (_, __) => const SizedBox())],
+          ),
+        ]);
+        await t.pumpWidget(const SizedBox());
+        await t.pumpWidget(ProviderScope(
+          overrides: [
+            authProvider.overrideWith((ref) => _SignedIn(ref, user)),
+            myFormCodesProvider.overrideWith((ref) async => _resident.toList()),
+            pendingVisitorApprovalsProvider.overrideWith((ref) => Stream.value(const [])),
+            activeAlertsProvider.overrideWith((ref) => Stream.value(const [])),
+          ],
+          child: MaterialApp.router(theme: AppTheme.lightTheme, routerConfig: router),
+        ));
+        await t.pumpAndSettle();
+        expect(find.byType(PhoneBottomBar), findsOneWidget, reason: role);
+      }
+    });
+
+    // The account menu's rows with the fonts and theme the app ships, at normal and enlarged text.
+    for (final look in AppLook.values) {
+      for (final language in ['en', 'hi', 'mr']) {
+        testWidgets('the account menu rows wrap instead of overflowing, 1.0 to 2.0 text ($language, ${look.name})', (t) async {
+          AppTheme.look = look;
+          addTearDown(() => AppTheme.look = AppLook.light);
+          addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+          await _loadAppFonts();
+          const user = UserEntity(
+            id: 'u', email: 'a.very.long.address@example-society.org', fullName: 'A B', roles: ['Society Admin'], societyId: 's1',
+            termsAccepted: true,
+            societies: [
+              SocietyChoice(societyId: 's1', societyName: 'Green Park CHS', current: true),
+              SocietyChoice(societyId: 's2', societyName: 'Other Society'),
+            ],
+          );
+          for (final scale in [1.0, 1.3, 1.6, 2.0]) {
+            t.platformDispatcher.textScaleFactorTestValue = scale;
+            final errors = <String>[];
+            final report = FlutterError.onError;
+            FlutterError.onError = (d) => errors.add(d.toString());
+            try {
+              await t.pumpWidget(const SizedBox());
+              await boot(t, user, _admin, start: '/residents', theme: AppTheme.desktopTheme(AppTheme.lightTheme), language: language);
+              // Outside the menu, the top bar and brand block have fixed heights that 2.0 text outgrows (recorded in
+              // Phase 4 §11.5, not changed here).
+              if (scale < 2.0) expect(errors.length, 0, reason: 'shell at x$scale: $errors');
+              errors.clear();
+              await t.tap(find.byType(CircleAvatar));
+              await t.pumpAndSettle();
+            } finally {
+              FlutterError.onError = report;
+            }
+            expect(errors.where((e) => e.contains('overflowed')).toList(), isEmpty, reason: 'menu at x$scale');
+            for (final english in ['Switch society', 'Language', 'Appearance', 'Help', 'Signed-in devices', 'Sign out']) {
+              final label = find.text(translate(english, language));
+              final item = find.ancestor(of: label, matching: find.byType(PopupMenuItem<String>));
+              expect(t.getRect(label).right, lessThanOrEqualTo(t.getRect(item).right), reason: '$english at x$scale');
+            }
+          }
+        });
+      }
+    }
   });
 }
 
 class _SignedIn extends AuthNotifier {
+  static _SignedIn? last;
+  int logouts = 0;
   _SignedIn(Ref ref, UserEntity user) : super(AuthRepository(remote: AuthRemoteDataSource(dio: Dio())), ref) {
     state = AuthAuthenticated(user);
+    last = this;
+  }
+  @override
+  Future<void> logout() async => logouts++;
+}
+
+double _contrast(Color a, Color b) {
+  final x = a.computeLuminance(), y = b.computeLuminance();
+  return (x > y ? x + 0.05 : y + 0.05) / (x > y ? y + 0.05 : x + 0.05);
+}
+
+/// What shows where a (possibly translucent) surface sits on the deck's backdrop; an opaque Light surface is itself.
+Color _onBackdrop(Color c) => Color.alphaBlend(c, AppTheme.isDeck ? const Color(0xFF03050C) : AppTheme.cardBg);
+
+/// The fonts the app ships. The test font draws every letter as a wide square, so widths measured with it mean nothing.
+Future<void> _loadAppFonts() async {
+  for (final (family, files) in [
+    ('Inter', ['Inter-Variable']),
+    ('NotoSansDevanagari', ['NotoSansDevanagari-Regular', 'NotoSansDevanagari-SemiBold']),
+  ]) {
+    final loader = FontLoader(family);
+    for (final name in files) {
+      loader.addFont(Future.value(ByteData.sublistView(File('assets/fonts/$name.ttf').readAsBytesSync())));
+    }
+    await loader.load();
   }
 }

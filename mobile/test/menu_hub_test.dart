@@ -9,10 +9,12 @@ import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/domain/entities/user_entity.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/users/presentation/providers/user_providers.dart' show myFormCodesProvider;
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 
 const _admin = UserEntity(id: 'a', email: 'a@t.com', fullName: 'Admin', roles: ['Society Admin'], societyId: 's1');
 
-Widget _app(String slug, Future<List<String>> Function() grants, {List<String>? visited}) {
+Widget _app(String slug, Future<List<String>> Function() grants, {List<String>? visited, String language = 'en'}) {
   final router = GoRouter(routes: [
     GoRoute(path: '/', builder: (_, __) => MenuHubScreen(slug: slug)),
     GoRoute(
@@ -28,7 +30,13 @@ Widget _app(String slug, Future<List<String>> Function() grants, {List<String>? 
       currentUserProvider.overrideWithValue(_admin),
       myFormCodesProvider.overrideWith((ref) => grants()),
     ],
-    child: MaterialApp.router(theme: AppTheme.lightTheme, routerConfig: router),
+    child: MaterialApp.router(
+      theme: AppTheme.lightTheme,
+      locale: Locale(language),
+      supportedLocales: kSupportedLocales,
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
+      routerConfig: router,
+    ),
   );
 }
 
@@ -134,4 +142,21 @@ void main() {
       expect(find.text('Residents'), findsOneWidget);
     });
   });
+
+  for (final language in ['hi', 'mr']) {
+    testWidgets('the empty, denied and fallback-title texts are in $language', (t) async {
+      await t.pumpWidget(_app('finance', () async => ['visitors'], language: language));
+      await t.pumpAndSettle();
+      expect(find.text(translate('Nothing here for your role', language)), findsOneWidget);
+      expect(find.text(translate('Ask the society office if you need access to more screens', language)), findsOneWidget);
+      expect(find.text('Nothing here for your role'), findsNothing);
+
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(_app('bogus', () async => ['residents'], language: language));
+      await t.pumpAndSettle();
+      expect(find.text(translate('Screens', language)), findsOneWidget);
+      expect(find.text(translate('Nothing here', language)), findsOneWidget);
+      expect(find.text('Screens'), findsNothing);
+    });
+  }
 }

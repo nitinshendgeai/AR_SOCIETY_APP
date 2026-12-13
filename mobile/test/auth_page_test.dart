@@ -77,4 +77,15 @@ void main() {
     expect(find.text('step one'), findsOneWidget);
     expect(tester.getSize(find.byType(PageView)).height, greaterThan(300));
   });
+
+  for (final width in [1023.5, 1024.0]) {
+    testWidgets('the brand panel appears from 1024 ($width)', (tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_page());
+      await tester.pumpAndSettle();
+      expect(find.text('Everything your society runs on, in one place.'), width >= 1024 ? findsOneWidget : findsNothing);
+    });
+  }
 }

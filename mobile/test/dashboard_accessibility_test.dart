@@ -181,4 +181,20 @@ void main() {
       });
     }
   });
+
+  group('phone header', () {
+    tearDown(() => AppTheme.look = AppLook.light);
+    for (final look in AppLook.values) {
+      testWidgets('announces the page title and offers no header button (${look.name})', (t) async {
+        AppTheme.look = look;
+        _size(t);
+        final h = t.ensureSemantics();
+        await t.pumpWidget(_app(const ResidentDashboardScreen(), _user('Resident'), _resident()));
+        await _settle(t);
+        expect(find.descendant(of: find.byType(AppBar), matching: find.byType(IconButton)), findsNothing);
+        expect(find.bySemanticsLabel('Sign out'), findsNothing);
+        h.dispose();
+      });
+    }
+  });
 }

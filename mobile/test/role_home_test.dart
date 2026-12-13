@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:ar_society_app/core/router/app_router.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/domain/entities/user_entity.dart';
@@ -9,6 +10,13 @@ import 'package:ar_society_app/features/staff/presentation/providers/staff_provi
 import 'package:ar_society_app/features/staff/presentation/screens/staff_home_screen.dart';
 import 'package:ar_society_app/features/users/presentation/providers/user_providers.dart';
 import 'package:ar_society_app/features/dashboard/role_dashboards.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
+import 'dart:io';
+import 'package:flutter/services.dart';
+import 'package:dio/dio.dart';
+import 'package:ar_society_app/features/auth/data/datasources/auth_remote_datasource.dart';
+import 'package:ar_society_app/features/auth/data/repositories/auth_repository.dart';
 
 UserEntity _u(List<String> roles, {String? societyId = 's1', List<String>? services}) => UserEntity(
       id: 'u1', email: 'u@example.com', fullName: 'Test User', roles: roles, societyId: societyId, enabledServices: services);
@@ -167,4 +175,94 @@ void main() {
       expect(find.text('Assign Duty'), findsNothing);
     });
   });
+
+  group('Staff Portal sign out (phone header)', () {
+    tearDown(() => AppTheme.look = AppLook.light);
+
+    Future<_Signouts> open(WidgetTester t, {String language = 'en', double width = 420}) async {
+      t.view.physicalSize = Size(width, 2400);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+      final user = _u(['Security Staff']);
+      // The shipped fonts: the test font's square letters are not the widths the app draws.
+      await _loadAppFonts();
+      final auth = _Signouts();
+      await t.pumpWidget(ProviderScope(
+        overrides: [
+          authProvider.overrideWith((ref) => _CountingAuth(ref, user, auth)),
+          myFormCodesProvider.overrideWith((ref) async => const []),
+          currentStaffProvider.overrideWith((ref) async => null),
+        ],
+        // AppPage's desktop header asks the router whether it can go back.
+        child: MaterialApp.router(
+          theme: AppTheme.lightTheme,
+          locale: Locale(language),
+          supportedLocales: kSupportedLocales,
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          routerConfig: GoRouter(routes: [GoRoute(path: '/', builder: (_, __) => const StaffHomeScreen())]),
+        ),
+      ));
+      await t.pump();
+      return auth;
+    }
+
+    for (final look in AppLook.values) {
+      for (final language in ['en', 'hi', 'mr']) {
+        testWidgets('translated tooltip and shared dialog ($language, ${look.name})', (t) async {
+          AppTheme.look = look;
+          final auth = await open(t, language: language);
+          final icon = find.byTooltip(translate('Sign out', language));
+          expect(icon, findsOneWidget);
+          await t.tap(icon);
+          await t.pumpAndSettle();
+          expect(find.text(translate('Sign out?', language)), findsOneWidget);
+          await t.tap(find.text(translate('Cancel', language)));
+          await t.pumpAndSettle();
+          expect(auth.logouts, 0);
+          await t.tap(icon);
+          await t.pumpAndSettle();
+          await t.tap(find.widgetWithText(FilledButton, translate('Sign out', language)));
+          await t.pumpAndSettle();
+          expect(auth.logouts, 1);
+        });
+      }
+    }
+
+    testWidgets('the icon is there at 1023 and left to the account menu from 1024', (t) async {
+      await open(t, width: 1023);
+      expect(find.byTooltip('Sign out'), findsOneWidget);
+      for (final width in [1024.0, 1440.0]) {
+        t.view.physicalSize = Size(width, 2400);
+        await t.pump();
+        expect(find.byTooltip('Sign out'), findsNothing, reason: '$width');
+      }
+    });
+  });
+}
+
+/// A signed-in session that only counts sign-outs: nothing is sent anywhere.
+class _Signouts {
+  int logouts = 0;
+}
+
+class _CountingAuth extends AuthNotifier {
+  final _Signouts count;
+  _CountingAuth(Ref ref, UserEntity user, this.count) : super(AuthRepository(remote: AuthRemoteDataSource(dio: Dio())), ref) {
+    state = AuthAuthenticated(user);
+  }
+  @override
+  Future<void> logout() async => count.logouts++;
+}
+
+Future<void> _loadAppFonts() async {
+  for (final (family, files) in [
+    ('Inter', ['Inter-Variable']),
+    ('NotoSansDevanagari', ['NotoSansDevanagari-Regular', 'NotoSansDevanagari-SemiBold']),
+  ]) {
+    final loader = FontLoader(family);
+    for (final name in files) {
+      loader.addFont(Future.value(ByteData.sublistView(File('assets/fonts/$name.ttf').readAsBytesSync())));
+    }
+    await loader.load();
+  }
 }

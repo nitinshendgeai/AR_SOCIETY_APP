@@ -21,6 +21,11 @@ import 'package:ar_society_app/features/staff/presentation/providers/staff_provi
 import 'package:ar_society_app/features/users/presentation/providers/user_providers.dart';
 import 'package:ar_society_app/features/visitor/domain/entities/visitor_entities.dart';
 import 'package:ar_society_app/features/visitor/presentation/providers/visitor_providers.dart';
+import 'package:ar_society_app/features/auth/data/datasources/auth_remote_datasource.dart';
+import 'package:ar_society_app/features/auth/data/repositories/auth_repository.dart';
+import 'package:ar_society_app/shared/widgets/dux_logo.dart';
+import 'dart:io';
+import 'package:flutter/services.dart';
 
 /// The rule under test: a number on a dashboard comes from the server. While the request is loading the card
 /// says so, and if it failed the card says that and offers a retry. It is never drawn as 0 - a real 0 is still shown.
@@ -423,4 +428,145 @@ void main() {
       expect(find.text('This could not be loaded just now.'), findsOneWidget);
     });
   });
+
+  group('dashboard headers carry the title only', () {
+    tearDown(() => AppTheme.look = AppLook.light);
+    const dashboards = <(String, Widget, String, String)>[
+      ('admin', AdminDashboardScreen(), 'Society Admin', 'Society Overview'),
+      ('committee', CommitteeDashboardScreen(), 'Committee Member', 'Committee Dashboard'),
+      ('security', SecurityDashboardScreen(), 'Security Staff', 'Security Supervisor'),
+      ('resident', ResidentDashboardScreen(), 'Resident', 'Resident Dashboard'),
+      ('office', OfficeDashboardScreen(), 'Accounts Entry', 'Home'),
+      ('manager', ManagerDashboardScreen(), 'Manager', 'Manager Dashboard'),
+      ('supervisor', SupervisorDashboardScreen(), 'Security Supervisor', 'Security Supervisor'),
+    ];
+    for (final look in AppLook.values) {
+      for (final (name, screen, role, title) in dashboards) {
+        testWidgets('$name: no wordmark and no sign-out at 390, 1023, 1024 and 1440 (${look.name})', (t) async {
+          AppTheme.look = look;
+          t.view.devicePixelRatio = 1.0;
+          addTearDown(t.view.reset);
+          for (final width in [390.0, 1023.0, 1024.0, 1440.0]) {
+            t.view.physicalSize = Size(width, 3200);
+            await t.pumpWidget(_app(screen, _user(role, societyId: null), const []));
+            await _settle(t);
+            expect(find.byType(DuxWordmark), findsNothing, reason: '$width');
+            expect(find.byTooltip('Sign out'), findsNothing, reason: '$width');
+            if (width < 1024) {
+              // Scoped to the app bar: a "Check Out" action further down uses the same icon.
+              expect(find.descendant(of: find.byType(AppBar), matching: find.byIcon(Icons.logout_rounded)), findsNothing);
+              expect(find.descendant(of: find.byType(AppBar), matching: find.byType(IconButton)), findsNothing);
+              expect(find.descendant(of: find.byType(AppBar), matching: find.text(title)), findsOneWidget);
+            }
+          }
+        });
+      }
+    }
+  });
+
+  group('Platform console sign out (phone account menu)', () {
+    tearDown(() => AppTheme.look = AppLook.light);
+    for (final look in AppLook.values) {
+      testWidgets('asks with the shared dialog and signs out once (${look.name})', (t) async {
+        AppTheme.look = look;
+        _tall(t);
+        final user = _user('Platform Admin', societyId: null);
+        final auth = _Signouts();
+        await t.pumpWidget(_app(const PlatformConsoleScreen(), user, [
+          authProvider.overrideWith((ref) => _CountingAuth(ref, user, auth)),
+          platformStatsProvider.overrideWith((ref) async => throw Exception('offline')),
+          platformSocietiesProvider.overrideWith((ref, q) async => const <PlatformSociety>[]),
+          platformActivityProvider.overrideWith((ref) async => const <PlatformEvent>[]),
+        ]));
+        await _settle(t);
+
+        Future<void> ask() async {
+          await t.tap(find.byTooltip('Account'));
+          await t.pumpAndSettle();
+          await t.tap(find.text('Sign out'));
+          await t.pumpAndSettle();
+          expect(find.text('Sign out?'), findsOneWidget);
+          expect(find.widgetWithText(FilledButton, 'Sign out'), findsOneWidget);
+        }
+
+        await ask();
+        await t.tap(find.text('Cancel'));
+        await t.pumpAndSettle();
+        expect(auth.logouts, 0);
+        await ask();
+        await t.tap(find.widgetWithText(FilledButton, 'Sign out'));
+        await t.pumpAndSettle();
+        expect(auth.logouts, 1);
+      });
+
+      testWidgets('its account menu rows wrap instead of overflowing, 1.0 to 2.0 text (${look.name})', (t) async {
+        AppTheme.look = look;
+        await _loadAppFonts();
+        t.view.physicalSize = const Size(390, 1600);
+        t.view.devicePixelRatio = 1.0;
+        addTearDown(t.view.reset);
+        final user = _user('Platform Admin', societyId: null);
+        for (final scale in [1.0, 1.3, 1.6, 2.0]) {
+          final errors = <String>[];
+          final report = FlutterError.onError;
+          FlutterError.onError = (d) => errors.add(d.toString());
+          try {
+            await t.pumpWidget(const SizedBox());
+            await t.pumpWidget(ProviderScope(
+              overrides: [
+                currentUserProvider.overrideWithValue(user),
+                platformStatsProvider.overrideWith((ref) async => throw Exception('offline')),
+                platformSocietiesProvider.overrideWith((ref, q) async => const <PlatformSociety>[]),
+                platformActivityProvider.overrideWith((ref) async => const <PlatformEvent>[]),
+              ],
+              child: MaterialApp(
+                theme: AppTheme.lightTheme,
+                builder: (c, child) => MediaQuery(data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(scale)), child: child!),
+                home: const PlatformConsoleScreen(),
+              ),
+            ));
+            await _settle(t);
+            errors.clear(); // only the menu is judged here
+            await t.tap(find.byTooltip('Account'));
+            await t.pumpAndSettle();
+          } finally {
+            FlutterError.onError = report;
+          }
+          expect(errors.where((e) => e.contains('overflowed')).toList(), isEmpty, reason: 'menu at x$scale');
+          for (final label in ['Language', 'Appearance', 'Signed-in devices', 'Sign out']) {
+            final item = find.ancestor(of: find.text(label), matching: find.byType(PopupMenuItem<String>));
+            expect(t.getRect(find.text(label)).right, lessThanOrEqualTo(t.getRect(item).right), reason: '$label at x$scale');
+          }
+        }
+      });
+    }
+  });
+}
+
+/// A signed-in session that only counts sign-outs: nothing is sent anywhere.
+class _Signouts {
+  int logouts = 0;
+}
+
+class _CountingAuth extends AuthNotifier {
+  final _Signouts count;
+  _CountingAuth(Ref ref, UserEntity user, this.count) : super(AuthRepository(remote: AuthRemoteDataSource(dio: Dio())), ref) {
+    state = AuthAuthenticated(user);
+  }
+  @override
+  Future<void> logout() async => count.logouts++;
+}
+
+/// The fonts the app ships. The test font draws every letter as a wide square, so widths measured with it mean nothing.
+Future<void> _loadAppFonts() async {
+  for (final (family, files) in [
+    ('Inter', ['Inter-Variable']),
+    ('NotoSansDevanagari', ['NotoSansDevanagari-Regular', 'NotoSansDevanagari-SemiBold']),
+  ]) {
+    final loader = FontLoader(family);
+    for (final name in files) {
+      loader.addFont(Future.value(ByteData.sublistView(File('assets/fonts/$name.ttf').readAsBytesSync())));
+    }
+    await loader.load();
+  }
 }

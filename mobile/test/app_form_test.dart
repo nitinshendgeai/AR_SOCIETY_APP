@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart' show HeaderActionButton;
 import 'package:ar_society_app/shared/widgets/app_form.dart';
@@ -134,4 +135,69 @@ void _appPageEdgesTest(String name, Size size) {
 void appPageEdgeTests() {
   _appPageEdgesTest('1280 wide', const Size(1280, 800));
   _appPageEdgesTest('2560 wide, content column centred', const Size(2560, 1300));
+
+  for (final width in [1023.5, 1024.0]) {
+    testWidgets('pages, sheets and header buttons take the ${width < 1024 ? 'phone' : 'desktop'} profile at $width', (t) async {
+      t.view.physicalSize = Size(width, 900);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final desktop = width >= 1024;
+      Future<void> pump(Widget home) async {
+        await t.pumpWidget(const SizedBox());
+        final router = GoRouter(routes: [GoRoute(path: '/', builder: (_, __) => home)]);
+        await t.pumpWidget(MaterialApp.router(theme: AppTheme.lightTheme, routerConfig: router));
+        await t.pumpAndSettle();
+      }
+
+      await pump(const AppPage(title: 'Page', body: SizedBox()));
+      expect(find.byType(AppBar), desktop ? findsNothing : findsOneWidget);
+
+      await pump(const AppFormPage(title: 'Form', submitLabel: 'Save', onSubmit: null, children: [Text('body')]));
+      expect(find.byType(AppBar), desktop ? findsNothing : findsOneWidget);
+
+      await pump(const Scaffold(body: AppSheetFrame(title: 'Sheet', child: Text('body'))));
+      final sheetPadding = desktop ? const EdgeInsets.fromLTRB(28, 24, 64, 16) : const EdgeInsets.fromLTRB(20, 6, 20, 16);
+      expect(find.byWidgetPredicate((w) => w is Padding && w.padding == sheetPadding), findsOneWidget);
+
+      await pump(const Scaffold(body: SettingsColumn(children: [Text('setting')])));
+      final gutter = desktop ? 32.0 : 16.0;
+      expect(t.widget<SingleChildScrollView>(find.byType(SingleChildScrollView)).padding,
+          EdgeInsets.fromLTRB(gutter, 20, gutter, 32));
+
+      await pump(const Scaffold(body: HeaderActionButton(icon: Icons.add, label: 'Add')));
+      final edge = EdgeInsets.only(left: 8, right: desktop ? 0 : 24);
+      expect(find.byWidgetPredicate((w) => w is Padding && w.padding == edge), findsOneWidget);
+    });
+  }
+
+  testWidgets('a form section in a 520 panel puts its heading above the fields even on a 1440 window', (t) async {
+    t.view.physicalSize = const Size(1440, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(MaterialApp(
+      theme: AppTheme.lightTheme,
+      home: const Scaffold(
+        body: Center(child: SizedBox(width: 520, child: FormSection(title: 'Heading', children: [Text('field')]))),
+      ),
+    ));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.text('Heading')).dy, lessThan(t.getTopLeft(find.text('field')).dy));
+    expect((t.getTopLeft(find.text('field')).dx - t.getTopLeft(find.text('Heading')).dx).abs(), lessThan(100));
+  });
+
+  testWidgets('a form grid in a narrow panel stacks its fields even on a 1440 window', (t) async {
+    t.view.physicalSize = const Size(1440, 900);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    for (final (panel, sameRow) in [(520.0, true), (519.0, false)]) {
+      await t.pumpWidget(MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: Scaffold(
+          body: Center(child: SizedBox(width: panel, child: const FormGrid(children: [Text('first'), Text('second')]))),
+        ),
+      ));
+      await t.pumpAndSettle();
+      expect(t.getTopLeft(find.text('first')).dy == t.getTopLeft(find.text('second')).dy, sameRow, reason: '$panel');
+    }
+  });
 }

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
-import 'package:ar_society_app/core/layout/app_shell.dart' show kDesktopBreakpoint;
+import 'package:ar_society_app/core/layout/app_shell.dart' show isDesktopLayout;
 import 'package:ar_society_app/core/motion/motion.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/core/theme/design_tokens.dart';
@@ -76,7 +76,7 @@ class AppFormPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final desktop = MediaQuery.sizeOf(context).width >= kDesktopBreakpoint;
+    final desktop = isDesktopLayout(context);
     final gutter = desktop ? 32.0 : 16.0;
     void back() => onCancel != null ? onCancel!() : (context.canPop() ? context.pop() : Navigator.maybePop(context));
 
@@ -544,7 +544,7 @@ class AppSheetFrame extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final desktop = MediaQuery.sizeOf(context).width >= kDesktopBreakpoint;
+    final desktop = isDesktopLayout(context);
     final header = Padding(
       // On a computer the panel's close button sits at the right.
       padding: EdgeInsets.fromLTRB(desktop ? 28 : 20, desktop ? 24 : 6, desktop ? 64 : 20, 16),
@@ -698,7 +698,7 @@ class SettingsColumn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final desktop = MediaQuery.sizeOf(context).width >= kDesktopBreakpoint;
+    final desktop = isDesktopLayout(context);
     final gutter = desktop ? 32.0 : 16.0;
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(gutter, 20, gutter, 32),
@@ -808,7 +808,7 @@ class AppPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final desktop = MediaQuery.sizeOf(context).width >= kDesktopBreakpoint;
+    final desktop = isDesktopLayout(context);
     final skin = AppPageSkin.maybeOf(context);
     if (!desktop) {
       return Scaffold(

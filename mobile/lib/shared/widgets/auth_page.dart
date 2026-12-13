@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:ar_society_app/shared/widgets/dux_logo.dart';
 import 'package:ar_society_app/core/config/env.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
-import 'package:ar_society_app/core/layout/app_shell.dart' show kDesktopBreakpoint;
+import 'package:ar_society_app/core/layout/app_shell.dart' show isDesktopLayout;
 import 'package:ar_society_app/core/motion/motion.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/shared/widgets/premium.dart';
@@ -43,7 +43,7 @@ class AuthPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final desktop = MediaQuery.sizeOf(context).width >= kDesktopBreakpoint;
+    final desktop = isDesktopLayout(context);
     return Scaffold(
       backgroundColor: desktop ? AppTheme.cardBg : AppTheme.surface,
       body: desktop ? _desktop(context) : _phone(context),

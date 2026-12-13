@@ -1,9 +1,10 @@
 # Phase 4 — Responsive navigation
 
-**Status (2026-12-12): Design direction approved; implementation NOT APPROVED.** (Design direction = decisions 1–10, §9.1.)
-The implementation checklist (§10) is **NOT APPROVED**. No application code, test, translation, route, permission or token has been
-changed by this phase; this branch (`ui-ux/phase-4-responsive-navigation`) holds documentation only. Phase 3 is merged (PR #386,
-merge commit `4dfeb4abd0a573fef40b589b53580b04f9593c2d`).
+**Status (2026-12-13): implementation checklist approved; implementation completed on `ui-ux/phase-4-responsive-navigation`, awaiting review.**
+The implementation is not committed, pushed, merged or deployed. Results: §11. Design direction = decisions 1–10 (§9.1), approved
+2026-12-12; the §10 checklist was approved separately on 2026-12-13. §2 to §8 describe the code and the plan as they stood before
+implementation (baseline below). R-1 (§9.3) is still not approved. Phase 3 is merged (PR #386, merge commit
+`4dfeb4abd0a573fef40b589b53580b04f9593c2d`).
 
 **Baseline inspected:** `main` at `4dfeb4ab`, clean working tree, 2026-12-12. This is the single final version of the proposal; it
 incorporates the user's approved design direction (decisions 1–10) and supersedes the earlier open-question draft.
@@ -239,7 +240,7 @@ for later phases, not an edit to feature files now.
 
 ---
 
-## §4. Proposed changes (each maps to a finding and an approved decision) — checklist NOT APPROVED
+## §4. Proposed changes (each maps to a finding and an approved decision)
 
 | ID | Change | Finding | Decision | Profile |
 |---|---|---|---|---|
@@ -287,7 +288,7 @@ each is added to `translations.dart` under a `// DRAFT: needs native review (DD-
 
 ---
 
-## §5. File-level scope (approved direction; NOT approved for implementation)
+## §5. File-level scope
 
 | # | File | Change | Finding |
 |---|---|---|---|
@@ -303,8 +304,9 @@ each is added to `translations.dart` under a `// DRAFT: needs native review (DD-
 
 **Tests (extend existing files):** `phone_bottom_bar_test.dart`, `menu_architecture_test.dart` (one assertion change, §6.3), `role_menu_visibility_test.dart`,
 `dashboard_accessibility_test.dart`, `dashboard_states_test.dart`, `phone_bar_layout_test.dart`, `localization_test.dart`, `shared_widgets_translate_test.dart`,
-`menu_hub_test.dart`, `app_form_test.dart`; Staff Home and Platform Console cases go into the existing files that already host their screens
-(`dashboard_states_test.dart` has a Platform console group); a new test file would need your approval.
+`menu_hub_test.dart`, `app_form_test.dart`, `mobile/test/role_home_test.dart` (Staff Home tests: this file pumps `StaffHomeScreen`),
+`mobile/test/auth_page_test.dart` (`AuthPage` breakpoint tests at 1023.5 and 1024, required by AC-15); Platform Console cases go into
+`dashboard_states_test.dart` (it has a Platform console group); a new test file would need your approval.
 
 **Unchanged by design:** `app_menu.dart`, `route_access.dart`, `app_router.dart`, `edition.dart`, `main.dart`, `app_theme.dart`,
 `design_tokens.dart`, `premium.dart`, `menu_hub_screen.dart` (its strings reach `tr` through `AppPage`/`AppEmptyState`), `society_settings_screen.dart`, auth and
@@ -323,7 +325,7 @@ production data. Both looks: `AppTheme.look = AppLook.deck`, reset in `tearDown`
 |---|---|---|
 | Shared sign-out (A1) | `phone_bottom_bar_test.dart`: More → Sign out | Dialog shows title, body, Cancel, Sign out; Cancel keeps the session and does not call `logout`; confirm calls `logout` once |
 | | `menu_architecture_test.dart` desktop harness (1400): account menu → Sign out | The same dialog and outcomes, through one shared finder helper so any difference fails |
-| | Staff Home (phone width): header icon → same dialog; at 1440 the icon is absent | Same dialog and outcomes; tooltip is translated |
+| | `role_home_test.dart`, Staff Home (phone width): header sign-out icon → same shared confirmation dialog, translated tooltip; at 1440 the icon is absent | Same dialog and outcomes; tooltip is translated |
 | | Platform Console: phone account menu → Sign out | Same dialog and outcomes |
 | Header (A2) | `dashboard_accessibility_test.dart` / `dashboard_states_test.dart` at 390, 1023, 1024, 1440 | No sign-out button and no `DuxWordmark` in the app bar of each `_DashboardShell` dashboard (finder scoped to the `AppBar`; the Check Out chip's `logout_rounded` must not count); the title is present; sidebar wordmark present at ≥ 1024 (`menu_architecture_test.dart:308-337`); More sheet wordmark present (`phone_bottom_bar_test.dart:182`) |
 | Safety (A2) | `phone_bottom_bar_test.dart`, table-driven | For resident, security, field staff, security supervisor, committee, manager, admin and office home: `showsPhoneBar(tabs, menu, userRoleHome(user))` is true. Platform admin: no bar, console account menu offers Sign out |
@@ -411,7 +413,7 @@ production data. Both looks: `AppTheme.look = AppLook.deck`, reset in `tearDown`
 
 ## §9. Approved design direction, open item and recommendation
 
-### §9.1 The user's decisions (2026-12-12): design direction approved, implementation not approved
+### §9.1 The user's decisions (2026-12-12): design direction approved; implementation approved 2026-12-13 (§10)
 
 | # | Decision | Where it is in this proposal |
 |---|---|---|
@@ -450,26 +452,94 @@ Decision 2 deliberately leaves Staff Home with an exit icon that the other phone
 
 ---
 
-## §10. Implementation checklist — **NOT APPROVED**
+## §10. Implementation checklist — **APPROVED 2026-12-13; items 1–12 done (§11)**
 
-Nothing below may be started until you approve this checklist in the conversation. The approval of the design direction in §9.1 is not
-approval of this checklist, and neither is approval of any single item.
+Approved by the user in the conversation on 2026-12-13, separately from the design direction in §9.1.
 
-- [ ] 1. `sign_out.dart`: translate the four strings (P1)
-- [ ] 2. `translations.dart`: six draft entries under the DD-008 review comment (§4.2)
-- [ ] 3. `role_dashboards.dart`: delete `_confirmLogout`; remove the phone header wordmark and sign-out icon; drop unused imports (P2, P3)
-- [ ] 4. `app_sheet.dart`: translated close tooltip (P4)
-- [ ] 5. `phone_bottom_bar.dart`: label on `labelSmall` with `primaryText`; the other three literals to roles; More-sheet accents and Sign out tile (P5, P6, P10)
-- [ ] 6. `app_shell.dart`: three text colours to `primaryText` (P9)
-- [ ] 7. `staff_home_screen.dart`, `platform_console_screen.dart`: shared dialog; Staff Home keeps its icon (P7)
-- [ ] 8. `app_form.dart` (4), `app_data_table.dart` (1), `auth_page.dart` (1): `isDesktopLayout` (P8)
-- [ ] 9. Extend the tests in §6.1; change the one assertion in §6.3; remove or weaken none
-- [ ] 10. `flutter analyze --no-fatal-infos` (read warnings, not only the count), `flutter test`, `flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1`, `git diff --check`; restore the files the Flutter tools rewrite (`analysis_options.yaml`, `GeneratedPluginRegistrant.java`)
-- [ ] 11. Results section (§11), `PROJECT_STATUS.md`, `MOBILE_DESIGN_SYSTEM.md` navigation row and type-role note (`responsive-guidelines.md` only if R-1 is separately approved)
-- [ ] 12. Stop. Commit, push, PR, merge and deployment are separate instructions; Phase 5 does not start on its own
+- [x] 1. `sign_out.dart`: translate the four strings (P1)
+- [x] 2. `translations.dart`: six draft entries under the DD-008 review comment (§4.2)
+- [x] 3. `role_dashboards.dart`: delete `_confirmLogout`; remove the phone header wordmark and sign-out icon; drop unused imports (P2, P3)
+- [x] 4. `app_sheet.dart`: translated close tooltip (P4)
+- [x] 5. `phone_bottom_bar.dart`: label on `labelSmall` with `primaryText`; the other three literals to roles; More-sheet accents and Sign out tile (P5, P6, P10)
+- [x] 6. `app_shell.dart`: three text colours to `primaryText` (P9)
+- [x] 7. `staff_home_screen.dart`, `platform_console_screen.dart`: shared dialog; Staff Home keeps its icon, with its tooltip translated through `Sign out` (P7)
+- [x] 8. `app_form.dart` (4), `app_data_table.dart` (1), `auth_page.dart` (1): `isDesktopLayout` (P8)
+- [x] 9. Extend the tests in §6.1; change the one assertion in §6.3; remove or weaken none
+- [x] 10. `flutter analyze --no-fatal-infos` (read warnings, not only the count), `flutter test`, `flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1`, `git diff --check`; restore the files the Flutter tools rewrite (`analysis_options.yaml`, `GeneratedPluginRegistrant.java`)
+- [x] 11. Results section (§11), `PROJECT_STATUS.md`, `MOBILE_DESIGN_SYSTEM.md` navigation row and type-role note (`responsive-guidelines.md` only if R-1 is separately approved)
+- [x] 12. Stop. Commit, push, PR, merge and deployment are separate instructions; Phase 5 does not start on its own
 
 ---
 
-## §11. Results
+## §11. Results (2026-12-13, updated after the targeted and final reviews the same day)
 
-Not started. This section is filled in after implementation, per the approval workflow.
+**Open: AC-9 and AC-20 are not met.** One tab label wraps on a 390 px phone and two tests fail on it (§11.5). A decision is needed.
+
+### §11.1 Checks
+
+| Check | Result | Before Phase 4 |
+|---|---|---|
+| `flutter test` | **1,227 passed, 2 failed, 0 skipped** (1,229 run). Both failures are §11.5's wrap, in Light and deck | 1,138 passed |
+| `flutter analyze --no-fatal-infos` | **584 infos, 0 warnings, 0 errors** | 586 infos |
+| `flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1` | built `build/web`; it prints a Wasm dry-run notice about `flutter_secure_storage_web` and an icon-font notice (dependencies; `pubspec.yaml` unchanged) | — |
+| `git diff --check` | clean | — |
+| `analysis_options.yaml`, `GeneratedPluginRegistrant.java` (rewritten by the Flutter tools) | restored | — |
+
+No screenshot of the running app and no manual visual review was done (DD-014); the widget tests do lay out and paint widgets in the test
+environment. No real device was used. No backend was contacted.
+
+### §11.2 What changed
+
+P1–P10 as written in §4. Source: the eleven files of §5. Tests: eleven existing files; no new test file. `role_menu_visibility_test.dart`,
+listed in §5, needed no change: its existing assertions cover the preserved menu and passed. One existing assertion changed (§6.3); none
+was removed or weakened. Two existing test helpers gained optional parameters (`menu_architecture_test.dart`, `menu_hub_test.dart`).
+
+**Review correction: account menus at enlarged text** (requested by the user, beyond P9's three colours in the same file). Each row of the
+desktop account menu (`app_shell.dart`) and of the Platform Console's phone account menu (`platform_console_screen.dart`) was an icon and a
+label that could not wrap, inside Flutter's popup menu (at most 280 px wide). The labels are now `Flexible` and wrap; no text size, style,
+item or behaviour changed. This defect predates Phase 4.
+
+- The 46 px overflow first seen was a **test-font artifact**: the test font draws each letter as a full square. With the shipped fonts and
+  desktop theme the menu fits at 1.0 and 1.3 text.
+- A **real defect** sat behind it: with the shipped fonts the rows overflowed at 1.6 (Hindi, 2.8 px) and at 2.0 (up to 60 px).
+- Regression tests use the shipped fonts: desktop menu in en/hi/mr, both looks, 1.0 to 2.0; Platform Console menu (English only, its
+  strings are not translated) in both looks, 1.0 to 2.0. They failed before the fix. The 0.6 text-scale workaround added for the desktop
+  menu test is gone.
+
+**Text scale in tests.** The Staff Home sign-out tests now run at the default 1.0 with the shipped fonts (the 0.75 override Phase 4 had added
+is removed; with the test font a module tile, untouched by Phase 4, overflows by 2 px, and with the shipped fonts it does not). Below-default
+scales that predate Phase 4 remain in the older gate-panel tests of `role_home_test.dart` and in the shared helper of
+`dashboard_states_test.dart` (0.75), which the new dashboard-header and Platform Console dialog tests also use.
+
+**Phone widths.** Every role's tab set is checked at 390 and 411 px, in en/hi/mr, both looks, at 1.0, 1.3 and 1.6: one line, label size from
+`labelSmall`, bar height at most 90 px, no layout exception.
+
+### §11.3 Measurements
+
+The phone bar's selected icon (Flutter's default colour) against the indicator under it: **Light 7.64:1, deck 11.08:1** (needs 3:1). No
+change is needed. Text contrast on the bar, sidebar (selected and hovered), return strip and avatar is at least 4.5:1 in both looks, and the
+Sign out icon at least 3:1 on its tile (asserted from rendered values).
+
+### §11.4 Acceptance criteria
+
+| Status | Criteria |
+|---|---|
+| **Not met, pending a decision** | **AC-9** (one tab label wraps at 390 px, §11.5). **AC-20** (`flutter test` has 2 failures; analyzer, web build and `git diff --check` are clean) |
+| Met, asserted by tests | AC-1, AC-3, AC-4 (title on all seven dashboards), AC-5, AC-6, AC-7 (bar inside the shell for the eight role homes; More → Sign out per role), AC-8 (tooltip, 520 px panel, close button, barrier, phone sheet), AC-10, AC-11, AC-12, AC-15, AC-18, AC-21 |
+| Met, verified by search or diff, not by a test | AC-2 (the three methods are gone), AC-13 (no diff from `main` in `core/navigation`, `core/router`, `core/config`, `features/auth`), AC-14, AC-19, AC-22, AC-23, AC-24 |
+| Met, part test and part inspection | AC-16 (§3 and this section; `responsive-guidelines.md` not edited: inspection). AC-17 (the six keys are tested; the six DD-008 comments and the absence of any review claim were checked by search) |
+
+### §11.5 Limits and follow-ups
+
+- **Open failure: "Vendor Bills" wraps to a second line.** Role **Accounts Entry** (tabs Home, Accounts, Vendor Bills, Notices), **English**,
+  **Light and Command deck**, **390 px**, text scale **1.3 and 1.6** (both capped at 1.15). Not at 1.0, not at 411 px, not in Hindi or Marathi.
+  Caused by Phase 4: a tab is 78 px wide there, and the label at 1.15 measured 75.0 px before (11.5 px) and 80.6 px now (`labelSmall`,
+  12 px with +0.2 spacing). The bar stays within 90 px and nothing overflows. The test is left failing; neither the design nor the criterion
+  was changed.
+- **All six Hindi and Marathi strings are unreviewed drafts** (§4.2, DD-008).
+- **Outside the account menus, at 2.0 text the desktop top bar and sidebar brand block still overflow** by about 11 to 13 px (fixed
+  heights, `app_shell.dart`; the account button's name and role column, and the brand column). Not part of the approved scope and not changed;
+  it predates Phase 4's colour changes. Candidate for Phase 8.
+- The Platform Console account menu's strings remain English (§8, Phase 7).
+- Widths below 390 px were not tested.
+- Unchanged follow-ups: §8.

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/layout/app_shell.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 
@@ -53,7 +54,7 @@ Future<T?> showAppSheet<T>({
               top: 10,
               right: 10,
               child: IconButton(
-                tooltip: 'Close',
+                tooltip: ctx.tr('Close'),
                 icon: const Icon(Icons.close_rounded, size: 20),
                 onPressed: () => Navigator.of(ctx).maybePop(),
               ),
