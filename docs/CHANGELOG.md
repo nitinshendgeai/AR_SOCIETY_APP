@@ -2,6 +2,13 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-13 (Date option always visible)
+
+### fix: The date option on checklist forms sits at the top and shows even before any entry exists
+
+- It was at the bottom of the form screen and hidden until the first entry was made, so it looked missing. "See entries of a
+  date" is now the first row of a floor-wise or common-area form.
+
 ## 2026-12-13 (Checklists by date)
 
 ### feat: Pick a date on checklists; earlier days are read-only
