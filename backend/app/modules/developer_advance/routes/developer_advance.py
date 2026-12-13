@@ -17,7 +17,7 @@ from app.db.session import get_db
 from app.models.user import User
 from app.modules.billing.models.billing import MaintenanceBill
 from app.modules.developer_advance.models.developer_advance import (
-    Developer, DeveloperAdvanceAdjustment, DeveloperAdvanceBatch, DeveloperAdvanceDocument, DeveloperAdvanceEvent,
+    APPROVED, Developer, DeveloperAdvanceAdjustment, DeveloperAdvanceBatch, DeveloperAdvanceDocument, DeveloperAdvanceEvent,
     DeveloperAdvanceRecord, DeveloperRecovery, DeveloperRecoveryAllocation,
 )
 from app.modules.developer_advance import help_content as hc
@@ -390,6 +390,30 @@ def post_batch(batch_id: UUID, body: PostBody, request: Request, db: Session = D
     activation = None
     with atomic(db):
         svc = BatchService(db)
+        b = svc.post(batch_id, user, body.posting_date, request)
+        flat_ids = {r.flat_id for r in svc._records(b)}
+    if body.activate:
+        with atomic(db):
+            activation = AdjustmentEngine(db).adjust_open_bills(b.society_id, user, flat_ids, request)
+    return {"batch": _batch_out(b), "activation": activation}
+
+
+class ApprovePostBody(PostBody):
+    note: Optional[str] = None
+
+
+@router.post("/batches/{batch_id}/approve-and-post", dependencies=[APPROVE, POST])
+def approve_and_post(batch_id: UUID, body: ApprovePostBody, request: Request, db: Session = Depends(get_db),
+                     user: User = Depends(get_current_user)):
+    """Approve and post in one step, for the person who has seen the preview. Same rules as doing them one by one: the
+    batch must be submitted with the handover accepted, someone other than the preparer approves it while another
+    approver exists, and approval plus posting are one transaction - if the posting fails nothing is approved.
+    A batch already approved (but not yet posted) is simply posted."""
+    activation = None
+    with atomic(db):
+        svc = BatchService(db)
+        if svc.get_batch(batch_id, user).status != APPROVED:
+            svc.approve(batch_id, user, body.note, request)
         b = svc.post(batch_id, user, body.posting_date, request)
         flat_ids = {r.flat_id for r in svc._records(b)}
     if body.activate:

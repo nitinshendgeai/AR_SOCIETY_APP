@@ -156,6 +156,8 @@ class _ChecklistFormScreenState extends ConsumerState<ChecklistFormScreen> {
       body: ListView(padding: const EdgeInsets.all(20), children: [
         if ((f.description ?? '').isNotEmpty)
           Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(f.description!)),
+        // The date lookup is always on top (not at the bottom, and shown even while there are no entries yet).
+        _History(societyId: widget.societyId, templateId: f.templateId, byDate: true),
         ...(f.isFloorWise ? _floorPicker() : _areaPicker()),
         const SizedBox(height: 16),
         if (!_hasTarget)
@@ -167,7 +169,7 @@ class _ChecklistFormScreenState extends ConsumerState<ChecklistFormScreen> {
         else
           _sheet(),
         const SizedBox(height: 24),
-        _History(societyId: widget.societyId, templateId: f.templateId),
+        _History(societyId: widget.societyId, templateId: f.templateId, byDate: false),
       ]),
     );
   }
@@ -359,22 +361,100 @@ final _sheetProvider = FutureProvider.autoDispose.family<FormSheet, _SheetKey>(
       .sheet(k.societyId, k.templateId, wingId: k.wingId, floor: k.floor, areaId: k.areaId),
 );
 
-class _History extends ConsumerWidget {
+/// The entries already made: the latest ones, or, once a date is picked, everything filled in on that day with every
+/// line as it was marked. Entries are records: they are only ever read.
+class _History extends ConsumerStatefulWidget {
   final String societyId, templateId;
-  const _History({required this.societyId, required this.templateId});
+
+  /// true: the date row (always shown) and, once a day is picked, that day's entries. false: the latest entries.
+  final bool byDate;
+  const _History({required this.societyId, required this.templateId, required this.byDate});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final rows = ref.watch(checklistFormHistoryProvider((societyId: societyId, templateId: templateId))).valueOrNull ??
-        const <FormSubmissionInfo>[];
-    if (rows.isEmpty) return const SizedBox.shrink();
+  ConsumerState<_History> createState() => _HistoryState();
+}
+
+class _HistoryState extends ConsumerState<_History> {
+  /// Today unless another date was picked: nobody has to pick a date to see today.
+  late DateTime _day = _today();
+
+  static DateTime _today() {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  bool get _isToday => _day == _today();
+
+  Future<void> _choose() async {
+    final now = DateTime.now();
+    final d = await showDatePicker(
+        context: context, initialDate: _day, firstDate: DateTime(now.year - 1), lastDate: now);
+    if (d != null) setState(() => _day = d);
+  }
+
+  static String _dayText(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  static (IconData, Color, String) _mark(String result) => switch (result) {
+        'ok' => (Icons.check_circle_rounded, AppTheme.success, 'OK'),
+        'issue' => (Icons.error_rounded, AppTheme.warning, 'Issue'),
+        _ => (Icons.remove_circle_outline_rounded, AppTheme.textSecondary, 'N/A'),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final key = (societyId: widget.societyId, templateId: widget.templateId);
+    final async = widget.byDate
+        ? ref.watch(checklistFormDayProvider((societyId: widget.societyId, templateId: widget.templateId, day: _day)))
+        : ref.watch(checklistFormHistoryProvider(key));
+    final rows = async.valueOrNull ?? const <FormSubmissionInfo>[];
+    if (!widget.byDate && rows.isEmpty) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const SectionHeader(title: 'Recent entries'),
-      const SizedBox(height: 8),
-      for (final s in rows.take(10))
-        ListTile(
+      if (widget.byDate) _dateRow() else const SectionHeader(title: 'Recent entries'),
+      ..._entries(rows),
+    ]);
+  }
+
+  Widget _dateRow() => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(children: [
+          const Icon(Icons.event_note_rounded, size: 18),
+          const SizedBox(width: 8),
+          const Expanded(child: Text('See entries of a date', style: TextStyle(fontWeight: FontWeight.w600))),
+          TextButton.icon(
+            key: const Key('form-history-day'),
+            icon: const Icon(Icons.calendar_today_rounded, size: 16),
+            label: Text(_isToday ? 'Today · ${_dayText(_day)}' : _dayText(_day)),
+            onPressed: _choose,
+          ),
+          if (!_isToday)
+            IconButton(
+              key: const Key('form-history-clear'),
+              tooltip: 'Back to today',
+              icon: const Icon(Icons.today_rounded),
+              onPressed: () => setState(() => _day = _today()),
+            ),
+        ]),
+      );
+
+  List<Widget> _entries(List<FormSubmissionInfo> rows) {
+    return [
+      if (widget.byDate && !_isToday)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text('Read only. Entries made on this day cannot be changed.',
+              style: TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+        ),
+      if (rows.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text(_isToday ? 'Nothing has been filled in today yet.' : 'Nothing was filled in on this day.', style: TextStyle(color: AppTheme.textSecondary)),
+        ),
+      for (final s in (widget.byDate ? rows : rows.take(10)))
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(left: 8, bottom: 8),
           dense: true,
-          contentPadding: EdgeInsets.zero,
           leading: Icon(s.issueCount == 0 ? Icons.check_circle_rounded : Icons.error_rounded,
               color: s.issueCount == 0 ? AppTheme.success : AppTheme.warning),
           title: Text(s.target),
@@ -383,7 +463,23 @@ class _History extends ConsumerWidget {
             if (s.submittedBy != null) s.submittedBy!,
             if (s.issueCount > 0) '${s.issueCount} issue(s)',
           ].join(' · ')),
+          children: [
+            for (final l in s.lines)
+              Builder(builder: (_) {
+                final (icon, color, label) = _mark(l.result);
+                return ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(icon, color: color, size: 18),
+                  title: Text(l.title),
+                  subtitle: l.note == null || l.note!.isEmpty ? null : Text(l.note!),
+                  trailing: Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w600)),
+                );
+              }),
+            if (s.note != null && s.note!.isNotEmpty)
+              Padding(padding: const EdgeInsets.only(top: 4), child: Text('Note: ${s.note}')),
+          ],
         ),
-    ]);
+    ];
   }
 }

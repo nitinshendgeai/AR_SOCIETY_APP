@@ -4,8 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/staff/presentation/screens/checklist_form_screen.dart';
+import 'package:ar_society_app/features/staff/presentation/widgets/daily_checklist_card.dart';
 import 'package:ar_society_app/features/staff/domain/entities/staff_entities.dart';
 import 'package:ar_society_app/features/staff/data/checklist_forms_api.dart';
+import 'package:ar_society_app/features/staff/data/daily_checklist_api.dart' show myDailyChecklistsProvider;
 import 'package:ar_society_app/features/staff/presentation/providers/staff_providers.dart';
 import 'package:ar_society_app/features/staff/presentation/widgets/duty_sheet_actions.dart';
 import 'package:ar_society_app/features/staff/presentation/widgets/staff_widgets.dart';
@@ -119,6 +121,7 @@ class _DutyList extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () async {
         if (societyId != null) ref.invalidate(checklistFormsProvider(societyId));
+        ref.invalidate(myDailyChecklistsProvider);
         await ref.read(dutyProvider.notifier).loadDuties(staffId);
       },
       child: ListView(
@@ -133,6 +136,9 @@ class _DutyList extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 20),
+
+          // The checklist the manager made for this person's role, open at the top of My Duties.
+          const DailyChecklistCard(),
 
           if (societyId != null && societyId.isNotEmpty) ChecklistFormsSection(societyId: societyId),
 

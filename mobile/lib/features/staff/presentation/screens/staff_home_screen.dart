@@ -9,10 +9,12 @@ import 'package:ar_society_app/core/layout/sign_out.dart';
 import 'package:ar_society_app/core/router/app_router.dart' show AppRoutes;
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:ar_society_app/features/staff/presentation/screens/checklist_form_screen.dart' show ChecklistFormsSection;
 import 'package:ar_society_app/features/dashboard/gate_panel.dart';
 import 'package:ar_society_app/features/staff/domain/entities/staff_entities.dart';
 import 'package:ar_society_app/features/staff/presentation/providers/staff_providers.dart';
 import 'package:ar_society_app/features/staff/presentation/widgets/staff_widgets.dart';
+import 'package:ar_society_app/features/staff/presentation/widgets/daily_checklist_card.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart';
 
 /// Staff home screen — navigation hub for all operational staff modules.
@@ -127,6 +129,10 @@ class StaffHomeScreen extends ConsumerWidget {
                 GatePanel(user: user, societyId: societyId),
                 const SizedBox(height: 20),
               ],
+
+              const DailyChecklistCard(),
+              if (ref.watch(currentUserProvider)?.societyId case final sid? when sid.isNotEmpty)
+                ChecklistFormsSection(societyId: sid),
 
               if (!managerOnly) ...[
               // ── Profile resolution status ─────────────────────────────────

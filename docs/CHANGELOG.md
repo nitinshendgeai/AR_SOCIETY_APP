@@ -2,6 +2,71 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-13 (Today's date by default)
+
+### feat: Checklists open on today's date; nobody has to pick it
+
+- Floor-wise and common-area forms show "Today · <date>" and today's entries straight away; another date can be picked
+  (read only) and a button returns to today. The daily checklist's date bar shows today's date too.
+
+## 2026-12-13 (Date option always visible)
+
+### fix: The date option on checklist forms sits at the top and shows even before any entry exists
+
+- It was at the bottom of the form screen and hidden until the first entry was made, so it looked missing. "See entries of a
+  date" is now the first row of a floor-wise or common-area form.
+
+## 2026-12-13 (Checklists by date)
+
+### feat: Pick a date on checklists; earlier days are read-only
+
+- The daily checklist on the home screen and My Duties has a date bar (previous day, a date picker, next day). Today can be
+  ticked; any earlier day shows what was ticked then, marked "Read only", and the server refuses to change it.
+  `GET /staff/daily-checklists/mine?for_date=` returns `editable`.
+- Floor-wise and common-area forms: "Entries" has a date picker. A chosen day lists everything filled in that day (society
+  time) and each entry opens to show every line as it was marked, with remarks. Entries are records and are never edited.
+  `GET /staff/checklist-forms/{society}/{template}/history?for_date=` also returns `lines`.
+
+## 2026-12-13 (Give any checklist to roles and people)
+
+### feat: Floor-wise, common-area and daily checklists can be given to roles and to named people
+
+- In Checklist Templates the editor now has "Who fills it in?": pick roles (any, including custom) and/or named people.
+  A checklist given to someone shows for them under My Duties and on the Staff Portal, and only for them (and the
+  management); one given to nobody still shows for the staff of its trade, as before. A daily checklist needs at least one
+  role or person.
+- Endpoints: `GET/PUT /staff/daily-checklists/templates/{id}/assignees`, `GET /staff/daily-checklists/people/{society}`;
+  table `checklist_template_users` (migration `d6f8b0c2e4a7`). The checklist forms are open to any signed-in member, but
+  each person only gets the forms they were given (or their trade's).
+- Technical staff now also see the Electrical and Plumbing forms (they were seeing none).
+- "Who ticked it" includes named people.
+
+## 2026-12-13 (Daily checklist in My Duties)
+
+### feat: A staff member's daily checklist also opens at the top of My Duties
+
+- The role's daily checklist now shows at the top of My Duties (as well as on the home screen), above the checklist forms
+  and the duties, and refreshes with a pull down.
+
+## 2026-12-12 (Who ticked the daily checklist)
+
+### feat: The manager sees who has ticked a daily checklist, per day
+
+- `GET /staff/daily-checklists/templates/{id}/report?for_date=` lists every person holding the checklist's roles, with the
+  lines they ticked and when. In Checklist Templates a daily checklist has a "Who ticked it" button: people with a green,
+  amber or red mark by how much they did, tap one for the lines and times, and change the day.
+
+## 2026-12-12 (Daily checklists by role)
+
+### feat: A checklist made for a role shows on that role's home screen every day
+
+- A new checklist type, "Daily checklist for a role" (Staff → Checklist Templates). The manager picks any role (standard
+  or the society's own, e.g. Accounts Entry, Cashier) and everyone holding it sees the checklist at the top of their home
+  screen, ticks it for themselves, and it starts fresh each day in the society's own time zone.
+- Backend: `POST/PUT /staff/daily-checklists/...`, `GET /staff/daily-checklists/mine`; tables `checklist_template_roles`
+  and `daily_checklist_ticks` (migration `c5e7a9b1d3f6`). Ticks are kept per person per day. Daily checklists are not
+  offered when assigning a duty.
+
 ## 2026-12-12 (Flat screens only for people who live in a flat)
 
 ### fix: Accountants, managers and other non-resident logins no longer get the resident dashboard or flat buttons
@@ -35,6 +100,13 @@ Format: `[YYYY-MM-DD] type: description`
   quoted words are really in the document. Without AI the checklist alone runs.
 - Society scoped, 15 MB limit, original file kept with its fingerprint; every page says this is an automated checklist and
   not legal advice. New table `accounts_agent_contract_reviews` (migration `e2a4c6e8b0d3`).
+
+## 2026-12-13 (Developer advance: approve and post in one step)
+
+### feat: one "Approve & post" button replaces Approve, Preview and Post on a submitted batch
+
+- The button shows the accounting entries first, then approves and posts in a single transaction (`POST /developer-advance/batches/{id}/approve-and-post`): if the posting fails nothing is approved. It needs both the approve and the post permission; someone with only one still sees that single step.
+- Every rule stays: the batch must be submitted with the handover accepted, the person who prepared it cannot approve it while another approver exists, a batch cannot be posted twice. A batch that is already approved is simply posted.
 
 ## 2026-12-09 (Bank reconciliation: Auto reconcile matches by UTR, cheque no. and payer name)
 

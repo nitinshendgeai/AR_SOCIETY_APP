@@ -423,6 +423,9 @@ class ChecklistTemplateEntity {
   });
 
   bool get isForm => scope == 'floor' || scope == 'common';
+
+  /// A checklist for a role's home screen, ticked daily (never assigned as a duty).
+  bool get isDaily => scope == 'daily';
 }
 
 /// The ways a checklist can be filled in: (api value, label, explanation).
@@ -430,6 +433,7 @@ const kChecklistScopes = <(String, String, String)>[
   ('duty', 'As a duty', 'Assign it to staff for a day; they tick it on their duty.'),
   ('floor', 'Floor-wise form', 'Staff pick a wing and a floor and fill the form for that floor.'),
   ('common', 'Common-area form', 'Staff pick a common area (parking, lobby, gym ...) and fill the form for it.'),
+  ('daily', 'Daily checklist for a role', 'Shows on the home screen of everyone with the roles you choose, every day. Each person ticks it for themselves.'),
 ];
 
 String checklistScopeLabel(String scope) =>
