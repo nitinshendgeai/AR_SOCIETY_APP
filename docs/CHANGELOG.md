@@ -2,6 +2,14 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-13 (Who prepared the advance batch)
+
+### feat: Developer advance batches show who prepared, submitted and approved them
+
+- The batch card on the Migration tab reads "Prepared by A · Submitted by B · Approved by C". The person who prepared or
+  submitted a batch is told that another approver has to approve it. The batch list API returns `created_by_name`,
+  `submitted_by_name`, `approved_by_name` and `you_prepared`.
+
 ## 2026-12-13 (Today's date by default)
 
 ### feat: Checklists open on today's date; nobody has to pick it

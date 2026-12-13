@@ -56,3 +56,14 @@ def test_an_already_approved_batch_is_just_posted(client, db):
     r = client.post(f"{API}/batches/{bid}/approve-and-post", json={}, headers=rig.ah)
     assert r.status_code == 200, r.text
     assert r.json()["batch"]["status"] == "POSTED"
+
+
+def test_a_batch_shows_who_prepared_and_submitted_it(client, db):
+    rig = Rig(client, db, "ap4")
+    bid = _submitted(rig, [rig.row("A-101", 30000)])
+    rows = client.get(f"{API}/society/{rig.sid}/batches", headers=rig.mh).json()
+    b = next(x for x in rows if x["id"] == bid)
+    assert b["created_by_name"] and b["submitted_by_name"] == b["created_by_name"]
+    assert b["you_prepared"] is True
+    admin_view = next(x for x in client.get(f"{API}/society/{rig.sid}/batches", headers=rig.ah).json() if x["id"] == bid)
+    assert admin_view["you_prepared"] is False and admin_view["created_by_name"] == b["created_by_name"]
