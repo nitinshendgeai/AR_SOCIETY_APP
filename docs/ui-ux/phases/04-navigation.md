@@ -1,8 +1,9 @@
 # Phase 4 — Responsive navigation
 
-**Status (2026-12-13): implementation complete on `ui-ux/phase-4-responsive-navigation`; ready for review.**
-Committed locally: the proposal (`cea768d3`), the implementation as a WIP commit (`6fb54dbb`) and the follow-up
-`fix(ui-ux): complete phase 4 narrow navigation labels`. Not pushed, no pull request, not merged, not deployed. Results: §11.
+**Status (2026-12-13): implementation complete, integrated with the latest `main`, ready for pull-request review.**
+Committed locally: the proposal (`cea768d3`), the implementation as a WIP commit (`6fb54dbb`), the follow-up `7fd24542`, the merge of
+`origin/main` at `13442778` (`50f0cc25`) and a documentation commit with these results. Not pushed, no pull request, not merged into GitHub
+`main`, not deployed. Results: §11.
 Design direction = decisions 1–10, approved 2026-12-12; the §10 checklist was approved separately on 2026-12-13, and the narrow-label
 exception (decision 11, DD-032) the same day. §2, §3 and §7 describe the code and the plan as they stood before implementation (baseline
 below). R-1 (§9.3) is still not approved. Phase 3 is merged (PR #386, merge commit `4dfeb4abd0a573fef40b589b53580b04f9593c2d`).
@@ -478,17 +479,19 @@ Approved by the user in the conversation on 2026-12-13, separately from the desi
 
 ---
 
-## §11. Results (2026-12-13, final)
+## §11. Results (2026-12-13, final; validated on the merge with the latest `main`)
 
-### §11.1 Checks (run after the last code change)
+### §11.1 Checks (run on the merge commit `50f0cc25`)
 
-| Check | Result | Before Phase 4 |
-|---|---|---|
-| `flutter test` | **1,231 passed, 0 failed, 0 skipped** | 1,138 passed |
-| `flutter analyze --no-fatal-infos` | **0 errors, 0 warnings, 584 infos** | 586 infos |
-| `flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1` | succeeded; it prints a Wasm dry-run notice and an icon-font notice from dependencies (`pubspec.yaml` unchanged) | — |
-| `git diff --check` | clean | — |
-| `analysis_options.yaml`, `GeneratedPluginRegistrant.java` (rewritten by the Flutter tools) | restored | — |
+| Check | Result | Phase 4 before the merge (`7fd24542`) | Before Phase 4 |
+|---|---|---|---|
+| `flutter test` | **1,238 passed, 0 failed, 0 skipped** | 1,231 passed | 1,138 passed |
+| `flutter analyze --no-fatal-infos` | **0 errors, 0 warnings, 585 infos** | 0, 0, 584 | 586 infos |
+| `flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1` | succeeded; Wasm dry-run and icon-font notices from dependencies | succeeded | — |
+| `git diff --check` (merge, branch against `main`, working tree) | clean | clean | — |
+| `analysis_options.yaml`, `GeneratedPluginRegistrant.java` (rewritten by the Flutter tools) | restored | restored | — |
+
+**Backend tests and database migrations were not run.** Phase 4 changes no backend file; `main` brought backend code and two migrations.
 
 No screenshot of the running app and no manual visual review was done (DD-014); the widget tests do lay out and paint widgets in the test
 environment. No real device was used. No backend was contacted.
@@ -538,3 +541,16 @@ least 3:1 on its tile (asserted from rendered values).
 - The Platform Console account menu's strings remain English (§8, Phase 7).
 - Phase 9: screenshots, real-device checks, native review.
 - Unchanged follow-ups: §8.
+
+### §11.6 Integration with `main` (2026-12-13)
+
+- Merged `origin/main` `134427781c1d993839f7fa5a3324213b74ceafaa` (16 commits, pull requests #387 to #394: daily checklists by role, developer
+  advance approve-and-post) into this branch with a merge commit, `50f0cc258061145fba41c03433bdb6cb8e862a5d`. No rebase; the earlier commits are unchanged.
+- No conflicts. `role_dashboards.dart` and `staff_home_screen.dart` changed on both sides and merged automatically: `main` adds checklist
+  content to the page bodies; Phase 4 changes the header and sign-out.
+- The acceptance criteria in §11.4 remain met on the merged code, AC-9 and AC-20 by the fresh run above. Comparisons with `main` in §11.4
+  (AC-13, AC-22) hold against the newer `main`: the branch's own changes are the same files as before.
+- **Not covered:** in Phase 4's tests the new daily checklist card has no data and draws nothing, so no test combines a filled card with the
+  header and sign-out checks. `main`'s own tests of the card passed.
+- **Follow-up from `main`, not Phase 4:** its nine new `tr()` strings have no Hindi or Marathi entry, and its report screen has plain English
+  text.
