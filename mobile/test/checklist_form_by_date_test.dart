@@ -43,22 +43,29 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Lobby'), findsOneWidget);
-    expect(find.byKey(const Key('form-history-day')), findsOneWidget);
-    expect(find.byKey(const Key('form-history-day')), findsOneWidget);
-    await tester.scrollUntilVisible(find.byKey(const Key('form-history-day')), 200);
-    await tester.tap(find.byKey(const Key('form-history-day')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('OK')); // date picker: accept today
-    await tester.pumpAndSettle();
-    expect(api.days.last, isNotNull);
+    // Today is chosen already: its entries show without picking anything, and today's date is on the button.
+    expect(api.days.whereType<DateTime>().length, 1);
+    final n = DateTime.now();
+    expect(find.textContaining('Today · ${n.year}'), findsOneWidget);
     expect(find.text('Terrace'), findsOneWidget);
-    expect(find.text('Read only. Entries made on this day cannot be changed.'), findsOneWidget);
+    expect(find.text('Read only. Entries made on this day cannot be changed.'), findsNothing);
     await tester.tap(find.text('Terrace'));
     await tester.pumpAndSettle();
     expect(find.text('Water tank'), findsOneWidget);
     expect(find.text('Leaking'), findsOneWidget);
     expect(find.byType(Checkbox), findsNothing);
+    // Another date can still be picked; it is read only.
+    await tester.tap(find.byKey(const Key('form-history-day')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.chevron_left));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('15'));
+    await tester.tap(find.widgetWithText(TextButton, 'OK'));
+    await tester.pumpAndSettle();
+    expect(find.text('Read only. Entries made on this day cannot be changed.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('form-history-clear')));
+    await tester.pumpAndSettle();
+    expect(find.text('Read only. Entries made on this day cannot be changed.'), findsNothing);
   });
 
   testWidgets('the date option is there even before any entry was made', (tester) async {

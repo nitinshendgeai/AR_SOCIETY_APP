@@ -58,7 +58,7 @@ class _DailyChecklistCardState extends ConsumerState<DailyChecklistCard> {
           TextButton.icon(
             key: const Key('daily-pick-day'),
             icon: const Icon(Icons.calendar_today_rounded, size: 16),
-            label: Text(editable ? context.tr('Today') : dayKey(shown)),
+            label: Text(editable ? '${context.tr('Today')} · ${dayKey(shown)}' : dayKey(shown)),
             onPressed: _choose,
           ),
           IconButton(
