@@ -119,6 +119,8 @@ def _wing_and_form(client, db, t, scope="common", dept="electrical", name="Elect
 
 def _forms(client, headers, sid):
     r = client.get(f"/api/v1/staff/checklist-forms/{sid}", headers=headers)
+    if r.status_code == 403:
+        return []                                     # not staff and nothing given to them: kept out
     assert r.status_code == 200, r.text
     return [f["name"] for f in r.json()]
 
@@ -167,3 +169,12 @@ def test_the_assignee_endpoints_reject_outsiders(client, db):
                       json={"role_ids": [], "user_ids": [other["id"]]}).status_code == 422
     assert client.put(f"{D}/templates/{tid}/assignees", headers=t["resident"],
                       json={"role_ids": [], "user_ids": []}).status_code == 403
+
+
+def test_residents_stay_out_of_the_forms_unless_one_is_given_to_them(client, db):
+    t = _team(db, "n")
+    tid = _wing_and_form(client, db, t)
+    assert client.get(f"/api/v1/staff/checklist-forms/{t['sid']}", headers=t["resident"]).status_code == 403
+    client.put(f"{D}/templates/{tid}/assignees", headers=t["manager"],
+               json={"role_ids": [_role_id(db, "Resident")], "user_ids": []})
+    assert _forms(client, t["resident"], t["sid"]) == ["Electric Common Area"]

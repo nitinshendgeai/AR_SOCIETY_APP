@@ -53,6 +53,15 @@ class ChecklistFormService:
         dept = staff.department.value if isinstance(staff.department, StaffDepartment) else str(staff.department)
         return _SHARED.get(dept, {dept})
 
+    def has_forms_given_to(self, user: User) -> bool:
+        """Was any floor-wise or common-area form of the person's society given to them, by role or by name?"""
+        if user.society_id is None:
+            return False
+        ids = [i for (i,) in self.db.query(ChecklistTemplate.id).filter(
+            ChecklistTemplate.society_id == user.society_id, ChecklistTemplate.is_active == True,  # noqa: E712
+            ChecklistTemplate.scope.in_([SCOPE_FLOOR, SCOPE_COMMON])).all()]
+        return any(is_assigned_to(user, m) for m in mappings(self.db, ids).values())
+
     def _form(self, society_id: UUID, template_id: UUID, user: User) -> ChecklistTemplate:
         assert_society_access(user, society_id)
         t = self.db.query(ChecklistTemplate).filter(
