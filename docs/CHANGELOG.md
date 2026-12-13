@@ -2,6 +2,15 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-13 (Advance batch stuck when the admins prepared it)
+
+### fix: A developer advance batch can no longer be left unapprovable
+
+- The person who prepared or submitted a batch cannot approve it while "another approver is available". The check counted
+  any other admin, including one who had also prepared or submitted the batch. With two admins who each took part (one
+  imported, the other submitted), each saw the other as the available approver and neither could approve. Now only an
+  approver who took no part in preparing the batch counts; if there is none, the batch can be approved and posted.
+
 ## 2026-12-13 (Who prepared the advance batch)
 
 ### feat: Developer advance batches show who prepared, submitted and approved them
