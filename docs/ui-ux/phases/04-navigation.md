@@ -2,7 +2,8 @@
 
 **Status (2026-12-13): implementation complete, integrated with the latest `main`, ready for pull-request review.**
 Committed locally: the proposal (`cea768d3`), the implementation as a WIP commit (`6fb54dbb`), the follow-up `7fd24542`, the merge of
-`origin/main` at `13442778` (`50f0cc25`), the integration results (`14c53a8d`) and the populated-checklist test with these figures. Not pushed, no pull request, not merged into GitHub
+`origin/main` at `13442778` (`50f0cc25`), the integration results (`14c53a8d`) the populated-checklist test (`bcd6a23e`), a second merge of
+`origin/main` at `ef253535` (`df55cfed`) and a documentation commit with these figures. Not pushed, no pull request, not merged into GitHub
 `main`, not deployed. Results: §11.
 Design direction = decisions 1–10, approved 2026-12-12; the §10 checklist was approved separately on 2026-12-13, and the narrow-label
 exception (decision 11, DD-032) the same day. §2, §3 and §7 describe the code and the plan as they stood before implementation (baseline
@@ -481,11 +482,11 @@ Approved by the user in the conversation on 2026-12-13, separately from the desi
 
 ## §11. Results (2026-12-13, final; validated on the merge with the latest `main`)
 
-### §11.1 Checks (run on the merged code, with the populated-checklist test)
+### §11.1 Checks (run on the second merge commit `df55cfed`)
 
 | Check | Result | Phase 4 before the merge (`7fd24542`) | Before Phase 4 |
 |---|---|---|---|
-| `flutter test` | **1,242 passed, 0 failed, 0 skipped** (the merge commit alone: 1,238; plus the four cases of §11.6) | 1,231 passed | 1,138 passed |
+| `flutter test` | **1,243 passed, 0 failed, 0 skipped** (first merge: 1,238; plus the four cases of §11.6; plus one test from the second merge) | 1,231 passed | 1,138 passed |
 | `flutter analyze --no-fatal-infos` | **0 errors, 0 warnings, 585 infos** | 0, 0, 584 | 586 infos |
 | `flutter build web --release --dart-define=API_BASE_URL=http://localhost:8000/api/v1` | succeeded; Wasm dry-run and icon-font notices from dependencies | succeeded | — |
 | `git diff --check` (merge, branch against `main`, working tree) | clean | clean | — |
@@ -558,3 +559,7 @@ least 3:1 on its tile (asserted from rendered values).
   with a filled card.
 - **Follow-up from `main`, not Phase 4:** its nine new `tr()` strings have no Hindi or Marathi entry, and its report screen has plain English
   text.
+- **Second merge, same day.** `origin/main` `ef253535b2a43d6698b022020e348965dcd208e8` (pull request #395: who prepared, submitted and
+  approved a developer advance batch; 5 files) merged as `df55cfed605782f946c52788bca3a092217794b2`. No file in common with Phase 4 and no
+  change to dashboards, checklists, navigation, sign-out or translations; no conflicts. §11.1 is the fresh run on this merge, and the
+  acceptance criteria in §11.4 remain met. Its two new messages on the developer advance screen are plain English (a follow-up from `main`).
