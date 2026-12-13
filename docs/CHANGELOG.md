@@ -2,6 +2,13 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-13 (Daily checklist in My Duties)
+
+### feat: A staff member's daily checklist also opens at the top of My Duties
+
+- The role's daily checklist now shows at the top of My Duties (as well as on the home screen), above the checklist forms
+  and the duties, and refreshes with a pull down.
+
 ## 2026-12-12 (Who ticked the daily checklist)
 
 ### feat: The manager sees who has ticked a daily checklist, per day
