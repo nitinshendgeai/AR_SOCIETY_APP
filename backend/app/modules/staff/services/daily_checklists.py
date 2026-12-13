@@ -11,13 +11,34 @@ from app.models.role import Role
 from app.models.society import Society
 from app.models.user import User, UserRole
 from app.modules.staff.models.daily_checklist import (
-    SCOPE_DAILY, ChecklistTemplateRole, DailyChecklistTick,
+    SCOPE_DAILY, ChecklistTemplateRole, ChecklistTemplateUser, DailyChecklistTick,
 )
 from app.modules.staff.models.staff import ChecklistTemplate, ChecklistTemplateItem
 from app.utils.local_time import iso_utc, local_today, zone
 
 # Roles a daily checklist is never for: the platform's own operators.
 _NOT_ASSIGNABLE = ("Platform Admin",)
+
+
+def mappings(db: Session, template_ids) -> dict:
+    """{template_id: (role ids, user ids)} for the checklists that have been given to someone."""
+    ids = list(template_ids)
+    out: dict = {}
+    if not ids:
+        return out
+    for r in db.query(ChecklistTemplateRole).filter(ChecklistTemplateRole.template_id.in_(ids),
+                                                    ChecklistTemplateRole.is_active == True):  # noqa: E712
+        out.setdefault(r.template_id, (set(), set()))[0].add(r.role_id)
+    for u in db.query(ChecklistTemplateUser).filter(ChecklistTemplateUser.template_id.in_(ids),
+                                                    ChecklistTemplateUser.is_active == True):  # noqa: E712
+        out.setdefault(u.template_id, (set(), set()))[1].add(u.user_id)
+    return out
+
+
+def is_assigned_to(user: User, mapping) -> bool:
+    """Is this person one of the roles or people a checklist was given to?"""
+    role_ids, user_ids = mapping
+    return user.id in user_ids or any(ur.role_id in role_ids for ur in user.user_roles)
 
 
 class DailyChecklistService:
@@ -42,8 +63,6 @@ class DailyChecklistService:
         return [{"id": str(r.id), "name": r.name} for r in rows]
 
     def set_roles(self, template: ChecklistTemplate, role_ids: List[UUID]) -> List[dict]:
-        if template.scope != SCOPE_DAILY:
-            raise HTTPException(status_code=409, detail="Only a daily checklist is given to roles")
         wanted = set(role_ids)
         if wanted:
             ok = {r.id for r in self.db.query(Role).filter(
@@ -57,6 +76,33 @@ class DailyChecklistService:
             self.db.add(ChecklistTemplateRole(template_id=template.id, role_id=rid))
         self.db.commit()
         return self.roles_of(template)
+
+    def people(self, society_id: UUID) -> List[dict]:
+        users = (self.db.query(User).filter(User.society_id == society_id, User.is_active == True)  # noqa: E712
+                 .order_by(User.full_name).limit(500).all())
+        return [{"id": str(u.id), "name": u.full_name,
+                 "roles": sorted({ur.role.name for ur in u.user_roles if ur.role})} for u in users]
+
+    def assignees(self, template: ChecklistTemplate) -> dict:
+        users = (self.db.query(User).join(ChecklistTemplateUser, ChecklistTemplateUser.user_id == User.id)
+                 .filter(ChecklistTemplateUser.template_id == template.id,
+                         ChecklistTemplateUser.is_active == True)  # noqa: E712
+                 .order_by(User.full_name).all())
+        return {"roles": self.roles_of(template), "users": [{"id": str(u.id), "name": u.full_name} for u in users]}
+
+    def set_assignees(self, template: ChecklistTemplate, role_ids: List[UUID], user_ids: List[UUID]) -> dict:
+        wanted = set(user_ids)
+        if wanted:
+            ok = {u.id for u in self.db.query(User).filter(
+                User.id.in_(wanted), User.society_id == template.society_id, User.is_active == True).all()}  # noqa: E712
+            if ok != wanted:
+                raise HTTPException(status_code=422, detail="One of the people is not in this society")
+        self.set_roles(template, role_ids)
+        self.db.query(ChecklistTemplateUser).filter(ChecklistTemplateUser.template_id == template.id).delete()
+        for uid in wanted:
+            self.db.add(ChecklistTemplateUser(template_id=template.id, user_id=uid))
+        self.db.commit()
+        return self.assignees(template)
 
     # ── What a person sees and ticks ─────────────────────────────────────────
 
@@ -73,16 +119,11 @@ class DailyChecklistService:
             return {"date": None, "checklists": []}
         today = self._today(user.society_id)
         role_ids = self._my_role_ids(user)
-        templates = []
-        if role_ids:
-            templates = (self.db.query(ChecklistTemplate)
-                         .join(ChecklistTemplateRole, ChecklistTemplateRole.template_id == ChecklistTemplate.id)
-                         .filter(ChecklistTemplate.society_id == user.society_id,
-                                 ChecklistTemplate.scope == SCOPE_DAILY,
-                                 ChecklistTemplate.is_active == True,  # noqa: E712
-                                 ChecklistTemplateRole.role_id.in_(role_ids),
-                                 ChecklistTemplateRole.is_active == True)  # noqa: E712
-                         .distinct().order_by(ChecklistTemplate.name).all())
+        templates = (self.db.query(ChecklistTemplate).filter(
+            ChecklistTemplate.society_id == user.society_id, ChecklistTemplate.scope == SCOPE_DAILY,
+            ChecklistTemplate.is_active == True).order_by(ChecklistTemplate.name).all())  # noqa: E712
+        maps = mappings(self.db, [t.id for t in templates])
+        templates = [t for t in templates if t.id in maps and is_assigned_to(user, maps[t.id])]
         item_ids = [i.id for t in templates for i in t.items if i.is_active]
         ticked = {}
         if item_ids:
@@ -106,13 +147,10 @@ class DailyChecklistService:
         item = self.db.query(ChecklistTemplateItem).filter(ChecklistTemplateItem.id == item_id,
                                                            ChecklistTemplateItem.is_active == True).first()  # noqa: E712
         template = item.template if item else None
-        mine = {ur.role_id for ur in user.user_roles if ur.role_id}
         allowed = bool(template and template.is_active and template.scope == SCOPE_DAILY
                        and template.society_id == user.society_id
-                       and self.db.query(ChecklistTemplateRole).filter(
-                           ChecklistTemplateRole.template_id == template.id,
-                           ChecklistTemplateRole.role_id.in_(mine or [None]),
-                           ChecklistTemplateRole.is_active == True).first())  # noqa: E712
+                       and template.id in (m := mappings(self.db, [template.id]))
+                       and is_assigned_to(user, m[template.id]))
         if not allowed:
             raise HTTPException(status_code=404, detail="Checklist item not found")
         today = self._today(user.society_id)
@@ -132,13 +170,16 @@ class DailyChecklistService:
         """Every person holding one of the checklist's roles, with the lines they ticked on `for_date` (default today)."""
         day = for_date or self._today(template.society_id)
         items = [i for i in template.items if i.is_active]
-        role_ids = [r.role_id for r in self.db.query(ChecklistTemplateRole).filter(
-            ChecklistTemplateRole.template_id == template.id, ChecklistTemplateRole.is_active == True)]  # noqa: E712
+        role_ids, user_ids = mappings(self.db, [template.id]).get(template.id, (set(), set()))
         users = []
-        if role_ids:
+        if role_ids or user_ids:
+            cond = []
+            if role_ids:
+                cond.append(User.user_roles.any(UserRole.role_id.in_(role_ids)))
+            if user_ids:
+                cond.append(User.id.in_(user_ids))
             users = (self.db.query(User)
-                     .filter(User.society_id == template.society_id, User.is_active == True,  # noqa: E712
-                             User.user_roles.any(UserRole.role_id.in_(role_ids)))
+                     .filter(User.society_id == template.society_id, User.is_active == True, or_(*cond))  # noqa: E712
                      .order_by(User.full_name).all())
         ticks = {}
         if users and items:
@@ -154,6 +195,6 @@ class DailyChecklistService:
                      "ticked_at": iso_utc(ticks[(u.id, i.id)].ticked_at) if (u.id, i.id) in ticks else None}
                     for i in items]
             people.append({"user_id": str(u.id), "name": u.full_name,
-                           "roles": sorted({ur.role.name for ur in u.user_roles if ur.role and ur.role_id in role_ids}),
+                           "roles": sorted({ur.role.name for ur in u.user_roles if ur.role and ur.role_id in role_ids}) or ["Named person"],
                            "done_count": sum(1 for r in rows if r["done"]), "total": len(rows), "items": rows})
         return {"template_id": str(template.id), "name": template.name, "date": day.isoformat(), "people": people}

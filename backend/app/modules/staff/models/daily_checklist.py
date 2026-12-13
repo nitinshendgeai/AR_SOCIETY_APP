@@ -1,4 +1,4 @@
-"""Daily checklists by role: a checklist a manager has made for a role (scope "daily") shows on the home screen of
+"""Who a checklist is for, and daily checklists by role: a checklist a manager has made for a role (scope "daily") shows on the home screen of
 everyone who holds that role, every day, and each person ticks the lines off for themselves. Ticks are kept per person
 and per day, so tomorrow starts clean and yesterday stays on record."""
 from sqlalchemy import Column, Date, DateTime, ForeignKey, Text, UniqueConstraint
@@ -17,6 +17,16 @@ class ChecklistTemplateRole(Base, TimestampMixin):
     template_id = Column(UUID(as_uuid=True), ForeignKey("checklist_templates.id", ondelete="CASCADE"),
                          nullable=False, index=True)
     role_id = Column(UUID(as_uuid=True), ForeignKey("roles.id", ondelete="CASCADE"), nullable=False, index=True)
+
+
+class ChecklistTemplateUser(Base, TimestampMixin):
+    """A named person a checklist is for, whatever their role."""
+    __tablename__ = "checklist_template_users"
+    __table_args__ = (UniqueConstraint("template_id", "user_id", name="uq_checklist_template_user"),)
+
+    template_id = Column(UUID(as_uuid=True), ForeignKey("checklist_templates.id", ondelete="CASCADE"),
+                         nullable=False, index=True)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
 
 
 class DailyChecklistTick(Base, TimestampMixin):

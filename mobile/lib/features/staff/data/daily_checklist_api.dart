@@ -37,6 +37,13 @@ class DailyChecklist {
       );
 }
 
+/// A person a checklist can be given to by name.
+class PersonChoice {
+  final String id, name;
+  final List<String> roles;
+  const PersonChoice(this.id, this.name, [this.roles = const []]);
+}
+
 /// A role a daily checklist can be made for.
 class RoleChoice {
   final String id, name;
@@ -87,6 +94,30 @@ class DailyChecklistApi {
   Future<List<RoleChoice>> assignableRoles(String societyId) async {
     final r = await _dio.get('/staff/daily-checklists/roles/$societyId');
     return [for (final e in r.data as List) RoleChoice((e as Map)['id'] as String, e['name'] as String)];
+  }
+
+  Future<List<PersonChoice>> people(String societyId) async {
+    final r = await _dio.get('/staff/daily-checklists/people/$societyId');
+    return [
+      for (final e in r.data as List)
+        PersonChoice((e as Map)['id'] as String, e['name'] as String,
+            [for (final x in (e['roles'] as List? ?? const [])) x as String]),
+    ];
+  }
+
+  /// The roles and the named people a checklist was given to.
+  Future<({Set<String> roleIds, Map<String, String> users})> assigneesOf(String templateId) async {
+    final r = await _dio.get('/staff/daily-checklists/templates/$templateId/assignees');
+    final m = r.data as Map<String, dynamic>;
+    return (
+      roleIds: {for (final e in m['roles'] as List) (e as Map)['id'] as String},
+      users: {for (final e in m['users'] as List) (e as Map)['id'] as String: e['name'] as String},
+    );
+  }
+
+  Future<void> setAssignees(String templateId, Iterable<String> roleIds, Iterable<String> userIds) async {
+    await _dio.put('/staff/daily-checklists/templates/$templateId/assignees',
+        data: {'role_ids': roleIds.toList(), 'user_ids': userIds.toList()});
   }
 
   Future<Set<String>> rolesOf(String templateId) async {

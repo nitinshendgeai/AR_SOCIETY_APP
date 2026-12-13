@@ -5,13 +5,13 @@ from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import get_current_user, require_any_staff
+from app.core.dependencies import get_current_user, require_any_member
 from app.db.session import get_db
 from app.models.user import User
 from app.modules.staff.services.checklist_forms import ChecklistFormService
 
-# The staff of the trade fill these in; the manager and committee see every form.
-router = APIRouter(prefix="/staff/checklist-forms", tags=["Checklist forms"], dependencies=[Depends(require_any_staff)])
+# The people a checklist is given to (or, if it was given to nobody, the staff of its trade) fill these in; the manager and committee see every form.
+router = APIRouter(prefix="/staff/checklist-forms", tags=["Checklist forms"], dependencies=[Depends(require_any_member)])
 
 
 class ResultIn(BaseModel):

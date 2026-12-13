@@ -2,6 +2,20 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-13 (Give any checklist to roles and people)
+
+### feat: Floor-wise, common-area and daily checklists can be given to roles and to named people
+
+- In Checklist Templates the editor now has "Who fills it in?": pick roles (any, including custom) and/or named people.
+  A checklist given to someone shows for them under My Duties and on the Staff Portal, and only for them (and the
+  management); one given to nobody still shows for the staff of its trade, as before. A daily checklist needs at least one
+  role or person.
+- Endpoints: `GET/PUT /staff/daily-checklists/templates/{id}/assignees`, `GET /staff/daily-checklists/people/{society}`;
+  table `checklist_template_users` (migration `d6f8b0c2e4a7`). The checklist forms are open to any signed-in member, but
+  each person only gets the forms they were given (or their trade's).
+- Technical staff now also see the Electrical and Plumbing forms (they were seeing none).
+- "Who ticked it" includes named people.
+
 ## 2026-12-13 (Daily checklist in My Duties)
 
 ### feat: A staff member's daily checklist also opens at the top of My Duties
