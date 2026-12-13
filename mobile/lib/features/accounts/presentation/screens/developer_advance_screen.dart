@@ -398,12 +398,13 @@ class _Migration extends ConsumerWidget {
     }
   }
 
-  Future<void> _preview(BuildContext context, WidgetRef ref, String batchId) async {
+  /// Shows what posting will create. With [confirmLabel] it also asks the person to go ahead, and returns whether they did.
+  Future<bool> _preview(BuildContext context, WidgetRef ref, String batchId, {String? confirmLabel}) async {
     try {
       final r = await ref.read(developerAdvanceApiProvider).preview(batchId);
-      if (!context.mounted) return;
+      if (!context.mounted) return false;
       final cons = [for (final c in r['consolidated'] as List) Map<String, dynamic>.from(c as Map)];
-      await showDialog<void>(
+      final go = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('Accounting entries that Post will create'),
@@ -415,13 +416,23 @@ class _Migration extends ConsumerWidget {
               Text('${(r['lines'] as List).length} flat entries · total ${advMoney(r['total_debit'])}'),
               const SizedBox(height: 8),
               Text('${r['note']}'),
+              if (confirmLabel != null) ...[
+                const SizedBox(height: 8),
+                const Text('Posting cannot be undone for the whole batch; corrections are made per advance by reversing it.'),
+              ],
             ]),
           ),
-          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close'))],
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(confirmLabel == null ? 'Close' : 'Cancel')),
+            if (confirmLabel != null)
+              FilledButton(key: const Key('advance-confirm-approve-post'), onPressed: () => Navigator.pop(c, true), child: Text(confirmLabel)),
+          ],
         ),
       );
+      return go == true;
     } catch (e) {
       if (context.mounted) await explainAdvanceError(context, ref, e);
+      return false;
     }
   }
 
@@ -494,12 +505,21 @@ class _Migration extends ConsumerWidget {
               if (ref0 == null || !context.mounted) return;
               await _step(context, ref, () => api.handover(id, true, ref0), 'Handover recorded');
             }),
-            btn('Approve', allowed('approve_developer_advance') && status == 'PENDING_ACCEPTANCE' && accepted,
-                () => _step(context, ref, () => api.approve(id, 'Approved'), 'Approved')),
-            btn('Preview', allowed('view_developer_advance') && (status == 'APPROVED' || status == 'PENDING_ACCEPTANCE'),
-                () => _preview(context, ref, id)),
-            btn('Post', allowed('post_developer_advance') && status == 'APPROVED', () => _step(context, ref, () => api.post(id), 'Posted'),
-                filled: true),
+            // Approve, Preview and Post in one: shows the entries first, then approves and posts in a single step.
+            // A person who may only approve (or only post) still gets that one step.
+            if (allowed('approve_developer_advance') && allowed('post_developer_advance'))
+              btn('Approve & post', (status == 'PENDING_ACCEPTANCE' && accepted) || status == 'APPROVED', () async {
+                if (!await _preview(context, ref, id, confirmLabel: 'Approve & post') || !context.mounted) return;
+                await _step(context, ref, () => api.approveAndPost(id, note: 'Approved'), 'Approved and posted');
+              }, filled: true)
+            else ...[
+              btn('Approve', allowed('approve_developer_advance') && status == 'PENDING_ACCEPTANCE' && accepted,
+                  () => _step(context, ref, () => api.approve(id, 'Approved'), 'Approved')),
+              btn('Preview', allowed('view_developer_advance') && (status == 'APPROVED' || status == 'PENDING_ACCEPTANCE'),
+                  () => _preview(context, ref, id)),
+              btn('Post', allowed('post_developer_advance') && status == 'APPROVED', () => _step(context, ref, () => api.post(id), 'Posted'),
+                  filled: true),
+            ],
             btn('Reject', allowed('approve_developer_advance') && inFlight, () async {
               final reason = await _askText(context, 'Reject this batch', 'Reason',
                   hint: 'Nothing is posted. Import the corrected sheet as a new batch.');
