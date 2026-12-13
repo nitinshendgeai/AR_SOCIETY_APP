@@ -62,6 +62,13 @@ Format: `[YYYY-MM-DD] type: description`
 - Society scoped, 15 MB limit, original file kept with its fingerprint; every page says this is an automated checklist and
   not legal advice. New table `accounts_agent_contract_reviews` (migration `e2a4c6e8b0d3`).
 
+## 2026-12-13 (Developer advance: approve and post in one step)
+
+### feat: one "Approve & post" button replaces Approve, Preview and Post on a submitted batch
+
+- The button shows the accounting entries first, then approves and posts in a single transaction (`POST /developer-advance/batches/{id}/approve-and-post`): if the posting fails nothing is approved. It needs both the approve and the post permission; someone with only one still sees that single step.
+- Every rule stays: the batch must be submitted with the handover accepted, the person who prepared it cannot approve it while another approver exists, a batch cannot be posted twice. A batch that is already approved is simply posted.
+
 ## 2026-12-09 (Bank reconciliation: Auto reconcile matches by UTR, cheque no. and payer name)
 
 ### fix: Auto reconcile left nearly every row for a person

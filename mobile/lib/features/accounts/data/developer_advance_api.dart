@@ -94,6 +94,9 @@ class DeveloperAdvanceApi {
   Future<Map<String, dynamic>> approve(String batchId, String note) => _post('/batches/$batchId/approve', {'note': note});
   Future<Map<String, dynamic>> post(String batchId, {bool activate = false}) =>
       _post('/batches/$batchId/post', {'activate': activate});
+  /// Approve and post in one transaction (for the person who has just seen the preview).
+  Future<Map<String, dynamic>> approveAndPost(String batchId, {String? note, bool activate = false}) =>
+      _post('/batches/$batchId/approve-and-post', {if (note != null) 'note': note, 'activate': activate});
 
   Future<Map<String, dynamic>> recordRecovery(String societyId, Map<String, dynamic> body) =>
       _post('/society/$societyId/recoveries', body);

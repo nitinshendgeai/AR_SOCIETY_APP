@@ -1,0 +1,58 @@
+"""Approve and post in one step: same rules as the separate steps, one transaction."""
+from decimal import Decimal
+from uuid import UUID
+
+from tests.developer_advance.helpers import API, Rig
+
+D = Decimal
+
+
+def _submitted(rig, rows, handover=True):
+    out = rig.import_rows(rows)
+    bid, c = out["batch"]["id"], rig.client
+    assert c.post(f"{API}/batches/{bid}/verify", json={}, headers=rig.mh).status_code == 200
+    r = c.post(f"{API}/batches/{bid}/submit", json={"control_total": out["batch"]["total_amount"]}, headers=rig.mh)
+    assert r.status_code == 200, r.text
+    if handover:
+        r = c.post(f"{API}/batches/{bid}/handover", json={"accepted": True, "reference": "Resolution 4 of 2026-12"}, headers=rig.ah)
+        assert r.status_code == 200, r.text
+    return bid
+
+
+def test_one_step_approves_and_posts(client, db):
+    rig = Rig(client, db, "ap1")
+    bid = _submitted(rig, [rig.row("A-101", 30000), rig.row("A-102", 25000)])
+    r = client.post(f"{API}/batches/{bid}/approve-and-post", json={"note": "seen the preview"}, headers=rig.ah)
+    assert r.status_code == 200, r.text
+    assert r.json()["batch"]["status"] == "POSTED"
+    [v] = rig.vouchers("developer_advance_opening")
+    lines = rig.lines(v)
+    assert sum(d for _, d, _ in lines) == sum(c for _, _, c in lines) == D("55000.00")
+    assert all(k not in ("bank", "cash") for k, _, _ in lines)
+    again = client.post(f"{API}/batches/{bid}/approve-and-post", json={}, headers=rig.ah)
+    assert again.status_code == 409                                  # cannot be posted twice
+    assert len(rig.vouchers("developer_advance_opening")) == 1
+
+
+def test_it_keeps_every_rule_of_the_separate_steps(client, db):
+    rig = Rig(client, db, "ap2")
+    no_handover = _submitted(rig, [rig.row("A-101", 30000)], handover=False)
+    r = client.post(f"{API}/batches/{no_handover}/approve-and-post", json={}, headers=rig.ah)
+    assert r.status_code == 409 and "handover" in r.text.lower()
+    assert rig.vouchers("developer_advance_opening") == []           # nothing approved, nothing posted
+    from app.modules.developer_advance.models.developer_advance import DeveloperAdvanceBatch
+    db.expire_all()
+    assert db.get(DeveloperAdvanceBatch, UUID(no_handover)).status == "PENDING_ACCEPTANCE"
+    # the preparer has no approval permission
+    assert client.post(f"{API}/batches/{no_handover}/approve-and-post", json={}, headers=rig.mh).status_code == 403
+    # a batch that was never submitted cannot be pushed through
+    out = rig.import_rows([rig.row("A-102", 1000)], developer="Other Developers")
+    assert client.post(f"{API}/batches/{out['batch']['id']}/approve-and-post", json={}, headers=rig.ah).status_code == 409
+
+
+def test_an_already_approved_batch_is_just_posted(client, db):
+    rig = Rig(client, db, "ap3")
+    bid = rig.approved_batch([rig.row("A-101", 30000)], post=False)
+    r = client.post(f"{API}/batches/{bid}/approve-and-post", json={}, headers=rig.ah)
+    assert r.status_code == 200, r.text
+    assert r.json()["batch"]["status"] == "POSTED"
