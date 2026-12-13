@@ -1,6 +1,6 @@
 # DuxOS Mobile Design System
 
-Status: Phase 3 (core design system): implementation complete locally on branch `ui-ux/phase-3-design-system`; final human review pending; commit and push not authorized; no PR or merge yet. Phase 3 changed token values and shared-widget internals, not public APIs (detail: `docs/ui-ux/phases/03-design-system.md`).
+Status: Phase 3 (core design system): approved, implemented, validated and merged by PR #386 (merge commit `4dfeb4ab`). Phase 3 changed token values and shared-widget internals, not public APIs (detail: `docs/ui-ux/phases/03-design-system.md`).
 Source of truth in code: `mobile/lib/core/theme/app_theme.dart`, `core/theme/design_tokens.dart`, `shared/widgets/*`, `core/motion/*`.
 Direction: premium enterprise SaaS for an Indian residential society. Calm, high-contrast, generous whitespace, numbers first.
 Light is the default look; the Command deck is an existing alternate look, chosen per user (see section 10).
@@ -58,7 +58,7 @@ Text must survive 130% system font scale without clipping (test target).
 | Toast | exists | `AppToast.success/error/warning/info`, theme snackbar | transient confirmation; one look for both (card on `cardBg`, tone icon on `AppToast`, `primaryText` action) |
 | Segmented control | themed | `SegmentedButton` | `hairline` outline, selected fill = `primary` 6% over `inputFill`, 2 px `primary` outline on the whole control for keyboard focus, labels 600 selected / 500 unselected (Phase 3, DD-022) |
 | Sheet | exists | `showAppSheet` | bottom sheet on phone, side panel on desktop |
-| Bottom navigation | exists | `PhoneBottomBar` | Phase 3 changed only its shadow (`AppTheme.barShadow`); the navigation redesign belongs to Phase 4 |
+| Bottom navigation | exists | `PhoneBottomBar` | Phase 4: labels use `labelSmall` (selected `primaryText` 600, unselected `textSecondary` 500), text scale capped at 1.15x. Labels stay on one line in widget tests with the shipped fonts for every role's tab set at 390 and 411 px, in English, Hindi and Marathi, both looks, at text 1.0 to 1.6 (narrower phones and devices not tested); the `vendor_bills` tab reads "Vendor Bill" (DD-032). In the More sheet the heading, name and role line use `labelSmall`, `bodyMedium` (bold) and `bodySmall`; Appearance and Help use `accentFor`; Sign out is an `errorSoft` tile with an `error` icon. Every sign-out goes through `confirmSignOut()`; the phone dashboard header has no wordmark or sign-out icon |
 | Loading | exists | `AppLoader`, `Shimmer`, `SkeletonBox/List` | prefer skeleton over spinner for lists |
 | Empty | exists | `AppEmptyState` | icon, title, hint, optional action |
 | Error | exists | `AppErrorState` (+ `compact`), `AppErrorBanner` | always with retry |

@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
 import 'package:ar_society_app/core/l10n/language_picker.dart';
 import 'package:ar_society_app/core/layout/app_shell.dart' show isDesktopLayout;
+import 'package:ar_society_app/core/layout/sign_out.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/core/router/app_router.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
@@ -195,25 +196,6 @@ class EventTile extends StatelessWidget {
 class _PlatformAccountMenu extends ConsumerWidget {
   const _PlatformAccountMenu();
 
-  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Sign out?'),
-        content: const Text('You will be returned to the login screen.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: AppTheme.error),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sign out'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) ref.read(authProvider.notifier).logout();
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
@@ -221,7 +203,7 @@ class _PlatformAccountMenu extends ConsumerWidget {
       tooltip: 'Account',
       icon: const Icon(Icons.account_circle_outlined),
       onSelected: (v) {
-        if (v == 'logout') _signOut(context, ref);
+        if (v == 'logout') confirmSignOut(context, ref);
         if (v == 'devices') context.go(AppRoutes.activeDevices);
         if (v == 'language') showLanguagePicker(context, ref);
         if (v == 'look') showLookPicker(context, ref);
@@ -241,7 +223,7 @@ class _PlatformAccountMenu extends ConsumerWidget {
           child: Row(children: [
             Icon(Icons.translate_rounded, size: 18, color: AppTheme.textSecondary),
             SizedBox(width: 10),
-            Text('Language'),
+            const Flexible(child: Text('Language')),
           ]),
         ),
         PopupMenuItem<String>(
@@ -249,7 +231,7 @@ class _PlatformAccountMenu extends ConsumerWidget {
           child: Row(children: [
             Icon(Icons.auto_awesome_outlined, size: 18, color: AppTheme.textSecondary),
             const SizedBox(width: 10),
-            const Text('Appearance'),
+            const Flexible(child: Text('Appearance')),
           ]),
         ),
         PopupMenuItem<String>(
@@ -257,7 +239,7 @@ class _PlatformAccountMenu extends ConsumerWidget {
           child: Row(children: [
             Icon(Icons.devices_rounded, size: 18, color: AppTheme.textSecondary),
             SizedBox(width: 10),
-            Text('Signed-in devices'),
+            const Flexible(child: Text('Signed-in devices')),
           ]),
         ),
         PopupMenuItem<String>(
@@ -265,7 +247,7 @@ class _PlatformAccountMenu extends ConsumerWidget {
           child: Row(children: [
             Icon(Icons.logout_rounded, size: 18, color: AppTheme.error),
             SizedBox(width: 10),
-            Text('Sign out', style: TextStyle(color: AppTheme.error)),
+            Flexible(child: Text('Sign out', style: TextStyle(color: AppTheme.error))),
           ]),
         ),
       ],

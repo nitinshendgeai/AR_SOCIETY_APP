@@ -1,9 +1,9 @@
 # Phase 3 — Core design system
 
-**Status (2026-12-12):** implementation approved (§12, 2026-12-12) and completed in the local working tree of branch `ui-ux/phase-3-design-system`; final human diff review pending; commit and push not yet authorised; no PR, merge or deployment has happened. DD-020 screenshots were taken and approved. The user's design decisions 1–15 are recorded in §11.1 and in
+**Status (2026-12-12): approved, implemented, validated and merged.** The §12 checklist was approved on 2026-12-12; the implementation on branch `ui-ux/phase-3-design-system` (commits `dcfb1d62` and the one-line fix `8663742a`, branch head `8663742ad31ff0f78447703f7235a944314993c3`) was merged through PR #386, merge commit `4dfeb4abd0a573fef40b589b53580b04f9593c2d` on `main`. DD-020 screenshots were taken and approved. This document does not record any deployment. The user's design decisions 1–15 are recorded in §11.1 and in
 `docs/ui-ux/DESIGN_DECISIONS.md` (DD-015 to DD-024; DD-014 amended). **DD-022 (E9/E10) and DD-023 (accent icon rule) were
 approved on 2026-12-12, and decision 4's amber and green gradient darkening was withdrawn (DD-024).** The §12
-implementation checklist was **approved on 2026-12-12** (implementation only; commit, push, PR, merge and deployment each need your separate instruction). The `PHASE3_PROPOSED` test gate is removed. Results: §13.
+implementation checklist was **approved on 2026-12-12** (implementation only; commit, push, PR and merge were separate instructions, since given). The `PHASE3_PROPOSED` test gate is removed. Results: §13.
 No design exception remains open: E9 and E10 are resolved by DD-022 (implemented); E2–E8 keep their owning phases.
 
 **History:** started 2026-12-11 on `main` at `b22c69cd`; revised 2026-12-11 (user decisions 1–9, primary-text
@@ -984,21 +984,21 @@ Visual checks the screenshots must show, in both looks:
 
 Mapping to the decision log: §8.4.
 
-### §11.2 Remaining workflow gates (no design decisions open)
+### §11.2 Workflow gates (no design decisions open)
 
 - **No design decisions remain open.** The §12 checklist was approved on 2026-12-12 and implemented (§13); the DD-020 screenshots were
   taken on a local throwaway demo environment and approved.
-- **Workflow gates, each a separate instruction from you and none yet given:** final human diff review, commit, push, PR, merge and deployment.
+- **Workflow gates, each a separate instruction from you; all given and completed except deployment, which this document does not track:** final human diff review, commit, push, PR #386 and merge.
 
 U1–U3 are decided (decisions 10–12) and are no longer open.
 
 ---
 
-## §12. Implementation checklist — APPROVED 2026-12-12; items 1–11 done (§13); item 12 (commit, push, PR, merge) pending your instruction
+## §12. Implementation checklist — APPROVED 2026-12-12; items 1–12 done (§13); merged by PR #386
 
 **Approved 2026-12-12 and implemented** (original wording: approving the proposal document was not approval of this
-checklist; the checklist was approved separately). Items 1–11 are done in the local working tree (§13). Item 12 (commit, push, PR,
-merge) is not authorised yet.
+checklist; the checklist was approved separately). Items 1–11 were done on the branch (§13). Item 12 followed on your instruction:
+commit `dcfb1d62`, fix `8663742a`, push, PR #386, merge `4dfeb4ab`.
 
 1. Create branch `ui-ux/phase-3-design-system` from `main`.
 2. `design_tokens.dart`: `AppSpacing` additions, `AppRadius`, `AppSize`, `AppElevation`; `toneForColor` and
@@ -1034,7 +1034,7 @@ E9 and E10 are implemented through item 4 (theme) and the tests above.
 
 ## §13. Implementation results
 
-**Status (2026-12-12):** implementation approved and completed in the local working tree of branch `ui-ux/phase-3-design-system`; final human diff review pending; commit and push not yet authorised; no PR, merge or deployment. DD-020 screenshots taken and approved.
+**Status (2026-12-12): approved, implemented, validated and merged** (PR #386, merge commit `4dfeb4abd0a573fef40b589b53580b04f9593c2d`; branch head before merge `8663742ad31ff0f78447703f7235a944314993c3`). DD-020 screenshots taken and approved. The check results below are the local results recorded before the commit; they are kept as recorded.
 The §9.3 criterion 7 exceptions below were **approved 2026-12-12** as scoped exceptions, with one verification condition (`AppFilterPill` hit target), addressed for pointer hits only; see the precise record below (semantics not verified, two staff-list strips unresolved).
 
 **Checks (2026-12-12, local, after the review corrections):**
@@ -1042,9 +1042,17 @@ The §9.3 criterion 7 exceptions below were **approved 2026-12-12** as scoped ex
 | Check | Result | Baseline |
 |---|---|---|
 | `flutter test` | **1,138 passed, 0 failed, 0 skipped** | 1,092 before Phase 3 |
-| `flutter analyze --no-fatal-infos` | **587 infos, 0 warnings, 0 errors** | 597 infos |
+| `flutter analyze --no-fatal-infos` | **586 infos, 0 warnings, 0 errors** (after `8663742a`) | 597 infos |
 | `flutter build web --release` (`API_BASE_URL` overridden to localhost) | Built `build/web` | — |
 | `git diff --check` | clean | — |
+
+**Analyzer record (corrected 2026-12-12).** The result for the merged branch is **586 infos, 0 warnings, 0 errors**. Before commit `8663742a`
+the run had one additional warning, an unused import in `test/marathi_screens_test.dart` introduced by this phase (CI printed it as
+"587 issues found"); my output filter had not shown it, so the count recorded before the merge was wrong. `8663742a` removed that one import
+(no behaviour change); the local analyzer then reported 586 issues, all infos, and `test/marathi_screens_test.dart` passed (9 tests). The full
+suite was not re-run after that one-line removal. The other rows stand as recorded. CI results for the merged PR as last observed by you:
+Flutter CI, field APK build, Secret Scan and migrations passed; the full backend test suite was still running at the last check and is not
+claimed here.
 
 **Tests.** The `PHASE3_PROPOSED` gate is removed; G1–G7 and the C1 rendered-icon tests run by default. Approved assertion
 changes applied exactly as listed in §9.1 (1: `warning`/`success` vs white `greaterThanOrEqualTo(4.5)`; 2 and 3: hovered

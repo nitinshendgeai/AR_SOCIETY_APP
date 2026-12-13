@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:intl/intl.dart';
-import 'package:ar_society_app/shared/widgets/dux_logo.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ar_society_app/core/auth/biometric_preference.dart';
-import 'package:ar_society_app/core/layout/app_shell.dart';
 import 'package:ar_society_app/core/navigation/app_menu.dart';
 import 'package:ar_society_app/core/motion/motion.dart';
 import 'package:ar_society_app/core/router/app_router.dart';
@@ -116,23 +114,10 @@ class _DashboardShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // On desktop widths AppShell's sidebar and account menu already provide
-    // navigation and sign-out.
-    final desktop = isDesktopLayout(context);
-
+    // Sign-out is not in this header: the desktop account menu and the phone's More sheet carry it.
     return AppPage(
       title: context.tr(title),
       showBack: false,
-      actions: [
-        if (!desktop) ...[
-          const Center(child: DuxWordmark(fontSize: 16)),
-          IconButton(
-            icon: const Icon(Icons.logout_rounded),
-            tooltip: 'Sign out',
-            onPressed: () => _confirmLogout(context, ref),
-          ),
-        ],
-      ],
       // No drawer: on a phone the bottom bar and its More menu already hold the same menu (and a second hamburger
       // menu only crowded the header); on a computer the sidebar does.
       body: _refreshable(
@@ -153,27 +138,6 @@ class _DashboardShell extends ConsumerWidget {
   }
 
   Widget _refreshable(Widget list) => onRefresh == null ? list : RefreshIndicator(onRefresh: onRefresh!, child: list);
-
-  Future<void> _confirmLogout(BuildContext context, WidgetRef ref) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Sign out?'),
-        content: const Text('You will be returned to the login screen.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.error),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Sign out'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) ref.read(authProvider.notifier).logout();
-  }
 }
 
 // ── Biometric enrollment offer ────────────────────────────────────────────────

@@ -75,6 +75,8 @@ const Map<String, Map<String, String>> kTranslations = {
     'mr': 'वापरकर्ते आणि भूमिका'
   },
   'Vendor Bills': {'hi': 'विक्रेता बिल', 'mr': 'विक्रेता बिले'},
+  // The phone bar's short name for Vendor Bills (DD-032). DRAFT: needs native review (DD-008).
+  'Vendor Bill': {'hi': 'विक्रेता बिल', 'mr': 'विक्रेता बिल'},
   'Vendors & Work': {'hi': 'विक्रेता और कार्य', 'mr': 'विक्रेते आणि कामे'},
   'Vendor Master': {'hi': 'विक्रेता मास्टर', 'mr': 'विक्रेता मास्टर'},
   'Visitors': {'hi': 'आगंतुक', 'mr': 'अभ्यागत'},
@@ -230,6 +232,18 @@ const Map<String, Map<String, String>> kTranslations = {
     'mr': 'साइन-इन केलेली उपकरणे'
   },
   'Sign out': {'hi': 'साइन आउट', 'mr': 'साइन आउट'},
+  // DRAFT: needs native review (DD-008).
+  'Sign out?': {'hi': 'साइन आउट करें?', 'mr': 'साइन आउट करायचे?'},
+  // DRAFT: needs native review (DD-008).
+  'You will be returned to the login screen.': {'hi': 'आपको लॉगिन स्क्रीन पर वापस भेज दिया जाएगा।', 'mr': 'तुम्हाला लॉगिन स्क्रीनवर परत नेले जाईल.'},
+  // DRAFT: needs native review (DD-008).
+  'Screens': {'hi': 'स्क्रीन', 'mr': 'स्क्रीन'},
+  // DRAFT: needs native review (DD-008).
+  'Nothing here': {'hi': 'यहाँ कुछ नहीं है', 'mr': 'येथे काहीही नाही'},
+  // DRAFT: needs native review (DD-008).
+  'Nothing here for your role': {'hi': 'आपकी भूमिका के लिए यहाँ कुछ नहीं है', 'mr': 'तुमच्या भूमिकेसाठी येथे काहीही नाही'},
+  // DRAFT: needs native review (DD-008).
+  'Ask the society office if you need access to more screens': {'hi': 'अधिक स्क्रीन चाहिए तो सोसाइटी कार्यालय से पूछें', 'mr': 'अधिक स्क्रीन हव्या असल्यास सोसायटी कार्यालयाला विचारा'},
 
   // ── Words used on the screens that are translated ──
   'Open': {'hi': 'खुला', 'mr': 'खुले'},

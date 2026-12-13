@@ -5,6 +5,7 @@ import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ar_society_app/core/layout/app_shell.dart' show isDesktopLayout;
+import 'package:ar_society_app/core/layout/sign_out.dart';
 import 'package:ar_society_app/core/router/app_router.dart' show AppRoutes;
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
@@ -69,8 +70,8 @@ class StaffHomeScreen extends ConsumerWidget {
           if (!isDesktopLayout(context))
             IconButton(
               icon: const Icon(Icons.logout_rounded),
-              tooltip: 'Sign out',
-              onPressed: () => _logout(context, ref),
+              tooltip: context.tr('Sign out'),
+              onPressed: () => confirmSignOut(context, ref),
             ),
         ],
       body: SafeArea(
@@ -274,29 +275,6 @@ class StaffHomeScreen extends ConsumerWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  void _logout(BuildContext context, WidgetRef ref) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Sign out?'),
-        content: const Text('You will be returned to the login screen.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.error),
-            onPressed: () {
-              Navigator.pop(ctx);
-              ref.read(authProvider.notifier).logout();
-            },
-            child: const Text('Sign out'),
-          ),
-        ],
       ),
     );
   }

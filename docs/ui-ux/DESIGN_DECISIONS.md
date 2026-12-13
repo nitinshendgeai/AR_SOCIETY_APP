@@ -253,7 +253,7 @@ Template:
   the implementation 15 failed against the old source (expected); they now pass in both looks, phone and
   desktop themes. The switch was removed when the implementation was built (2026-12-12).
 - Approved by: user, 2026-12-12 ("approved as documented: Option A + B′, including the 2px whole-control keyboard focus
-  outline and G1–G7 test coverage"). Phase 3 implementation was approved afterwards (2026-12-12) and completed in the local working tree; final review, commit, push, PR, merge and deployment are not yet authorised.
+  outline and G1–G7 test coverage"). Phase 3 implementation was approved afterwards (2026-12-12), implemented, validated and merged by PR #386 (merge commit `4dfeb4ab`).
 - Affects: `app_theme.dart` segmented theme (phone and desktop); `theme_hover_states_test.dart`
 
 ## DD-023 — C1: accent icon colour by whole-footprint contrast (APPROVED 2026-12-12; implemented)
@@ -276,7 +276,7 @@ Template:
 - Tests: `design_tokens_test.dart` group "C1 accent tile icon…": maths for 12 tile variants always on; rendered-pixel check
   of the real `AccentBadge` (both looks, 38 and 44 px). They run by default since implementation (they failed on the
   pre-implementation source and pass now).
-- Approved by: user, 2026-12-12 ("approved as documented, using the whole-icon-area contrast rule"). Phase 3 implementation was approved afterwards (2026-12-12) and completed in the local working tree; final review, commit, push, PR, merge and deployment are not yet authorised.
+- Approved by: user, 2026-12-12 ("approved as documented, using the whole-icon-area contrast rule"). Phase 3 implementation was approved afterwards (2026-12-12), implemented, validated and merged by PR #386 (merge commit `4dfeb4ab`).
 - Affects: `premium.dart` (`AccentBadge`); `design_tokens_test.dart`
 
 ## DD-024 — Amber and green gradient darkening withdrawn from decision 4 (APPROVED 2026-12-12)
@@ -311,4 +311,90 @@ and 6 was added (an addition, not an assertion change).
   Accessibility semantics bounds were probed and remain the visual 30 px (not verified as 48 x 48). The requirement is not met
   universally: the two fixed 34 px strips in `staff_list_screen.dart` (department strip line 179, status strip line 202, a feature file)
   cap the hit height at 34 px. Both are **unresolved accessibility follow-ups for Phase 7**.
-- Approved by: user, 2026-12-12. Status: implementation completed in the local working tree; final review pending; commit, push, PR, merge and deployment not yet authorised.
+- Approved by: user, 2026-12-12. Status: approved, implemented, validated and merged by PR #386 (merge commit `4dfeb4ab`).
+
+## DD-026 — One translated sign-out flow for every entry point (design direction APPROVED 2026-12-12; implementation APPROVED 2026-12-13, completed, awaiting review)
+- Date: 2026-12-12
+- Phase: 4 — responsive navigation (decisions 1, 2, 4; finding A1, A1b)
+- Decision: every sign-out entry point (desktop account menu, phone More sheet, role dashboards, Staff Home, Platform Console) uses the shared
+  `confirmSignOut()`; the duplicate dialogs are removed. The shared dialog is localized with `context.tr` (title, body, Cancel, Sign out) and
+  keeps its existing `FilledButton` styling: no new visual style. Staff Home keeps its phone sign-out icon, routed through the helper, and its tooltip is translated with the existing `Sign out` key (approved under decision 2); the
+  Platform Console keeps its account-menu entry (a platform admin has no bottom bar). Forced and per-device sign-outs and all session logic are unchanged.
+- Why: the shared helper and three duplicate confirmation dialogs (`_confirmLogout` in the role dashboards, `_logout` in Staff Home, `_signOut` in the Platform Console) are all English-only; the helper translates none of its strings.
+- Alternatives considered: leaving Staff Home and the console as they were (would leave three English-only dialogs).
+- Design direction approved: 2026-12-12, by the user (decisions 1, 2 and 4). Implementation approved: 2026-12-13.
+- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
+- Affects: `sign_out.dart`, `role_dashboards.dart`, `staff_home_screen.dart`, `platform_console_screen.dart`, `translations.dart`
+
+## DD-027 — Phone dashboard header without wordmark or sign-out icon (design direction APPROVED 2026-12-12; implementation APPROVED 2026-12-13, completed, awaiting review)
+- Date: 2026-12-12
+- Phase: 4 — responsive navigation (decision 3; finding A2)
+- Decision: the phone dashboard header drops the DuxOS wordmark and the sign-out icon, giving the page title the room and removing a second exit.
+  The wordmark stays in the phone More sheet, the desktop sidebar and the collapsed rail. **This supersedes the phone-dashboard placement in Phase 2
+  §3.4** (the "phone dashboard app bar" entry of the ≤ 40 px wordmark row, and the 16 px mention in Phase 2 §5.1 item 8 and §9); DD-013's principle (text wordmark at small sizes, no monogram) stands. Desktop is unchanged.
+- Why: the More sheet already carries the wordmark and Sign out; every phone dashboard has the bar (Home tab is `userRoleHome`).
+- Alternatives considered: keeping the icon on every dashboard (duplicate exit, crowded title).
+- Design direction approved: 2026-12-12, by the user (decision 3). Implementation approved: 2026-12-13.
+- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
+- Affects: `role_dashboards.dart` (`_DashboardShell`)
+
+## DD-028 — Responsive thresholds: one profile test; no new breakpoint (design direction APPROVED 2026-12-12; implementation APPROVED 2026-12-13, completed, awaiting review)
+- Date: 2026-12-12
+- Phase: 4 — responsive navigation (decision 5; finding D1)
+- Decision: the six direct `MediaQuery…width >= kDesktopBreakpoint` comparisons in shared code (`app_form.dart` ×4, `app_data_table.dart`, `auth_page.dart`)
+  become `isDesktopLayout(context)`, with identical behaviour. `kDesktopBreakpoint` (1024) and `kContentMaxWidth` (1600) are unchanged; no breakpoint is added; no
+  threshold value changes; no responsive redesign. The remaining thresholds are content-fit decisions and stay with their phases. The complete inventory (34 conditions: 15
+  window-width, 19 parent-constraint) is in Phase 4 §3. The broader six-rule responsive policy (Phase 4 §3.4) is a recommendation only, is not approved by this entry,
+  and does not authorize editing `responsive-guidelines.md`.
+- Why: one condition was written eight times; the other thresholds each fit their own content.
+- Alternatives considered: unifying local thresholds (rejected: they are content-fit, not breakpoints).
+- Design direction approved: 2026-12-12, by the user (decision 5). Implementation approved: 2026-12-13.
+- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
+- Affects: `app_form.dart`, `app_data_table.dart`, `auth_page.dart` (`responsive-guidelines.md` is not part of this decision)
+
+## DD-029 — Navigation typography and contrast (design direction APPROVED 2026-12-12; implementation APPROVED 2026-12-13, completed, awaiting review)
+- Date: 2026-12-12
+- Phase: 4 — responsive navigation (decisions 6, 7, 8-E2; findings T1, I1)
+- Decision: the bottom-bar label uses the existing `labelSmall` role (12 px), selected in `primaryText` (DD-015); the four literals Phase 3 deferred in
+  `phone_bottom_bar.dart` move to existing roles; no new typography token. The navigation-owned E2 exceptions are addressed: the text of the sidebar active
+  item, the "← Dashboard" strip and the avatar initial, and the bar's selected label use `primaryText` (icons keep `primary`). One existing assertion changes
+  with its reason: `menu_architecture_test.dart:280` `selected()` compares to `primaryText` instead of `primary`. The deck is unchanged (`primaryText == primary`).
+- Why: `primary` text on `primarySoft` is 4.22:1 and on the canvas 4.43:1, below 4.5:1; the bar label was a literal 11.5 px.
+- Alternatives considered: deferring E2 to a later approval (declined).
+- Design direction approved: 2026-12-12, by the user (decisions 6, 7 and 8). Implementation approved: 2026-12-13.
+- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
+- Affects: `phone_bottom_bar.dart`, `app_shell.dart`, `menu_architecture_test.dart`, `phone_bar_layout_test.dart`
+
+## DD-030 — More-sheet accents (E7, More-sheet portion only) (design direction APPROVED 2026-12-12; implementation APPROVED 2026-12-13, completed, awaiting review)
+- Date: 2026-12-12
+- Phase: 4 — responsive navigation (decision 8-E7; finding I2)
+- Decision: in the More sheet, Appearance and Help use `accentFor(...)` (service accents that never use status hues); Sign out uses a semantic error treatment with
+  existing colours only (`errorSoft` tile, `error` icon). No new colour, token or shared component. Feature-owned E7 uses stay in Phase 7.
+- Why: the More sheet used amber, green and coral gradients directly (DD-018).
+- Design direction approved: 2026-12-12, by the user (decision 8). Implementation approved: 2026-12-13.
+- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
+- Affects: `phone_bottom_bar.dart` (More sheet)
+
+## DD-031 — Menu Hub and sign-out translations as drafts (design direction APPROVED 2026-12-12; implementation APPROVED 2026-12-13, completed, awaiting review)
+- Date: 2026-12-12
+- Phase: 4 — responsive navigation (decisions 9, 10; findings L1, A1)
+- Decision: Hindi and Marathi are added for `Screens`, `Nothing here`, `Nothing here for your role`, `Ask the society office if you need access to more screens`, `Sign out?`
+  and `You will be returned to the login screen.`. The desktop sheet Close tooltip uses the existing key. Every new translation is a draft marked for native-speaker
+  review (DD-008); none is claimed reviewed and no reviewer is assumed. Draft texts: Phase 4 §4.2.
+- Design direction approved: 2026-12-12, by the user (decisions 9 and 10). Implementation approved: 2026-12-13.
+- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
+- Affects: `translations.dart`, `app_sheet.dart`
+
+## DD-032 — Phone bar says "Vendor Bill" (APPROVED 2026-12-13; implemented, awaiting review)
+- Date: 2026-12-13
+- Phase: 4 — responsive navigation (decision 11; found in the final review)
+- Decision: the phone bottom bar labels the `vendor_bills` tab `Vendor Bill`, through the existing short-label map (`_tabLabels` in `app_menu.dart`).
+  The feature keeps its name, `Vendor Bills`, in the Menu Hub, the More sheet, screen titles, desktop navigation and everywhere else. Menu item, form code,
+  route, access and behaviour are unchanged. Hindi and Marathi for `Vendor Bill` (विक्रेता बिल) are drafts needing native-speaker review (DD-008).
+  This is an exception to Phase 4's "`app_menu.dart` unchanged" rule (AC-13), for this label only.
+- Why: at 390 px a tab is 78 px wide, and `Vendor Bills` at 12 px and the 1.15 cap (80.6 px) wrapped to two lines.
+- Alternatives considered: a 1.1 text cap (shrinks large text for everyone); accepting two lines (changes AC-9); returning to 11.5 px (undoes DD-029);
+  removing letter spacing (not enough).
+- Approved by: user, 2026-12-13.
+- Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
+- Affects: `app_menu.dart`, `translations.dart`, `phone_bar_layout_test.dart`, `phone_bottom_bar_test.dart`, `localization_test.dart`

@@ -63,4 +63,15 @@ void main() {
     expect(find.text('बैठकें'), findsOneWidget);
     expect(await loadSavedLanguage(), 'hi');
   });
+
+  test('the sign-out dialog and Menu Hub texts have Hindi and Marathi drafts (DD-008: not yet natively reviewed)', () {
+    for (final english in [
+      'Sign out?', 'You will be returned to the login screen.', 'Screens', 'Nothing here', 'Nothing here for your role',
+      'Ask the society office if you need access to more screens', 'Vendor Bill',
+    ]) {
+      for (final language in ['hi', 'mr']) {
+        expect(translate(english, language), isNot(english), reason: '$language: $english');
+      }
+    }
+  });
 }

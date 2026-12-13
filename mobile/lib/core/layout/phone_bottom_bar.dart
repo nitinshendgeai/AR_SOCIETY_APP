@@ -63,6 +63,7 @@ class PhoneBottomBar extends ConsumerWidget {
     // The labels stay on one line however large the phone's text is set ("Complaints" broke into "Complain / ts" and
     // made the bar taller), so the bar's own text is capped at 1.15x; the rest of the app still follows the setting.
     final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15);
+    final labelStyle = Theme.of(context).textTheme.labelSmall!;
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(textScaler: scaler),
       child: DecoratedBox(
@@ -76,12 +77,9 @@ class PhoneBottomBar extends ConsumerWidget {
       elevation: 0,
       indicatorColor: AppTheme.primary.withOpacity(0.14),
       indicatorShape: const StadiumBorder(),
-      labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-            fontSize: 11.5,
-            height: 1.2,
-            fontWeight: states.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
-            color: states.contains(WidgetState.selected) ? AppTheme.primary : AppTheme.textSecondary,
-          )),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) => states.contains(WidgetState.selected)
+          ? labelStyle.copyWith(color: AppTheme.primaryText)
+          : labelStyle.copyWith(fontWeight: FontWeight.w500, color: AppTheme.textSecondary)),
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       // A page that is none of the tabs (reached through More) lights More.
       selectedIndex: active ?? tabs.length,
@@ -126,8 +124,7 @@ void _showMore(BuildContext context, WidgetRef ref, List<AppMenuCategory> menu, 
       builder: (ctx, controller) {
         Widget heading(String label) => Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
-              child: Text(ctx.tr(label),
-                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppTheme.textSecondary)),
+              child: Text(ctx.tr(label), style: Theme.of(ctx).textTheme.labelSmall),
             );
         final society = user.societies.where((c) => c.current).map((c) => c.societyName).firstOrNull;
         return ListenableBuilder(
@@ -151,11 +148,11 @@ void _showMore(BuildContext context, WidgetRef ref, List<AppMenuCategory> menu, 
                     Text(user.fullName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                        style: Theme.of(ctx).textTheme.bodyMedium!.copyWith(fontWeight: FontWeight.w700)),
                     Text([user.roles.firstOrNull ?? user.primaryRole, if (society != null) society].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary)),
+                        style: Theme.of(ctx).textTheme.bodySmall),
                   ]),
                 ),
               ]),
@@ -232,7 +229,7 @@ void _showMore(BuildContext context, WidgetRef ref, List<AppMenuCategory> menu, 
             ),
             Consumer(
               builder: (ctx, sheetRef, _) => ListTile(
-                leading: AccentBadge(icon: Icons.auto_awesome_outlined, accent: kAccents[3], size: 38),
+                leading: AccentBadge(icon: Icons.auto_awesome_outlined, accent: accentFor('Appearance'), size: 38),
                 title: Text(ctx.tr('Appearance')),
                 trailing: Text(ctx.tr(sheetRef.watch(appLookProvider) == AppLook.deck ? 'Command deck' : 'Light'),
                     style: TextStyle(color: AppTheme.textSecondary)),
@@ -253,7 +250,7 @@ void _showMore(BuildContext context, WidgetRef ref, List<AppMenuCategory> menu, 
                 },
               ),
             ListTile(
-              leading: AccentBadge(icon: Icons.help_outline_rounded, accent: kAccents[5], size: 38),
+              leading: AccentBadge(icon: Icons.help_outline_rounded, accent: accentFor('Help'), size: 38),
               title: Text(ctx.tr('Help')),
               subtitle: Text(ctx.tr('Ask the help assistant')),
               onTap: () {
@@ -270,7 +267,13 @@ void _showMore(BuildContext context, WidgetRef ref, List<AppMenuCategory> menu, 
               },
             ),
             ListTile(
-              leading: AccentBadge(icon: Icons.logout_rounded, accent: kAccents[7], size: 38),
+              // Not a service: an error-toned tile, the size and corner of the accent tiles above.
+              leading: Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(color: AppTheme.errorSoft, borderRadius: BorderRadius.circular(38 * 0.32)),
+                child: Icon(Icons.logout_rounded, color: AppTheme.error, size: 19),
+              ),
               title: Text(ctx.tr('Sign out'), style: TextStyle(color: AppTheme.error)),
               onTap: () {
                 Navigator.of(ctx).pop();
