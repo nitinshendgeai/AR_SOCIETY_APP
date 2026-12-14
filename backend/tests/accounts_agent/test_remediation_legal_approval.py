@@ -130,8 +130,15 @@ def test_d09_applies_to_edit_corrections_too(client, rig, db):
     assert r.status_code == 403
     names = {e.account.name for e in db.get(Voucher, bad.id).entries}
     assert "Security Charges" in names                                                # unchanged
-    assert client.post(f"{API}/proposals/{p['id']}/approve", json={"confirm": True},
-                       headers=rig.admin["headers"]).status_code == 200
+    # P1-10 (Phase 4): the admin approved the voucher, so the admin cannot approve a correction the chairman proposed either;
+    # only someone independent of both can.
+    refused = client.post(f"{API}/proposals/{p['id']}/approve", json={"confirm": True}, headers=rig.admin["headers"])
+    assert refused.status_code == 403 and "made or approved" in refused.json()["detail"]
+    from app.modules.accounts_agent.services import proposals as proposal_service
+    from tests.conftest import make_user, place_in
+    independent = place_in(db, make_user(db, "independent@agentd09.com", role="Committee Chairman"), rig.society)
+    proposal_service.approve_proposal(db, rig.sid, uuid.UUID(p["id"]), independent["user"], None)
+    assert db.get(AgentProposal, uuid.UUID(p["id"])).status == "EXECUTED"
 
 
 def test_d09_single_authorised_user_gets_a_clear_workflow_restriction(client, rig, db, dup):
