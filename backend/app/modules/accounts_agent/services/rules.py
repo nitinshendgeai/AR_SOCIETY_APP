@@ -34,6 +34,7 @@ SOURCE_MODELS = {
     "fd_interest": ("app.modules.fd_register.models.fd", "FdInterest"),
     "fd_close": ("app.modules.fd_register.models.fd", "FixedDeposit"),
     # Phase 3 (P1-05): the other types the app posts that carry a source id. Each source row has its own society_id.
+    "payroll_payment": ("app.modules.payroll.models.payroll", "Payslip"),    # Phase 5: new vouchers carry a payslip id
     "advance_allocation": ("app.modules.billing.models.billing", "PaymentAllocation"),
     "amenity_deposit": ("app.modules.amenity.models.amenity", "AmenityBooking"),
     "amenity_deposit_refund": ("app.modules.amenity.models.amenity", "AmenityBooking"),
@@ -45,11 +46,14 @@ SOURCE_MODELS = {
 }
 
 # Source types deliberately NOT looked up, and why (documented in docs/audits/ACCOUNTS_AGENT_PHASE3_*.md):
-#  - payroll_payment: its source id is a uuid5 of the paid payslips, not a row id.
+#  - payroll_payment: vouchers posted before Phase 5 have a uuid5 of the paid payslips, not a row id (see LEGACY_ID_SOURCES).
 #  - developer_advance_reversal: reuses the original voucher's source id, whatever its type (R-REV-* covers it).
 #  - amenity_booking / amenity_booking_extra / parking_violation: reach the books through a maintenance bill, never as a
 #    voucher of their own (MEMBER_VOUCHER_SOURCES lists them for the member filter only).
 UNVERIFIABLE_SOURCES = ("payroll_payment", "developer_advance_reversal")
+# Types whose OLDER vouchers carry a non-row id (payroll_payment: uuid5 of the batch, before Phase 5). A source that is not
+# found is not reported for them (it may be such an id); a source that IS found is still checked for its society.
+LEGACY_ID_SOURCES = ("payroll_payment",)
 
 # Control ledgers that legitimately carry a flat tag (sub-ledger per flat). Members' Dues is the one that REQUIRES it.
 # Advance Maintenance: an unapplied online payment and its later set-off (billing/allocations). Developer advance: the
@@ -240,7 +244,9 @@ def check_integrity(c: Ctx) -> List[Draft]:
         mod, cls = SOURCE_MODELS[v.source_type]
         model = getattr(importlib.import_module(mod), cls)
         src = c.db.query(model).filter(model.id == v.source_id).first()
-        if src is None:
+        if src is None and v.source_type in LEGACY_ID_SOURCES:
+            pass
+        elif src is None:
             out.append(Draft("R-SRC-02", "integrity", CONFIRMED, "MEDIUM", 0.9, "Source document not found",
                              f"{v.voucher_number} was posted from {v.source_type} {v.source_id}, which no longer exists.",
                              "An existing source document", "Missing source", "Check whether the source was removed in error.",

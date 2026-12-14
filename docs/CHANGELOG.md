@@ -2,6 +2,18 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-14 (Accounts Agent Phase 5: the two approved posting changes)
+
+### change: payroll payments carry a checkable source id; manual Sundry Creditors lines must name a vendor
+
+- **Payroll payment vouchers** now store the smallest payslip id of the batch as their source (before: a hash the Accounts
+  Agent could not look up). Vouchers already posted keep their old id and still stop a second posting of the same batch.
+  The agent checks the new ones (missing or foreign source) and does not raise anything for the older ones.
+- **Manual vouchers:** every line on Sundry Creditors (Vendors) must name its vendor, whatever the voucher type. A payment that
+  debits the ledger already had to; receipts and journals did not. Existing vouchers are not touched; editing an old one that
+  has a vendor-less creditors line asks for the vendor.
+- No migration, no Flutter change, no existing financial record changed.
+
 ## 2026-12-14 (Accounts Agent Phase 4: remaining defects)
 
 ### fix: closed-year duplicates, maker-checker, alerts and partial scans

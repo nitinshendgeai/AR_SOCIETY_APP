@@ -525,8 +525,12 @@ class AccountPostings:
         amount = sum((money(p.net) for p in payslips), ZERO)
         if amount <= 0:
             return None
-        source_id = uuid.uuid5(uuid.NAMESPACE_OID, "payroll-payment:" + ",".join(sorted(str(p.id) for p in payslips)))
-        if self.active_voucher("payroll_payment", source_id):
+        # Vouchers posted before the agent could check their source carry a uuid5 of the batch as `source_id`; they stay as
+        # they are and still guard against a second posting. New ones carry the smallest payslip id of the batch, a real
+        # row the Accounts Agent can look up (a payslip is paid once, so two batches never share it).
+        legacy_id = uuid.uuid5(uuid.NAMESPACE_OID, "payroll-payment:" + ",".join(sorted(str(p.id) for p in payslips)))
+        source_id = min((p.id for p in payslips), key=str)
+        if self.active_voucher("payroll_payment", legacy_id) or self.active_voucher("payroll_payment", source_id):
             return None
         sid = run.society_id
         lines = [Line(self.accounts.system_account(sid, "salary_payable"), debit=amount),
