@@ -57,6 +57,26 @@ def worker_health(db: Session, now: Optional[datetime] = None) -> dict:
     return {"worker": state, "worker_last_seen_at": last.isoformat() if last else None}
 
 
+def scan_state(db: Session, society_id: UUID) -> dict:
+    """The compliance scan as an administrator needs to see it: complete, partial (a check could not run) or never run."""
+    from app.modules.accounts_agent.legal.compliance import SCAN_COMPLETE, SCAN_PARTIAL
+    from app.modules.accounts_agent.models.agent import AgentAuditLog
+    last = {a: (db.query(AgentAuditLog).filter(AgentAuditLog.society_id == society_id, AgentAuditLog.action == a)
+                .order_by(AgentAuditLog.created_at.desc()).first()) for a in (SCAN_COMPLETE, SCAN_PARTIAL)}
+    ok, part = last[SCAN_COMPLETE], last[SCAN_PARTIAL]
+    if part is not None and (ok is None or part.created_at > ok.created_at):
+        since = db.query(func.count(AgentAuditLog.id)).filter(
+            AgentAuditLog.society_id == society_id, AgentAuditLog.action == SCAN_PARTIAL,
+            *([AgentAuditLog.created_at > ok.created_at] if ok else [])).scalar() or 0
+        status_ = "partial"
+        failed, attempts = (part.details or {}).get("failed_checks") or [], since
+    else:
+        status_, failed, attempts = ("complete" if ok else "never_run"), [], 0
+    return {"status": status_, "failed_checks": failed, "partial_attempts": attempts,
+            "last_complete_at": ok.created_at.isoformat() if ok else None,
+            "last_partial_at": part.created_at.isoformat() if part else None}
+
+
 def status(db: Session, society_id: UUID) -> dict:
     s = get_settings(db, society_id)
     now = datetime.utcnow()
@@ -75,8 +95,11 @@ def status(db: Session, society_id: UUID) -> dict:
         state = "delayed"
     else:
         state = "operational"
+    scan = scan_state(db, society_id)
+    if state == "operational" and scan["status"] == "partial":
+        state = "degraded"                      # the last compliance scan could not run every check (P1-03)
     run = last_completed_run(db, society_id)
-    return {"state": state, "monitoring_enabled": s.monitoring_enabled, "last_monitored_at": s.last_monitored_at.isoformat() if s.last_monitored_at else None,
+    return {"state": state, "compliance_scan": scan, "monitoring_enabled": s.monitoring_enabled, "last_monitored_at": s.last_monitored_at.isoformat() if s.last_monitored_at else None,
             "pending_events": backlog, "failed_events": dead, "recent_failed_events": dc["recent"],
             "acknowledged_failed_events": dc["acknowledged"], "last_error": s.last_error,
             **worker_health(db, now),

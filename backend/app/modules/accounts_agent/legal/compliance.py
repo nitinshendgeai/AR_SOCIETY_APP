@@ -1200,12 +1200,33 @@ def run_scan(db: Session, society_id: UUID, actor_id: Optional[UUID] = None) -> 
             logger.exception("[accounts-agent] compliance check %s failed society=%s", fn.__name__, society_id)
             failed.append(fn.__name__)
     created, live = store(db, society_id, drafts)
-    resolved = auto_resolve(db, society_id, live)
-    summary = {"checks": len(CHECKS) + len(_residential()), "failed_checks": failed, "detected": len(drafts), "new_findings": len(created),
-               "auto_resolved": resolved, "scanned_at": datetime.utcnow().isoformat()}
-    audit.record(db, society_id, "compliance_scan", "society", society_id, actor_id,
+    # A check that did not run cannot say that its findings are gone. When any check failed, close NOTHING: every existing
+    # finding stays exactly as it was and only a complete scan may auto-resolve (P1-03).
+    partial = bool(failed)
+    resolved = 0 if partial else auto_resolve(db, society_id, live)
+    summary = {"status": "partial" if partial else "complete", "checks": len(CHECKS) + len(_residential()),
+               "failed_checks": failed, "detected": len(drafts), "new_findings": len(created), "auto_resolved": resolved,
+               "auto_resolve_skipped": partial, "scanned_at": datetime.utcnow().isoformat()}
+    # A partial scan is recorded under its own action so it never counts as "the last complete scan" (the scheduler retries it).
+    audit.record(db, society_id, SCAN_PARTIAL if partial else SCAN_COMPLETE, "society", society_id, actor_id,
                  {k: v for k, v in summary.items() if k != "scanned_at"})
+    _scan_error(db, society_id, failed)
     return {**summary, "new_finding_ids": [str(f.id) for f in created], "_created": created}
+
+
+SCAN_COMPLETE = "compliance_scan"
+SCAN_PARTIAL = "compliance_scan_partial"
+SCAN_ERROR_PREFIX = "compliance scan incomplete"
+
+
+def _scan_error(db: Session, society_id: UUID, failed: List[str]) -> None:
+    """Make an incomplete scan visible in the agent status (`last_error`); a complete scan clears only its own message."""
+    from app.modules.accounts_agent.services.engine import get_settings
+    s = get_settings(db, society_id)
+    if failed:
+        s.last_error = f"{SCAN_ERROR_PREFIX}: {len(failed)} check(s) could not run; findings were left unchanged; will retry"
+    elif (s.last_error or "").startswith(SCAN_ERROR_PREFIX):
+        s.last_error = None
 
 
 def store(db: Session, society_id: UUID, drafts: List[LDraft]):

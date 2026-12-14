@@ -92,3 +92,17 @@ def notify_learning_complete(db: Session, society_id: UUID, run) -> int:
     return _send(db, society_id, "Accounts Agent: learning completed",
                  f"Learned from {run.voucher_count} vouchers ({run.window_start:%d %b %Y} – {run.window_end:%d %b %Y}); "
                  f"confidence: {run.confidence_label}.", f"learning:{run.id}", ntype=NotificationType.INFO)
+
+
+def notify_scan_incomplete(db: Session, society_id: UUID, failed_checks: List[str], parked: bool = False) -> int:
+    """The compliance scan could not run every check. Existing findings were left unchanged; administrators are told once
+    (while the previous alert is unread), and again if the retries have been parked."""
+    n = len(failed_checks)
+    if parked:
+        return _send(db, society_id, "Accounts Agent: compliance scan keeps failing",
+                     f"{n} compliance check(s) failed in repeated scans, so the scan is paused until tomorrow. Your existing "
+                     "findings are unchanged. An administrator should check the monitoring status.",
+                     f"scan-parked:{society_id}")
+    return _send(db, society_id, "Accounts Agent: compliance scan incomplete",
+                 f"{n} compliance check(s) could not run. Your existing findings were left unchanged and the scan will be "
+                 "retried automatically.", f"scan-incomplete:{society_id}")
