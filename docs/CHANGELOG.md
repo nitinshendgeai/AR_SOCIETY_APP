@@ -2,6 +2,18 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-14 (Accounts Agent audit — phase 1 controls)
+
+### fix: the maker of a voucher can no longer approve the agent's correction of it
+
+- A correction the agent prepared by itself has no human proposer, so the maker–checker rule did not apply and the person
+  who made or approved a voucher could approve its cancellation. Now the voucher's creator, submitter, approver and last
+  editor are refused (403, audited as `proposal_self_approval_refused`); a different administrator or committee member can approve. (Audit AA-09)
+
+### feat: the dashboard shows whether the background worker is running
+
+- The worker records a heartbeat on every pass (new table `accounts_agent_worker_heartbeats`). The status now reports
+  `worker: healthy | stale | never_seen`, and the dashboard says "Not running" even when nothing is waiting. (Audit AA-02)
 ## 2026-12-14 (Accounts Agent audit — phase 2 detection)
 
 ### feat: four more read-only checks, never confirmed and never auto-corrected

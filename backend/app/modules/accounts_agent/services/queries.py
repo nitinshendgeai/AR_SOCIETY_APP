@@ -17,6 +17,7 @@ HUMAN_REVIEW = {"NEW": "PENDING_REVIEW", "UNDER_REVIEW": "IN_REVIEW", "APPROVED"
 from app.modules.accounts_agent.services.learning import WINDOW_MONTHS
 
 DELAY_AFTER = timedelta(minutes=5)
+WORKER_STALE_AFTER = timedelta(minutes=5)      # the worker beats every pass (at most ~POLL_SECONDS apart)
 
 
 def settings_dict(s: AgentSettings) -> dict:
@@ -43,6 +44,19 @@ def last_completed_run(db: Session, society_id: UUID) -> Optional[AgentLearningR
             .order_by(AgentLearningRun.started_at.desc()).first())
 
 
+def worker_health(db: Session, now: Optional[datetime] = None) -> dict:
+    """Is any worker process alive? 'healthy' (beat within 5 min), 'stale' (beats stopped), 'never_seen' (audit AA-02).
+    Global: the worker serves every society."""
+    from app.modules.accounts_agent.models.agent import WorkerHeartbeat
+    now = now or datetime.utcnow()
+    last = db.query(func.max(WorkerHeartbeat.last_seen_at)).scalar()
+    if last is None:
+        state = "never_seen"
+    else:
+        state = "healthy" if now - last <= WORKER_STALE_AFTER else "stale"
+    return {"worker": state, "worker_last_seen_at": last.isoformat() if last else None}
+
+
 def status(db: Session, society_id: UUID) -> dict:
     s = get_settings(db, society_id)
     now = datetime.utcnow()
@@ -65,6 +79,7 @@ def status(db: Session, society_id: UUID) -> dict:
     return {"state": state, "monitoring_enabled": s.monitoring_enabled, "last_monitored_at": s.last_monitored_at.isoformat() if s.last_monitored_at else None,
             "pending_events": backlog, "failed_events": dead, "recent_failed_events": dc["recent"],
             "acknowledged_failed_events": dc["acknowledged"], "last_error": s.last_error,
+            **worker_health(db, now),
             "last_learning_at": run.finished_at.isoformat() if run and run.finished_at else None,
             "learning_confidence": run.confidence_label if run else "none"}
 

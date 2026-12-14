@@ -42,6 +42,22 @@ BACKOFF_BASE_SECONDS = 30
 BACKOFF_CAP_SECONDS = 3600
 
 
+def beat(db: Session, worker_id: str, now: Optional[datetime] = None) -> None:
+    """Record that this worker process is alive (audit AA-02). A failure here must never stop the worker."""
+    from app.modules.accounts_agent.models.agent import WorkerHeartbeat
+    try:
+        now = now or datetime.utcnow()
+        row = db.query(WorkerHeartbeat).filter(WorkerHeartbeat.worker_id == worker_id).first()
+        if row is None:
+            db.add(WorkerHeartbeat(worker_id=worker_id, last_seen_at=now))
+        else:
+            row.last_seen_at = now
+        db.commit()
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        logger.warning("[accounts-agent] heartbeat write failed", exc_info=True)
+
+
 def backoff(attempts: int) -> timedelta:
     return timedelta(seconds=min(BACKOFF_CAP_SECONDS, BACKOFF_BASE_SECONDS * (2 ** max(0, attempts - 1))))
 
@@ -256,6 +272,7 @@ def main(argv=None) -> int:
     while not stop["flag"]:
         db = get_session_factory()()
         try:
+            beat(db, worker_id)
             if args.once:
                 counts = drain(db, worker_id)
                 logger.info("[accounts-agent] drained: %s", counts)
