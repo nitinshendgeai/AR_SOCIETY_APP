@@ -103,6 +103,9 @@ class _Body extends StatelessWidget {
             KeyValue('Last learning', stamp(d.status.lastLearningAt)),
             KeyValue('Learning period', run == null ? 'Not learned yet' : '${day(run.windowStart)} – ${day(run.windowEnd)} (last ${d.windowMonths} months)'),
             KeyValue('Transactions analysed', '${d.transactionsAnalysed}'),
+            if (d.status.worker != 'healthy')
+              KeyValue('Background worker',
+                  d.status.worker == 'stale' ? 'Not running — it has stopped reporting, new entries are not being checked' : 'Not running — it has never reported'),
             if (d.status.lastError != null) KeyValue('Last problem', d.status.lastError),
             if (d.status.learningConfidence == 'none' || d.status.learningConfidence == 'limited') ...[
               const SizedBox(height: 8),

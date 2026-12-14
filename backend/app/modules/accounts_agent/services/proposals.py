@@ -281,11 +281,36 @@ def other_approvers(db: Session, society_id: UUID, proposer_id) -> List[UUID]:
     return [u for u in notify.recipients(db, society_id) if u != proposer_id]
 
 
+def _assert_not_voucher_maker(db: Session, society_id: UUID, p: AgentProposal, user: User) -> None:
+    """AA-09: a correction the agent prepared has no human proposer, so the person who made, submitted, approved or last
+    edited the voucher must not be the one who approves its correction. Refused and audited; nothing is changed."""
+    v = engine.load_voucher(db, society_id, p.voucher_id) if p.voucher_id else None
+    if v is None:
+        return
+    if user.id not in {v.created_by, v.submitted_by, v.approved_by, v.edited_by}:
+        return
+    others = [u for u in other_approvers(db, society_id, user.id)]
+    audit.record(db, society_id, "proposal_self_approval_refused", "proposal", p.id, user.id,
+                 {"action": p.action_type, "reason": "approver_is_voucher_maker", "other_approvers": len(others)})
+    db.commit()
+    if not others:
+        raise HTTPException(403, "Maker–checker: you made or approved this voucher, so someone else must approve its "
+                                 "correction, and this society has no other active administrator or committee member who "
+                                 "can. Add one (Administration › Users & roles). Nothing was changed.")
+    raise HTTPException(403, "Maker–checker: you made or approved this voucher, so another administrator or committee "
+                             "member must approve its correction. Nothing was changed.")
+
+
 def assert_maker_checker(db: Session, society_id: UUID, p: AgentProposal, user: User) -> None:
     """Maker–checker (D-09 of the functional audit): a correction that changes the books must be approved by a
     different authorised person than the one who proposed it. There is no single-user bypass; a society with no
     second authorised person is told so plainly. The refusal is audited and nothing is changed."""
-    if p.action_type not in EXECUTABLE_ACTIONS or p.created_by is None or p.created_by != user.id:
+    if p.action_type not in EXECUTABLE_ACTIONS:
+        return
+    if p.created_by is None:
+        _assert_not_voucher_maker(db, society_id, p, user)      # agent-prepared: the voucher's own maker cannot approve
+        return
+    if p.created_by != user.id:
         return
     others = other_approvers(db, society_id, p.created_by)
     audit.record(db, society_id, "proposal_self_approval_refused", "proposal", p.id, user.id,

@@ -29,7 +29,9 @@ class AgentStatus {
   final String learningConfidence;
   final int recentFailedEvents;
   final int acknowledgedFailedEvents;
+  final String worker; // healthy | stale | never_seen
   const AgentStatus({
+    this.worker = 'healthy',
     required this.state,
     required this.monitoringEnabled,
     this.lastMonitoredAt,
@@ -45,6 +47,7 @@ class AgentStatus {
         state: j['state'] as String? ?? 'operational',
         monitoringEnabled: j['monitoring_enabled'] as bool? ?? true,
         lastMonitoredAt: j['last_monitored_at'] == null ? null : DateTime.parse(j['last_monitored_at'] as String),
+        worker: j['worker'] as String? ?? 'healthy',
         pendingEvents: _i(j['pending_events']),
         failedEvents: _i(j['failed_events']),
         lastError: j['last_error'] as String?,
