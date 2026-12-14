@@ -38,6 +38,8 @@ SEVERITY_ORDER = {"HIGH": 0, "MEDIUM": 1, "LOW": 2}
 
 
 def _is_fund(e: MaintenanceElement) -> bool:
+    if e.is_fund_contribution is not None:          # said on the element itself
+        return e.is_fund_contribution
     return e.code in FUND_CODES or e.category in FUND_CATEGORIES or "fund" in (e.name or "").lower()
 
 

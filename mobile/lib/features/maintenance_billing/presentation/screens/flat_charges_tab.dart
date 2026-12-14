@@ -3,12 +3,14 @@ import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/layout/app_sheet.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/providers/maintenance_billing_providers.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/interest_waivers_section.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/billing_sheet_frame.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/credit_ledger_field.dart';
 import 'package:ar_society_app/features/society_structure/data/models/structure_models.dart';
 import 'package:ar_society_app/features/society_structure/presentation/providers/structure_providers.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart';
@@ -80,6 +82,45 @@ class FlatChargesTab extends ConsumerWidget {
     }
   }
 
+  Future<void> _chooseLedger(BuildContext context, WidgetRef ref, FlatCharge c) async {
+    final formKey = GlobalKey<FormState>();
+    String? ledger;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(context.tr('Choose ledger')),
+        content: SizedBox(
+          width: 400,
+          child: Form(
+            key: formKey,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${c.title} · ${formatRupees(c.amount)} · ${c.flatLabel}'),
+              const SizedBox(height: 12),
+              CreditLedgerField(societyId: societyId, value: null, required: true, onChanged: (v) => ledger = v),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(context.tr('Cancel'))),
+          TextButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) Navigator.pop(ctx, true);
+            },
+            child: Text(context.tr('Save')),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || ledger == null) return;
+    try {
+      await ref.read(maintenanceBillingApiProvider).setFlatChargeLedger(c.id, ledger!);
+      ref.invalidate(flatChargesProvider(societyId));
+      if (context.mounted) AppToast.success(context, 'Saved');
+    } catch (e) {
+      if (context.mounted) showErrorToast(context, e);
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(flatChargesProvider(societyId));
@@ -136,10 +177,22 @@ class FlatChargesTab extends ConsumerWidget {
                       subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text('${c.flatLabel} · from ${formatBillDate(c.effectiveDate)}'
                             '${c.recurring ? (c.endDate != null ? ' to ${formatBillDate(c.endDate!)}' : ' · every month') : ''}'),
+                        if (c.creditLedgerName != null) Text(context.trf('Credit to: {ledger}', {'ledger': c.creditLedgerName!})),
                         if (c.reason != null && c.reason!.isNotEmpty)
                           Text(c.reason!, maxLines: 2, overflow: TextOverflow.ellipsis),
                         const SizedBox(height: 4),
                         StatusPill(c.statusLabel, c.status == 'billed' ? AppTheme.success : AppTheme.warning),
+                        if (c.needsLedger) ...[
+                          const SizedBox(height: 6),
+                          Text(context.tr('Say whether this is a fund or income before billing'),
+                              style: TextStyle(color: AppTheme.error)),
+                          TextButton.icon(
+                            key: ValueKey('choose-ledger-${c.id}'),
+                            onPressed: () => _chooseLedger(context, ref, c),
+                            icon: const Icon(Icons.account_balance_outlined, size: 18),
+                            label: Text(context.tr('Choose ledger')),
+                          ),
+                        ],
                       ]),
                       isThreeLine: true,
                       trailing: c.canCancel
@@ -178,6 +231,7 @@ class _FlatChargeSheetState extends ConsumerState<_FlatChargeSheet> {
   String _kind = 'fine';
   bool _gst = false;
   bool _recurring = false;
+  String? _ledger; // what an extra charge is for
   DateTime _from = DateTime.now();
   DateTime? _to;
   bool _saving = false;
@@ -215,6 +269,7 @@ class _FlatChargeSheetState extends ConsumerState<_FlatChargeSheet> {
             effectiveDate: _from,
             recurring: _recurring,
             endDate: _to,
+            creditLedgerId: _kind == 'extra' ? _ledger : null,
           );
       ref.invalidate(flatChargesProvider(widget.societyId));
       if (mounted) {
@@ -270,6 +325,11 @@ class _FlatChargeSheetState extends ConsumerState<_FlatChargeSheet> {
             ),
             validator: (v) => (v ?? '').trim().isEmpty ? 'Required' : null,
           )),
+          if (_kind == 'extra') ...[
+            const SizedBox(height: 14),
+            CreditLedgerField(
+                societyId: widget.societyId, value: _ledger, required: true, onChanged: (v) => setState(() => _ledger = v)),
+          ],
           const SizedBox(height: 14),
           FormFieldBox(label: 'Amount (₹)', required: true, child: TextFormField(
             controller: _amount,
@@ -361,6 +421,7 @@ class _BulkFlatChargeSheetState extends ConsumerState<_BulkFlatChargeSheet> {
   final Set<String> _flatIds = {};
   bool _gst = false;
   bool _recurring = false;
+  String? _ledger; // what an extra charge is for
   DateTime _from = DateTime.now();
   DateTime? _to;
   bool _saving = false;
@@ -407,6 +468,7 @@ class _BulkFlatChargeSheetState extends ConsumerState<_BulkFlatChargeSheet> {
             effectiveDate: _from,
             recurring: _recurring,
             endDate: _to,
+            creditLedgerId: _ledger,
             dryRun: dryRun,
           );
 
@@ -495,12 +557,12 @@ class _BulkFlatChargeSheetState extends ConsumerState<_BulkFlatChargeSheet> {
           FormFieldBox(label: 'What is it for?', required: true, child: TextFormField(
             controller: _title,
             maxLength: 150,
-            decoration: const InputDecoration(
-              counterText: '',
-              helperText: 'A title with "Non-occupancy" is booked to the Non-Occupancy Charges ledger',
-            ),
+            decoration: const InputDecoration(counterText: ''),
             validator: (v) => (v ?? '').trim().isEmpty ? 'Required' : null,
           )),
+          const SizedBox(height: 14),
+          CreditLedgerField(
+              societyId: widget.societyId, value: _ledger, required: true, onChanged: (v) => setState(() => _ledger = v)),
           const SizedBox(height: 14),
           FormFieldBox(label: 'Amount per flat (₹)', required: true, child: TextFormField(
             controller: _amount,

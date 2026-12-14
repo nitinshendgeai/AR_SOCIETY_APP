@@ -15,7 +15,7 @@ from uuid import UUID
 from fastapi import HTTPException, Request
 from app.utils.local_time import society_today
 from app.utils.date_sanity import check_payment_date
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.modules.billing.models.billing import (
@@ -32,6 +32,7 @@ from app.modules.billing.repositories.billing_repo import (
     OnlinePaymentSubmissionRepo, BankStatementEntryRepo,
 )
 from app.models.flat import Flat
+from app.models.society import Society
 from app.models.wing import Wing
 from app.models.resident import Resident
 from app.modules.billing.services.bill_pdf import generate_bills_pdf, generate_maintenance_bill_pdf
@@ -41,6 +42,9 @@ from app.modules.billing.services.period_expenses import (
     EXPENSE_MODES, MODE_PERIOD, PERIOD_BASES, is_period_head, overlapping_allocations,
 )
 from app.modules.billing.services.standard_elements import seed_standard_elements
+from app.modules.billing.services.credit_ledger import (
+    FUND, FUND_CHARGE_TYPES, check_ledger, ledger_kind, unissued_problems,
+)
 from app.models.user import User
 from app.core.tenant_scope import assert_society_access, resolve_create_society_id
 from app.models.audit_log import AuditAction
@@ -145,17 +149,34 @@ class BillingService:
         if not data.get("charge_type") or not data.get("name"):
             raise HTTPException(422, "Pick an element, or give the charge head a type and name")
         data = self._sync_basis(data)
+        self._check_dates(data.get("effective_from"), data.get("effective_to"))
         self._check_auto_budget(data.get("auto_from_expenses"), data.get("element_id"), data.get("basis"),
                                 data.get("expense_mode"))
         self._check_one_auto_head(data["society_id"], data.get("auto_from_expenses"), data.get("element_id"))
         self._check_two_wheeler(data.get("two_wheeler_rate"), data.get("basis"))
         self._check_parking_zone(data["society_id"], data.get("parking_zone_id"), data.get("basis"))
+        self._check_head_ledger(data["society_id"], data.get("element_id"), data.get("charge_type"),
+                                data.get("credit_ledger_id"))
         config = MaintenanceChargeConfig(**data)
         self.charge_repo.create(config)
         self._audit(AuditAction.CREATE, config, "ChargeConfig", user,
                     new_values={"name": data.get("name"), "amount": str(data.get("default_amount"))})
         self.db.refresh(config)
         return config
+
+    @staticmethod
+    def _check_dates(start, end):
+        if start and end and end < start:
+            raise HTTPException(422, "A charge head can't end before it starts")
+
+    def _check_head_ledger(self, society_id, element_id, charge_type, ledger_id):
+        """Only a head typed by hand carries its own ledger; one made from an element follows the element."""
+        if not ledger_id:
+            return
+        if element_id:
+            raise HTTPException(422, "Set the ledger on the maintenance element this charge head is made from")
+        if ledger_kind(check_ledger(self.db, society_id, ledger_id)) != FUND and charge_type in FUND_CHARGE_TYPES:
+            raise HTTPException(422, "A fund contribution must be credited to a ledger under Reserve Fund & Other Funds")
 
     def _check_parking_zone(self, society_id, zone_id, basis):
         """A zone-only head (Tower Parking AMC...) bills the holders of slots in one zone of this society, per slot held:
@@ -288,15 +309,23 @@ class BillingService:
     def list_charge_configs(self, society_id: UUID) -> List[MaintenanceChargeConfig]:
         return self.charge_repo.get_by_society(society_id)
 
+    def get_charge_config(self, config_id: UUID) -> MaintenanceChargeConfig:
+        config = self.db.query(MaintenanceChargeConfig).filter(MaintenanceChargeConfig.id == config_id).first()
+        if not config: raise HTTPException(404, "Charge head not found")
+        return config
+
     def update_charge_config(self, config_id: UUID, data: dict, user: User) -> MaintenanceChargeConfig:
         # Only affects bills generated afterwards — existing bills keep their
         # own InvoiceLineItem copies of the rate/tax at generation time.
-        config = self.db.query(MaintenanceChargeConfig).filter(
-            MaintenanceChargeConfig.id == config_id).first()
-        if not config: raise HTTPException(404, "Charge head not found")
+        config = self.get_charge_config(config_id)
         assert_society_access(user, config.society_id)
         old = {"name": config.name, "amount": str(config.default_amount), "active": config.is_active}
         data = self._sync_basis(dict(data))
+        self._check_dates(data.get("effective_from", config.effective_from),
+                          data.get("effective_to", config.effective_to))
+        if "credit_ledger_id" in data or "charge_type" in data:
+            self._check_head_ledger(config.society_id, config.element_id, data.get("charge_type", config.charge_type),
+                                    data.get("credit_ledger_id", config.credit_ledger_id))
         auto_after = data.get("auto_from_expenses", config.auto_from_expenses)
         self._check_auto_budget(auto_after, config.element_id, data.get("basis", config.basis),
                                 data.get("expense_mode", config.expense_mode))
@@ -370,6 +399,16 @@ class BillingService:
                          new_values={"event": "standard_links_applied", "linked": len(made)})
         return {"linked": made, "already_linked": already}
 
+    def _check_element_ledger(self, society_id, is_fund, ledger_id):
+        """The ledger must be the society's own, and of the kind the element says it is."""
+        if not ledger_id:
+            return
+        kind = ledger_kind(check_ledger(self.db, society_id, ledger_id))
+        if is_fund is True and kind != FUND:
+            raise HTTPException(422, "A fund contribution must be credited to a ledger under Reserve Fund & Other Funds")
+        if is_fund is False and kind == FUND:
+            raise HTTPException(422, "A fund ledger can only be used for a fund contribution")
+
     def get_element(self, element_id: UUID) -> MaintenanceElement:
         el = self.db.query(MaintenanceElement).filter(MaintenanceElement.id == element_id).first()
         if not el: raise HTTPException(404, "Maintenance element not found")
@@ -386,6 +425,7 @@ class BillingService:
         while code in codes:
             code, n = f"{base}_{n}", n + 1
         data = {k: v for k, v in data.items() if v is not None}
+        self._check_element_ledger(society_id, data.get("is_fund_contribution"), data.get("credit_ledger_id"))
         data.setdefault("sort_order", max((e.sort_order for e in existing), default=0) + 10)
         el = MaintenanceElement(**data, code=code, is_system=False)
         self.db.add(el)
@@ -397,6 +437,9 @@ class BillingService:
     def update_element(self, element_id: UUID, data: dict, user: User) -> MaintenanceElement:
         el = self.get_element(element_id)
         assert_society_access(user, el.society_id)
+        if "is_fund_contribution" in data or "credit_ledger_id" in data:
+            self._check_element_ledger(el.society_id, data.get("is_fund_contribution", el.is_fund_contribution),
+                                       data.get("credit_ledger_id", el.credit_ledger_id))
         for field, value in data.items():
             setattr(el, field, value)
         self._audit(AuditAction.UPDATE, el, "MaintenanceElement", user,
@@ -539,6 +582,47 @@ class BillingService:
                     f"were already billed in “{prior_cycle.name if prior_cycle else 'another cycle'}”.")
         return out
 
+    def _already_billed(self, cycle: BillingCycle, drafts) -> List[str]:
+        """Charge heads and recurring charges that another cycle's live bill has already billed to the same flat for
+        days this one covers. A bill made before lines recorded their head is matched by the line's wording and type."""
+        if not drafts:
+            return []
+        start = min(d.period_start or cycle.cycle_start for d in drafts)
+        end = max(d.period_end or cycle.cycle_end for d in drafts)
+        rows = (self.db.query(MaintenanceBill, InvoiceLineItem)
+                .join(InvoiceLineItem, InvoiceLineItem.bill_id == MaintenanceBill.id)
+                .filter(MaintenanceBill.society_id == cycle.society_id,
+                        MaintenanceBill.is_active == True,                                      # noqa: E712
+                        MaintenanceBill.bill_status != BillStatus.CANCELLED,
+                        or_(MaintenanceBill.cycle_id.is_(None), MaintenanceBill.cycle_id != cycle.id),
+                        MaintenanceBill.period_start <= end, MaintenanceBill.period_end >= start)
+                .all())
+        billed: Dict[UUID, list] = {}
+        for bill, line in rows:
+            billed.setdefault(bill.flat_id, []).append((bill, line))
+        found: Dict[tuple, set] = {}
+        for draft in drafts:
+            first, last = draft.period_start or cycle.cycle_start, draft.period_end or cycle.cycle_end
+            for new in draft.lines:
+                if not (new.charge_config_id or (new.flat_charge_id and new.recurring)):
+                    continue
+                for bill, old in billed.get(draft.flat.id, []):
+                    if bill.period_start > last or bill.period_end < first:
+                        continue
+                    same_wording = old.description == new.description and old.charge_type == new.charge_type
+                    if new.charge_config_id:
+                        same = old.charge_config_id == new.charge_config_id or (old.flat_charge_id is None
+                                                                               and same_wording)
+                    else:
+                        same = old.flat_charge_id == new.flat_charge_id or (
+                            old.flat_charge_id is None and old.charge_config_id is None and same_wording)
+                    if same:
+                        key = (new.description, bill.period_start, bill.period_end)
+                        found.setdefault(key, set()).add(draft.flat.id)
+                        break
+        return [f"'{name}' was already billed for {a:%d %b %Y} – {b:%d %b %Y} ({len(flats)} flat(s))."
+                for (name, a, b), flats in sorted(found.items(), key=lambda item: (item[0][1], item[0][0]))]
+
     def generate_bills_for_cycle(self, cycle_id: UUID, user: User,
                                   request=None, charge_interest: bool = True) -> List[MaintenanceBill]:
         """
@@ -553,9 +637,14 @@ class BillingService:
         return bills
 
     def _lock_cycle(self, cycle_id: UUID) -> None:
-        """Take the cycle's row for this transaction. Making or replacing every bill takes a while, and an app that
-        timed out waiting often asks again: the second run waits here until the first has committed, then sees what
-        it did, instead of both running at once and leaving two sets of bills."""
+        """Take the society's and then the cycle's row for this transaction. Making or replacing every bill takes a
+        while, and an app that timed out waiting often asks again: the second run waits here until the first has
+        committed, then sees what it did, instead of both running at once and leaving two sets of bills. The society's
+        row is what stops two cycles for the same dates, run together, from each billing the same charge. It is always
+        taken first, so two runs cannot wait on each other."""
+        society_id = self.db.query(BillingCycle.society_id).filter(BillingCycle.id == cycle_id).scalar()
+        if society_id is not None:
+            self.db.query(Society.id).filter(Society.id == society_id).with_for_update(key_share=True).first()
         self.db.query(BillingCycle).filter(BillingCycle.id == cycle_id).with_for_update() \
             .populate_existing().first()
 
@@ -599,6 +688,11 @@ class BillingService:
         overlaps = self._period_overlaps(calc, cycle)
         if overlaps:
             raise HTTPException(409, "These expenses are already billed - " + " ".join(overlaps))
+        if calc.ledger_problems:
+            raise HTTPException(422, "Bills not made - " + " ".join(calc.ledger_problems))
+        duplicates = self._already_billed(cycle, drafts)
+        if duplicates:
+            raise HTTPException(409, "Already billed for this period - " + " ".join(duplicates))
         if not drafts:
             raise HTTPException(422, "Nothing to bill: " + " ".join(calc.warnings))
 
@@ -644,6 +738,8 @@ class BillingService:
                     quantity=1.0, unit_rate=l.amount, amount=l.amount,
                     tax_percent=l.tax_percent, tax_amount=l.tax_amount, total=l.total,
                     allocation_id=alloc_row.id if alloc_row is not None else None,
+                    credit_ledger_id=l.credit_ledger_id, charge_config_id=l.charge_config_id,
+                    flat_charge_id=l.flat_charge_id,
                 ))
             for earlier in draft.interest_bills:
                 earlier.arrears_interest_upto = today
@@ -933,6 +1029,11 @@ class BillingService:
         return rows
 
     def _issue(self, bill: MaintenanceBill, user: User, request=None) -> None:
+        unclassified = unissued_problems(self.db, bill)
+        if unclassified:
+            raise HTTPException(422, f"Bill {bill.invoice_number} was made before fund and income ledgers had to be "
+                                     f"chosen ({', '.join(sorted(set(unclassified)))}). Choose the ledgers, then "
+                                     f"regenerate the cycle's bills.")
         bill.bill_status = BillStatus.ISSUED
         bill.issued_at   = datetime.utcnow()
         self._post("post_bill", bill, user)
@@ -1017,7 +1118,11 @@ class BillingService:
         calc = MaintenanceCalculator(self.db, cycle.society_id)
         calc.drafts = calc.calculate(cycle, date.today())
         calc.cycle = cycle
-        calc.warnings.extend(self._period_overlaps(calc, cycle))
+        overlaps = self._period_overlaps(calc, cycle)
+        calc.warnings.extend(overlaps)
+        calc.blockers = overlaps + calc.ledger_problems
+        if not cycle.is_finalized:
+            calc.blockers += [f"Already billed: {m}" for m in self._already_billed(cycle, calc.drafts)]
         return calc
 
     # ── Maintenance rules ─────────────────────────────────────────────────────

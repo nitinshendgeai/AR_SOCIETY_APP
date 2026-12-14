@@ -1,0 +1,233 @@
+# Phase 1: fund accounting correctness and billing validation
+
+Date: 13 December 2026; final review 14 December 2026. Reference audit: `docs/audits/SOCIETY_FUNDS_ACCOUNTING_AUDIT.md`.
+Status: implemented and tested on a work branch. **Not committed, pushed or deployed. No production data was touched.**
+
+## 1. Initial state
+
+- Repository at `481985e0` on `main`, equal to `origin/main` after `git fetch`: the same commit as the audit baseline, so D1–D5 were unfixed.
+- One untracked file, the audit document. Work branch: `feature/phase1-fund-accounting`.
+
+## 2. Are D1–D5 resolved?
+
+**Yes, all five, within the boundaries in section 10.** The main boundary: the app cannot know that money is meant for a fund when the charge's own setup says it is ordinary income.
+
+| | Defect | Resolution |
+|---|---|---|
+| D1 | Every Special Levy line credited Other Charges Recovered | The plan names a fund or income ledger. Posting to bills is refused without one. The bill line keeps the ledger, and posting, cancellation and the Accounts Agent follow it. |
+| D2 | Additional charges defaulted to income | A new additional charge, single or bulk, must name its ledger. An older unbilled one with none stops the bills until a ledger is chosen. Fines are unchanged. |
+| D3 | A custom fund element with no ledger credited income | Bills are refused until a valid fund ledger is chosen. Anything that does not say what it is now asks instead of billing to income. |
+| D4 | A fixed head could be billed again for the same days in another cycle | Generation and regeneration refuse a charge head or recurring charge already billed to the flat for an overlapping period. |
+| D5 | Charge head effective dates had no effect | Preview and generation use one filter. Both dates are inclusive and judged against the billing cycle, with no pro-rating. Dates are set on the charge head form. |
+
+**Correction to the audit (D5).** The audit said `effective_to` is stored but ignored. The charge-head API had no such field, so the date sent in the audit probe was dropped. The column existed and the calculator ignored it.
+
+## 3. What needs a classification
+
+A name never chooses a ledger. It can only make the app ask. There is one behaviour for anything unresolved: the preview lists it as a blocker and generation is refused. Nothing is billed to income with only a warning.
+
+**Explicit classification or ledger required:**
+
+| Charge | Required when |
+|---|---|
+| Custom element that is a fund (marked so, or of type Sinking or Repair fund) | it has no fund ledger chosen on it; a custom element never borrows a standard fund ledger |
+| Custom element of type Other or Special assessment | nothing says whether it is a fund or income |
+| Any element or head with "fund" in its name | the element says nothing (standard fund elements excepted) |
+| Hand-typed head (no element) | type is Other or Special assessment, or the name contains "fund" |
+| Additional charge entered by hand | always: chosen when added; an older one must be given one before billing |
+| Levy instalment | its plan has no ledger |
+| Any chosen ledger | it has since been closed |
+
+**Established behaviour kept, with no choice needed:**
+
+| Charge | Credited to |
+|---|---|
+| Standard maintenance, water, parking and other income heads and elements | their standard ledgers, as before |
+| Standard Sinking, Repair, Reserve, Contingency and Education fund elements | their standard fund ledgers |
+| Hand-typed head of type Sinking or Repair fund | the standard fund ledger |
+| Custom element or head classified as operating income | the ledger chosen on it; with none chosen, the standard income ledger for its type |
+| Fines and late interest | unchanged |
+| Charges raised by other modules (amenity bookings, parking violations) | unchanged |
+
+**Who can classify.** A charge head or element: admin or committee only. An additional charge: manager and above. A manager who adds an "Other" head therefore needs an admin or committee member before it can bill.
+
+## 4. Where the ledger is stored
+
+`maintenance_elements.credit_ledger_id` already existed before this phase (migration `f6b8d0e2a4c6`), which is why the new migration does not list it. It was set only by the Accounts Agent's element review; the element API and form now write it too.
+
+| Step | Custom element | Hand-typed head | Additional charge or levy |
+|---|---|---|---|
+| Entered on | Maintenance Elements form | Charge head form | Charge sheets, levy form |
+| API | `POST`/`PATCH /billing/elements` | `POST`/`PATCH /billing/charges` | `/billing/flat-charges…`, `/levy-plans…` |
+| Stored | `maintenance_elements` | `maintenance_charge_configs` | `flat_charges`, `levy_plans` |
+| Preview | `head_credit` | `head_credit` | `flat_charge_credit` |
+| Fixed on the bill | `invoice_line_items.credit_ledger_id` | same | same |
+| Posting (at issue) | `postings.stored_ledger` | same | same |
+| Cancellation | the voucher is reversed, so the same ledger is debited | same | same |
+
+The element path is tested end to end, including a later change of mapping (old lines and the reversal stay on the original ledger) and clearing it (bills stop).
+
+## 5. Bills made before the upgrade
+
+Posting happens when a bill is **issued**. A bill generated but not issued before deployment is refused at issue when any line would not post where today's classification says. This includes old unclassified additional charges and levy instalments. To finish it: choose the ledgers, regenerate the cycle, issue. A ledger can be chosen for a charge or instalment that already sits on such a bill. Cancelling the new bill reverses the ledger it was posted to.
+
+- Old bills with only standard heads, fines or other-module charges issue as before.
+- **A payment recorded on a never-issued bill** moves it past "issue", and the accounts sync (also run by some reports) would post it. The sync now leaves such a bill unposted when it has an unclassified line, and reports it as a posting failure. A part-paid one is finished by cancelling it (the money returns to the member's credit), choosing the ledger and regenerating. A **fully paid** one cannot be cancelled: see section 10.
+- Bills already issued, and their vouchers, are not changed.
+
+## 6. Accounting entries
+
+Regression case: a ₹2,00,000 levy for a fund over two flats.
+
+| | Dr | Cr |
+|---|---|---|
+| Before | Members' Dues ₹2,00,000 | Other Charges Recovered (income) ₹2,00,000 |
+| After, purpose is a fund | Members' Dues ₹2,00,000 | the chosen fund ledger ₹2,00,000 |
+| After, purpose is income | Members' Dues ₹2,00,000 | the chosen income ledger ₹2,00,000 |
+
+Verified by test on the actual vouchers: every voucher balances, the Trial Balance and Balance Sheet balance, and a fund shows on the Balance Sheet and not in Income and Expenditure. A receipt does not move the fund. Cancelling a bill reverses the same fund ledger.
+
+## 7. Changes
+
+**Database.** Migration `backend/alembic/versions/e7a9c1d3f5b8_charge_credit_ledger.py` (after `d6f8b0c2e4a7`). All columns nullable, no backfill, no existing row rewritten.
+
+| Table | New column |
+|---|---|
+| `maintenance_elements` | `is_fund_contribution` |
+| `maintenance_charge_configs` | `credit_ledger_id` |
+| `levy_plans` | `credit_ledger_id` |
+| `flat_charges` | `credit_ledger_id` |
+| `invoice_line_items` | `credit_ledger_id`, `charge_config_id`, `flat_charge_id` |
+
+**API.**
+
+| Endpoint | Change |
+|---|---|
+| `GET /billing/credit-ledgers/{society_id}` | New |
+| `POST /billing/flat-charges`, `/bulk` | `credit_ledger_id`, **required for additional charges** |
+| `POST /billing/flat-charges/{id}/ledger` | New: choose a ledger for a charge not on an issued bill |
+| `POST /billing/elements`, `PATCH /billing/elements/{id}` | `is_fund_contribution`, `credit_ledger_id` |
+| `POST /billing/charges`, `PATCH /billing/charges/{id}` | `effective_from`, `effective_to`, `credit_ledger_id` |
+| `GET /billing/cycles/{id}/preview` | `blockers` |
+| `POST`/`PUT /levy-plans`, `/preview` | `credit_ledger_id` |
+| `POST /levy-plans/{id}/post` | Optional `{credit_ledger_id}`; **422 when the plan has no ledger** |
+| Generate, regenerate, issue | New 422 (unclassified) and 409 (already billed) |
+
+**App** (existing components; English, Hindi, Marathi).
+
+- "Credit to" selector: levy form and posting dialog, additional charge sheets, element form, and the form of a hand-typed charge head.
+- Charge head form: "Starts on" and "Ends on" date pickers, with an end-before-start check.
+- "Choose ledger" on an additional charge that needs one.
+- Element form: "Money collected is". Preview lists blockers and disables Generate.
+- Small fix on the same form: the "Type" dropdown overflowed at phone width in a widget test.
+
+**Duplicate protection.** No database unique constraint: "overlapping period" spans two tables and must ignore cancelled bills. Generation locks the society row, then the cycle. Without that lock the test still did not double-bill, because both runs picked the same invoice number and one failed on its unique constraint with an unhelpful message.
+
+## 8. Test results
+
+All runs completed on 14 December 2026 against the final code. "Baseline" is untouched `481985e0`.
+
+| Run | Passed | Failed | Skipped |
+|---|---|---|---|
+| Backend, full suite, SQLite | 2,927 | 4 | 11 |
+| The 2 files holding those 4 failures, with a `pdftotext` stand-in | 16 | 0 | 0 |
+| Backend, full suite, PostgreSQL 16.2 | 2,906 | 25 | 11 |
+| Baseline, full suite, PostgreSQL 16.2 | 2,866 | 25 | 11 |
+| Agent PostgreSQL integration tests | 10 | 0 | 0 |
+| CI script self-tests, including the drift case | 15 | 0 | 0 |
+| Flutter tests | 1,254 | 0 | 0 |
+| `flutter analyze --no-fatal-infos` | exit 0: no errors or warnings (585 info notes) | | |
+| Manual walk-through on a device or browser | **not run** | | |
+| Android field build | **not run** | | |
+
+- **4 SQLite failures** (3 bye-law, 1 contract review): `pdftotext` is not installed here. The baseline has the same 4.
+- **25 PostgreSQL failures** (checklist, assets, vehicle and resident constraints, master removal, developer advance help): the baseline fails the identical list. The ordinary suite is written for SQLite and was pointed at PostgreSQL with a temporary copy of `conftest.py`. They are not investigated or fixed here.
+- **11 skips** in a full run: the drift self-test and the 10 agent PostgreSQL tests, both run on their own lines above.
+- The PostgreSQL full runs used the `pdftotext` stand-in (built on `pdfminer`, not the real tool).
+- 40 new backend tests, 11 new Flutter tests.
+
+**PostgreSQL 16.2** (throwaway local cluster; CI uses the `postgres:16` image):
+
+- `check_migrations.py graph` and `full` passed: one head, empty database to head with no drift, downgrade and upgrade, earlier revision to head, readiness check.
+- **Upgrade of representative data** built by the untouched old code: issued, part-paid, cancelled and unissued bills, 5 vouchers, a levy, additional charges and a fine. Through upgrade, downgrade and upgrade again, every existing row of 14 tables was identical (voucher totals ₹5,400 Dr and Cr) and no new column was filled.
+- **After the upgrade**, replayed with the final code: the expected blockers were listed, the old draft was refused, then classified, regenerated, issued, and the next period billed. The 5 old vouchers were unchanged and the Trial Balance balanced.
+- **Concurrency:** 25 rounds of two cycles for the same days generated at once: one succeeded and one got "Already billed" each time; nothing was billed twice.
+- **Preflight queries** (section 11) all ran read-only on the pre-upgrade schema. Queries 1–6 returned what had been planted; query 7 had nothing planted and returned no rows.
+
+## 9. Files changed
+
+31 modified files, and new files:
+
+- `backend/alembic/versions/e7a9c1d3f5b8_charge_credit_ledger.py`
+- `backend/app/modules/billing/services/credit_ledger.py`
+- `backend/tests/billing/test_fund_accounting.py`, `ledgers.py`, `periods.py`
+- `mobile/lib/features/maintenance_billing/presentation/widgets/credit_ledger_field.dart`
+- `mobile/test/fund_accounting_ui_test.dart`
+- this report (and the audit document, untracked from the earlier audit)
+
+Existing billing and levy tests were updated where the rules changed: they now choose ledgers, and give each cycle its own dates.
+
+## 10. Remaining limitations
+
+- **The app cannot guess intent.** A head or custom element whose type is ordinary income (for example Maintenance) bills to income without asking unless its name contains the English word "fund". "Corpus" or "निधी" typed that way is not caught. Review heads once after deployment.
+- **The name check also over-asks:** an income charge with "fund" in its name needs one choice.
+- **Old history is not reclassified.** Amounts already posted to Other Charges Recovered stay there. Any correction is a journal entry for the auditor to approve. Closed years were not touched.
+- **Old bills are matched by wording** (duplicate check and issue check). A head renamed since then may not be recognised.
+- **A bill fully paid without ever being issued, with an unclassified line, stays unposted.** It cannot be issued, cancelled or regenerated, and billing has no receipt reversal. It needs an auditor-approved journal entry. Preflight query 7 finds candidates.
+- **A bill issued before the upgrade that never got a voucher** is posted by the old rules when the accounts are synced, so an old levy on it still goes to income.
+- **Downgrade loses the choices** made after upgrading. Posted vouchers are unaffected.
+- **Old app builds** have no ledger selector: adding an additional charge or posting a levy without a ledger fails with a clear message until updated. Other edits work, and saving a levy draft from an old build keeps its ledger.
+- **Behaviour change from D5:** a head with a future start date or a past end date stops being billed.
+- Server messages in blockers are English only. The new Hindi and Marathi app text needs a native reader.
+- **Found, not fixed (not Phase 1 code):** on a phone, for admin or committee users, the "Waive interest" button on the Fines & Charges tab fails to lay out (`interest_waivers_section.dart`: the phone theme gives it infinite width inside a row). Seen in a widget test, not on a device. "Choose ledger" is on the same tab, so check it before release.
+- A billing cycle still needs at least one charge head; it cannot bill only levies or additional charges.
+- Not tested: a manual walk-through on a device or browser, and the Android field build.
+
+## 11. Deployment and rollback
+
+**Deploy**
+
+1. Back up the database.
+2. Run the read-only queries below and plan the choices. They work on the schema before the migration.
+3. Run `alembic upgrade head`, and release the backend and the app together.
+4. Choose the ledgers, then regenerate any unissued cycle that is refused at issue.
+
+```sql
+-- 1. levy instalments waiting for a bill: each plan must be posted again with a ledger after the upgrade
+select f.society_id, p.title as levy, count(*) as instalments, sum(f.amount) as amount
+  from flat_charges f
+  left join levy_plans p on p.society_id = f.society_id and f.title like p.title || ' — instalment %'
+ where f.is_active and f.status::text = 'active' and f.charge_type::text = 'special_assessment'
+ group by 1, 2 order by 1, 2;
+-- 2. additional charges entered by hand and not yet billed: each needs a ledger chosen
+select society_id, id, title, amount, recurring from flat_charges
+ where is_active and status::text = 'active' and kind::text = 'extra' and source_type is null
+   and (charge_type is null or charge_type::text = 'other') order by society_id, title;
+-- 3. hand-typed charge heads that will need 'Credit to'
+select society_id, name, charge_type from maintenance_charge_configs
+ where is_active and element_id is null and charge_type::text not in ('sinking_fund', 'repair_fund')
+   and (charge_type::text in ('other', 'special_assessment') or lower(name) like '%fund%') order by society_id, name;
+-- 4. charge heads made from an element that will need the element classified
+select distinct e.society_id, e.name as element, c.name as head
+  from maintenance_charge_configs c join maintenance_elements e on e.id = c.element_id
+ where c.is_active and e.credit_ledger_id is null
+   and ((not e.is_system and (e.category::text in ('other', 'special_assessment', 'sinking_fund', 'repair_fund')
+                              or lower(e.name) like '%fund%' or lower(c.name) like '%fund%'))
+        or (e.is_system and e.code not in ('sinking_fund', 'repair_fund', 'reserve_fund', 'contingency_fund', 'education_fund')
+            and lower(c.name) like '%fund%')) order by 1, 2;
+-- 5. charge heads whose start or end date will now be applied
+select society_id, name, effective_from, effective_to from maintenance_charge_configs
+ where is_active and (effective_from > current_date or effective_to is not null) order by society_id, name;
+-- 6. bills made but not yet issued (some may have to be regenerated before they can be issued)
+select society_id, cycle_id, count(*) as bills from maintenance_bills
+ where is_active and bill_status::text = 'generated' group by 1, 2 order by 1;
+-- 7. money recorded on a bill that was never issued (settle these before deploying: see section 10)
+select society_id, invoice_number, bill_status, paid_amount, total_amount from maintenance_bills
+ where is_active and issued_at is null and bill_status::text in ('partially_paid', 'paid', 'overdue') order by 1, 2;
+```
+
+**Roll back:** redeploy the previous backend and app. The extra nullable columns can stay, so no downgrade is needed. Run `alembic downgrade d6f8b0c2e4a7` only if the schema must match the old code exactly.
+
+## 12. Scope
+
+Phase 2–5 items were **not** implemented: fund utilisation or spending limits, project or work-order fund management, general body resolution linkage, flat-wise or fund-wise registers and reports, Sinking Fund Register, FD reconciliation, transfer premium or Reserve year-end corrections, the 25% year-end check, new fund metadata or module, bye-law or approval-policy changes, and historical backfill.

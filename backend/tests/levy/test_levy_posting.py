@@ -5,12 +5,14 @@ from decimal import Decimal as D
 from app.modules.billing.models.billing import (
     BillStatus, BillingCycle, FlatCharge, FlatChargeStatus, MaintenanceBill,
 )
+from tests.billing.ledgers import ledger_id
 from tests.levy.test_levy_plans import P, TODAY, _body, _society
 
 
 def _approved(client, db, key, **kw):
     society, h, flats = _society(db, key)
-    p = client.post(P, headers=h, json=_body(instalment_count=2, **kw)).json()
+    p = client.post(P, headers=h, json=_body(instalment_count=2, credit_ledger_id=ledger_id(client, h, society.id),
+                                             **kw)).json()
     client.post(f"{P}/{p['id']}/approve", headers=h, json={"approved_on": str(TODAY), "approval_reference": "SGM 1"})
     return society, h, flats, p
 

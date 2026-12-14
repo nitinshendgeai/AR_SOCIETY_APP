@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/router/app_router.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
@@ -13,7 +14,9 @@ import 'package:ar_society_app/features/parking/presentation/providers/parking_p
 import 'package:ar_society_app/features/maintenance_billing/presentation/providers/maintenance_billing_providers.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/billing_cycle_screen.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/flat_charges_tab.dart';
+import 'package:ar_society_app/features/accounts/data/accounts_api.dart' show apiDate;
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/billing_sheet_frame.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/credit_ledger_field.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/bill_actual_expenses_sheet.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/parking_billing_sheet.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
@@ -666,9 +669,24 @@ class _ChargeHeadSheetState extends ConsumerState<_ChargeHeadSheet> {
   late final _monthsCtrl = TextEditingController(text: '${widget.existing?.expenseMonths ?? 12}');
   late final _twoWheelerCtrl = TextEditingController(text: widget.existing?.twoWheelerRate ?? '');
   late String? _zoneId = widget.existing?.parkingZoneId;
+  late DateTime? _starts = widget.existing?.effectiveFrom;
+  late DateTime? _ends = widget.existing?.effectiveTo;
+  late String? _ledger = widget.existing?.creditLedgerId;
   bool _saving = false;
 
   bool get _editing => widget.existing != null;
+
+  /// A sinking or repair fund head can only be credited to a fund.
+  bool get _fundType => _type == 'sinking_fund' || _type == 'repair_fund';
+
+  Future<void> _pickDate(DateTime? current, ValueChanged<DateTime> done) async {
+    final d = await showDatePicker(
+        context: context,
+        initialDate: current ?? _starts ?? DateTime.now(),
+        firstDate: DateTime(2000),
+        lastDate: DateTime(2100));
+    if (d != null) setState(() => done(d));
+  }
 
   /// "Budget from expenses" works for a head made from an element whose
   /// amount follows from spend (not a % of construction cost or parking).
@@ -676,6 +694,7 @@ class _ChargeHeadSheetState extends ConsumerState<_ChargeHeadSheet> {
 
   void _applyElement(MaintenanceElement el) {
     _elementId = el.id;
+    _ledger = null; // the element decides
     _type = el.category;
     _nameCtrl.text = el.name;
     _basis = el.defaultBasis;
@@ -704,6 +723,7 @@ class _ChargeHeadSheetState extends ConsumerState<_ChargeHeadSheet> {
 
   /// Picking a type pre-fills the usual bye-law basis/rate for it.
   void _onTypeChanged(String type) {
+    if (type != _type) _ledger = null;
     _type = type;
     if (_nameCtrl.text.trim().isEmpty || !_editing) _nameCtrl.text = chargeTypeLabel(type);
     if (_editing) return;
@@ -771,6 +791,11 @@ class _ChargeHeadSheetState extends ConsumerState<_ChargeHeadSheet> {
               'auto_from_expenses': auto, 'expense_months': months, 'expense_mode': mode,
               'two_wheeler_rate': twoWheeler,
               'parking_zone_id': zoneId,
+              // only what changed; a null date clears it. The ledger is for an admin or committee member to set.
+              if (_starts != widget.existing!.effectiveFrom)
+                'effective_from': _starts == null ? null : apiDate(_starts!),
+              if (_ends != widget.existing!.effectiveTo) 'effective_to': _ends == null ? null : apiDate(_ends!),
+              if (_elementId == null && _ledger != widget.existing!.creditLedgerId) 'credit_ledger_id': _ledger,
             })
           : api.createChargeHead(
               societyId: widget.societyId, elementId: _elementId,
@@ -779,6 +804,9 @@ class _ChargeHeadSheetState extends ConsumerState<_ChargeHeadSheet> {
               autoFromExpenses: auto, expenseMonths: months, expenseMode: mode,
               twoWheelerRate: twoWheeler,
               parkingZoneId: zoneId,
+              effectiveFrom: _starts,
+              effectiveTo: _ends,
+              creditLedgerId: _elementId == null ? _ledger : null,
             ),
       _editing ? 'Charge head updated' : 'Charge head added',
     );
@@ -846,6 +874,7 @@ class _ChargeHeadSheetState extends ConsumerState<_ChargeHeadSheet> {
           FormFieldBox(label: 'Type', required: true, child: DropdownButtonFormField<String>(
             key: ValueKey('type-$_type'),
             initialValue: _type,
+            isExpanded: true,
             decoration: const InputDecoration(),
             items: [for (final t in kChargeTypes) DropdownMenuItem(value: t.$1, child: Text(t.$2))],
             onChanged: (v) => setState(() => _onTypeChanged(v ?? _type)),
@@ -978,6 +1007,54 @@ class _ChargeHeadSheetState extends ConsumerState<_ChargeHeadSheet> {
               ),
               validator: (v) => _number(v),
             )),
+          if (_elementId == null) ...[
+            const SizedBox(height: 14),
+            CreditLedgerField(
+              societyId: widget.societyId,
+              value: _ledger,
+              kind: _fundType ? 'fund' : null,
+              helper: 'Needed for an "Other" or fund charge; set by an admin or committee member',
+              onChanged: (v) => setState(() => _ledger = v),
+            ),
+          ],
+          const SizedBox(height: 14),
+          FormFieldBox(
+            label: 'Starts on',
+            helper: 'Optional. Billed for cycles that reach this date',
+            child: FormDateField(
+              key: const ValueKey('head-starts'),
+              value: _starts,
+              hint: context.tr('No start date'),
+              format: formatBillDate,
+              onTap: () => _pickDate(_starts, (d) => _starts = d),
+              onClear: () => setState(() => _starts = null),
+            ),
+          ),
+          const SizedBox(height: 14),
+          FormFieldBox(
+            label: 'Ends on',
+            helper: 'Optional. The end date is included',
+            child: FormField<void>(
+              validator: (_) => _starts != null && _ends != null && _ends!.isBefore(_starts!)
+                  ? context.tr('The end date is before the start date')
+                  : null,
+              builder: (field) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                FormDateField(
+                  key: const ValueKey('head-ends'),
+                  value: _ends,
+                  hint: context.tr('No end date'),
+                  format: formatBillDate,
+                  onTap: () => _pickDate(_ends, (d) => _ends = d),
+                  onClear: () => setState(() => _ends = null),
+                ),
+                if (field.errorText != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Text(field.errorText!, style: TextStyle(fontSize: 12, color: AppTheme.error)),
+                  ),
+              ]),
+            ),
+          ),
           const SizedBox(height: 24),
           ElevatedButton(
             onPressed: _saving ? null : _save,

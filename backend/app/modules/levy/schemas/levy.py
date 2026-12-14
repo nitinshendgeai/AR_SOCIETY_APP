@@ -32,6 +32,7 @@ class PlanIn(OrmBase):
     basis: Basis = "equal"
     instalment_count: int = Field(default=1, ge=1, le=24)
     first_due_on: date
+    credit_ledger_id: Optional[UUID] = None          # fund or income ledger; needed before posting to bills
 
     @field_validator("title", "purpose", mode="before")
     @classmethod
@@ -84,6 +85,10 @@ class ApproveIn(OrmBase):
         if v < date(1950, 1, 1) or v > date.today():
             raise ValueError("The approval date cannot be in the future")
         return v
+
+
+class PostIn(OrmBase):
+    credit_ledger_id: Optional[UUID] = None          # for a plan that has not said yet what it collects for
 
 
 class CancelIn(OrmBase):
@@ -148,6 +153,9 @@ class PlanOut(BaseModel):
     approved_on: Optional[date]
     approval_reference: Optional[str]
     cancel_reason: Optional[str]
+    credit_ledger_id: Optional[UUID] = None
+    credit_ledger_name: Optional[str] = None
+    credit_kind: Optional[str] = None                # "fund" or "income"
     breakdown: BreakdownOut
     shares: List[ShareOut]
 

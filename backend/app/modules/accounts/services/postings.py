@@ -114,6 +114,13 @@ class AccountPostings:
         acc = self.db.get(Account, ledger_id)
         return acc if acc is not None and acc.society_id == society_id and acc.is_active else None
 
+    def stored_ledger(self, society_id: UUID, li) -> Optional[Account]:
+        """The ledger fixed on the line when its bill was made (see billing/services/credit_ledger.py)."""
+        if li.credit_ledger_id is None:
+            return None
+        acc = self.db.get(Account, li.credit_ledger_id)
+        return acc if acc is not None and acc.society_id == society_id else None
+
     def _cash_or_bank(self, society_id: UUID, is_cash: bool) -> Account:
         if is_cash:
             return self.accounts.system_account(society_id, "cash")
@@ -168,7 +175,7 @@ class AccountPostings:
         credits: Dict[str, Decimal] = {}
         configured: Dict[str, Account] = {}
         for li in bill.line_items:
-            acc = self._configured_ledger(sid, li)
+            acc = self.stored_ledger(sid, li) or self._configured_ledger(sid, li)
             if acc is not None:
                 key = f"acc:{acc.id}"
                 configured[key] = acc
@@ -554,6 +561,10 @@ class AccountPostings:
             })
             return False
 
+    def _unclassified(self, bill: MaintenanceBill) -> list:
+        from app.modules.billing.services.credit_ledger import unissued_problems     # it imports this module
+        return sorted(set(unissued_problems(self.db, bill)))
+
     def sync_society(self, society_id: UUID, user: Optional[User] = None, dry_run: bool = False) -> dict:
         """Post every automatic voucher that's missing and cancel the ones
         whose bill or payment was cancelled. Idempotent. With dry_run, only
@@ -572,6 +583,14 @@ class AccountPostings:
                 MaintenanceBill.bill_date, MaintenanceBill.created_at):
             live = bill.bill_status in POSTED_BILL_STATUSES and bill.is_active
             if live and bill.id not in posted_bills:
+                # A bill paid without ever being issued has not passed the check that issuing makes
+                unclassified = [] if bill.issued_at else self._unclassified(bill)
+                if unclassified:
+                    self.failures.append({
+                        "type": "Maintenance bill", "number": bill.invoice_number, "vendor": None,
+                        "message": f"Not posted: say whether these are funds or income - {', '.join(unclassified)}",
+                    })
+                    continue
                 counts["bills"] += 1
                 if not dry_run:
                     self._safe_sync_post("post_bill", bill, user)

@@ -6,6 +6,7 @@ from uuid import UUID
 from app.models.notification import Notification
 from app.modules.accounts.models.accounts import Account
 from app.modules.billing.models.billing import FlatCharge, InvoiceLineItem, MaintenanceBill
+from tests.billing.ledgers import ledger_id
 from tests.billing.test_budget_suggestions import _bill, _charge_from_element, _rig as _budget_rig
 from tests.billing.test_maintenance_billing import _charge, _cycle, _rig
 from tests.conftest import make_society, make_user
@@ -27,6 +28,8 @@ def _element(client, h, society_id, code):
 def _fine(client, h, society, flat, **kw):
     body = {"society_id": str(society.id), "flat_id": str(flat.id), "kind": "fine", "title": "Late parking",
             "reason": "Parked in visitor bay", "amount": "500.00", "effective_date": str(date.today()), **kw}
+    if body["kind"] == "extra":
+        body.setdefault("credit_ledger_id", ledger_id(client, h, society.id))
     return client.post(f"{B}/flat-charges", json=body, headers=h)
 
 

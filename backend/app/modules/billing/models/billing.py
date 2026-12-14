@@ -165,6 +165,9 @@ class MaintenanceElement(Base, TimestampMixin):
     # policy, applied by the committee or through the Accounts Agent's element review). NULL: the standard table.
     credit_ledger_id  = Column(UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="SET NULL", use_alter=True,
                                                          name="fk_maintenance_elements_credit_ledger"), nullable=True)
+    # Whether what this element bills is held for the members (a fund) or is the society's income. NULL: never said;
+    # the standard fund elements are still treated as funds (see services/credit_ledger.py).
+    is_fund_contribution = Column(Boolean, nullable=True)
 
     society = relationship("Society")
 
@@ -196,6 +199,9 @@ class MaintenanceChargeConfig(Base, TimestampMixin):
     tax_percent   = Column(Numeric(5, 2), default=0, nullable=False)
     effective_from = Column(Date, nullable=True)
     effective_to  = Column(Date, nullable=True)
+    # The fund or income ledger of a head typed by hand (no element). A head made from an element follows the element.
+    credit_ledger_id = Column(UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="SET NULL", use_alter=True,
+                                                         name="fk_maintenance_charge_configs_credit_ledger"), nullable=True)
     element_id    = Column(UUID(as_uuid=True), ForeignKey("maintenance_elements.id", ondelete="SET NULL"),
                            nullable=True, index=True)
     # Budget this head from what was actually spent on the expense ledgers linked to its
@@ -398,6 +404,14 @@ class InvoiceLineItem(Base, TimestampMixin):
     # BillingExpenseAllocation). Empty on every other line.
     allocation_id = Column(UUID(as_uuid=True), ForeignKey("billing_expense_allocations.id", ondelete="SET NULL"),
                            nullable=True, index=True)
+    # The ledger this line is credited to, fixed when the bill is made. NULL: the standard posting rules apply.
+    credit_ledger_id = Column(UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="SET NULL", use_alter=True,
+                                                         name="fk_invoice_line_items_credit_ledger"), nullable=True)
+    # What billed the line, so the same charge is not billed to a flat twice for one period.
+    charge_config_id = Column(UUID(as_uuid=True), ForeignKey("maintenance_charge_configs.id", ondelete="SET NULL",
+                              name="fk_invoice_line_items_charge_config"), nullable=True, index=True)
+    flat_charge_id = Column(UUID(as_uuid=True), ForeignKey("flat_charges.id", ondelete="SET NULL", use_alter=True,
+                            name="fk_invoice_line_items_flat_charge"), nullable=True, index=True)
 
     bill = relationship("MaintenanceBill", back_populates="line_items")
     allocation = relationship("BillingExpenseAllocation")
@@ -541,8 +555,13 @@ class FlatCharge(Base, TimestampMixin):
     # What raised it (an amenity booking, a parking violation), so it can be found, and withdrawn while unbilled.
     source_type    = Column(String(40), nullable=True, index=True)
     source_id      = Column(UUID(as_uuid=True), nullable=True, index=True)
+    # The fund or income ledger chosen for an additional charge (see services/credit_ledger.py). NULL on fines, on
+    # charges other modules raise, and on charges entered before the choice existed.
+    credit_ledger_id = Column(UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="SET NULL", use_alter=True,
+                                                         name="fk_flat_charges_credit_ledger"), nullable=True)
 
     society = relationship("Society")
+    credit_ledger = relationship("Account", foreign_keys=[credit_ledger_id])
     flat    = relationship("Flat")
     bill    = relationship("MaintenanceBill", foreign_keys=[bill_id])
 

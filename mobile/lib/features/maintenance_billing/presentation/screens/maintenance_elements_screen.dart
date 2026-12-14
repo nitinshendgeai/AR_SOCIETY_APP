@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:ar_society_app/core/router/app_router.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/providers/maintenance_billing_providers.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/billing_sheet_frame.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/credit_ledger_field.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/head_sync_sheet.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 import 'package:ar_society_app/core/layout/app_sheet.dart';
@@ -285,6 +287,8 @@ class _ElementSheetState extends ConsumerState<_ElementSheet> {
   late bool _service = widget.existing?.isServiceCharge ?? false;
   late bool _gst = widget.existing?.gstApplicable ?? true;
   late bool _active = widget.existing?.isActive ?? true;
+  late bool? _isFund = widget.existing?.isFundContribution;
+  late String? _ledger = widget.existing?.creditLedgerId;
   bool _saving = false;
 
   bool get _editing => widget.existing != null;
@@ -312,6 +316,9 @@ class _ElementSheetState extends ConsumerState<_ElementSheet> {
       'bye_law_ref': _optional(_refCtrl.text),
       'description': _optional(_descCtrl.text),
       if (_editing) 'is_active': _active,
+      // only when changed: an accounting choice only an admin or committee member may make
+      if (_isFund != widget.existing?.isFundContribution) 'is_fund_contribution': _isFund,
+      if (_ledger != widget.existing?.creditLedgerId) 'credit_ledger_id': _ledger,
     };
     try {
       final api = ref.read(maintenanceBillingApiProvider);
@@ -375,6 +382,34 @@ class _ElementSheetState extends ConsumerState<_ElementSheet> {
               return (n == null || n < 0) ? 'Enter a valid amount' : null;
             },
           )),
+          const SizedBox(height: 4),
+          FormFieldBox(
+            label: 'Money collected is',
+            helper: 'Set by an admin or committee member',
+            child: DropdownButtonFormField<bool?>(
+              key: const ValueKey('element-fund'),
+              initialValue: _isFund,
+              isExpanded: true,
+              decoration: const InputDecoration(),
+              items: [
+                DropdownMenuItem<bool?>(value: null, child: Text(context.tr('Not specified'))),
+                DropdownMenuItem<bool?>(value: true, child: Text(context.tr('A fund contribution'))),
+                DropdownMenuItem<bool?>(value: false, child: Text(context.tr('Operating income'))),
+              ],
+              onChanged: (v) => setState(() {
+                if (v != _isFund) _ledger = null;
+                _isFund = v;
+              }),
+            ),
+          ),
+          const SizedBox(height: 14),
+          CreditLedgerField(
+            societyId: widget.societyId,
+            value: _ledger,
+            kind: _isFund == null ? null : (_isFund! ? 'fund' : 'income'),
+            helper: 'Optional for the standard elements',
+            onChanged: (v) => setState(() => _ledger = v),
+          ),
           const SizedBox(height: 4),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

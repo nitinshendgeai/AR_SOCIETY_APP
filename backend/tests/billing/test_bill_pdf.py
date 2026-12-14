@@ -18,6 +18,7 @@ from app.modules.billing.services.bill_pdf import (
     _bill_month, _inr, amount_in_words, bill_head, generate_maintenance_bill_pdf, rs_in_words,
 )
 from app.modules.billing.services.billing_service import BillingService
+from tests.billing.ledgers import classify_head
 from tests.billing.test_maintenance_billing import _charge, _cycle, _generated_cycle, _rig
 
 
@@ -96,7 +97,8 @@ def test_bill_layout_heads_totals_and_notes(client, db):
     _charge(client, h, society.id, amount="2500.00")
     _charge(client, h, society.id, name="Water", amount="300.00", tax="18", charge_type="water")
     _charge(client, h, society.id, name="Sinking Fund", amount="100.00", charge_type="sinking_fund")
-    _charge(client, h, society.id, name="Festival Fund", amount="50.00", charge_type="other")
+    classify_head(db, client, h, society.id, _charge(client, h, society.id, name="Festival Fund", amount="50.00",
+                                                   charge_type="other"), "Other Charges Recovered")
     r = client.put(f"/api/v1/billing/maintenance-settings/{society.id}", json={
         "bank_account_name": "MB Society pdf1 CHS Ltd", "bank_name": "Saraswat Bank",
         "bank_account_number": "1234 5678 9012", "bank_ifsc": "srcb0000123", "upi_id": "mbsociety@sbi",
@@ -504,7 +506,8 @@ def test_contingency_fund_prints_on_its_own_line(client, db):
     society, flat1, flat2, manager, resident, other = _rig(db, "pdfcf")
     h = manager["headers"]
     _charge(client, h, society.id, amount="2500.00")
-    _charge(client, h, society.id, name="Contingency Fund", amount="121.00", charge_type="other")
+    classify_head(db, client, h, society.id, _charge(client, h, society.id, name="Contingency Fund", amount="121.00",
+                                                   charge_type="other"), "Reserve Fund")
     cycle_id = _cycle(client, h, society.id).json()["id"]
     assert client.post(f"/api/v1/billing/cycles/{cycle_id}/generate-bills", headers=h).status_code == 200
     bill_id = db.query(MaintenanceBill).filter_by(cycle_id=UUID(cycle_id), flat_id=flat1.id).one().id
@@ -734,8 +737,10 @@ def test_adda_layout_lists_each_element_with_how_its_amount_came_about(client, d
     db.commit()
     h = manager["headers"]
     _charge(client, h, society.id, name="Service Charges", amount="4100.00")
-    _charge(client, h, society.id, name="Repair Fund", amount="0.80", basis="per_sqft")
-    _charge(client, h, society.id, name="Festival Fund", amount="215.00", charge_type="other")
+    classify_head(db, client, h, society.id, _charge(client, h, society.id, name="Repair Fund", amount="0.80",
+                                                   basis="per_sqft"), "Repairs & Maintenance Fund")
+    classify_head(db, client, h, society.id, _charge(client, h, society.id, name="Festival Fund", amount="215.00",
+                                                   charge_type="other"), "Other Charges Recovered")
     r = client.put(f"/api/v1/billing/maintenance-settings/{society.id}", json={
         "bill_layout": "adda", "bank_account_name": "PDFAD CHS LTD", "bank_name": "Indian Bank",
         "bank_account_number": "50480394617", "bank_ifsc": "IDIB000D507",

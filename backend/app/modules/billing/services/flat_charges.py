@@ -23,6 +23,7 @@ from app.models.notification import NotificationChannel, NotificationType
 from app.models.resident import Resident
 from app.models.user import User
 from app.modules.billing.models.billing import ChargeType, FlatCharge, FlatChargeKind, FlatChargeStatus
+from app.modules.billing.services.credit_ledger import check_ledger, still_open_to_choice
 from app.services.audit_service import AuditService
 from app.services.notification_service import NotificationService
 
@@ -48,10 +49,38 @@ class FlatChargeService:
         flat = self.db.get(Flat, data["flat_id"])
         if flat is None or not flat.is_active or not flat.wing or flat.wing.society_id != society_id:
             raise HTTPException(422, "Flat not found in this society")
+        data = self._classified(data, society_id)
         charge = self._add(data, flat, society_id, user, request)
         self.db.commit()
         self.db.refresh(charge)
         return charge
+
+    def set_ledger(self, charge_id: UUID, ledger_id: UUID, user: User, request=None) -> FlatCharge:
+        """Classify an additional charge that is still to be billed (or sits, unclassified, on an unissued bill)."""
+        charge = self.get(charge_id, user)
+        if charge.kind != FlatChargeKind.EXTRA or charge.source_type is not None:
+            raise HTTPException(409, "Only an additional charge entered by hand can have its ledger chosen here")
+        if not still_open_to_choice(charge):
+            raise HTTPException(409, "This charge is already on a bill or cancelled")
+        check_ledger(self.db, charge.society_id, ledger_id)
+        old = charge.credit_ledger_id
+        charge.credit_ledger_id = ledger_id
+        AuditService.log(db=self.db, action=AuditAction.UPDATE, module="billing", entity_id=str(charge.id),
+                         entity_type="FlatCharge", user=user, request=request,
+                         old_values={"credit_ledger": str(old)}, new_values={"credit_ledger": str(ledger_id)})
+        self.db.commit()
+        self.db.refresh(charge)
+        return charge
+
+    def _classified(self, data: dict, society_id: UUID) -> dict:
+        """An additional charge says which fund or income ledger it is for; the wording of its title never decides.
+        A fine always goes to Fines & Penalties."""
+        if data["kind"] != FlatChargeKind.EXTRA:
+            return {**data, "credit_ledger_id": None}
+        if not data.get("credit_ledger_id"):
+            raise HTTPException(422, "Choose what this charge is for: a fund or an income ledger")
+        check_ledger(self.db, society_id, data["credit_ledger_id"])
+        return data
 
     def _add(self, data: dict, flat: Flat, society_id: UUID, user: User, request=None) -> FlatCharge:
         """One charge on one flat, flushed and its members told; the caller commits."""
@@ -62,7 +91,7 @@ class FlatChargeService:
             kind=data["kind"], title=data["title"], reason=data.get("reason"),
             amount=data["amount"], gst_applicable=bool(data.get("gst_applicable")) and data["kind"] == FlatChargeKind.EXTRA,
             effective_date=data["effective_date"], recurring=bool(data.get("recurring")),
-            end_date=data.get("end_date"),
+            end_date=data.get("end_date"), credit_ledger_id=data.get("credit_ledger_id"),
         )
         self.db.add(charge)
         self.db.flush()
@@ -112,6 +141,7 @@ class FlatChargeService:
         society_id = resolve_create_society_id(user, data["society_id"])
         if data.get("end_date") and not data.get("recurring"):
             raise HTTPException(422, "An end date is for a recurring charge")
+        data = self._classified(data, society_id)
         flats = self.bulk_flats(society_id, flat_ids, rented, wing_id)
         title = (data["title"] or "").strip().lower()
         waiting = [] if not flats else self.db.query(FlatCharge).filter(
@@ -120,7 +150,8 @@ class FlatChargeService:
             FlatCharge.flat_id.in_([f.id for f in flats])).all()
         already = {c.flat_id for c in waiting
                    if (c.title or "").strip().lower() == title and Decimal(c.amount) == Decimal(data["amount"])
-                   and bool(c.recurring) == bool(data.get("recurring"))}
+                   and bool(c.recurring) == bool(data.get("recurring"))
+                   and c.credit_ledger_id == data.get("credit_ledger_id")}
         created, skipped = [], []
         for flat in flats:
             label = self.flat_label(flat)
@@ -152,7 +183,7 @@ class FlatChargeService:
     def raise_for_source(self, *, society_id: UUID, flat_id: UUID, kind: FlatChargeKind, title: str, amount,
                          source_type: str, source_id: UUID, user: Optional[User], reason: Optional[str] = None,
                          charge_type: Optional[ChargeType] = None, effective_date: Optional[date] = None,
-                         notify: bool = False) -> Optional[FlatCharge]:
+                         notify: bool = False, credit_ledger_id: Optional[UUID] = None) -> Optional[FlatCharge]:
         """A fine or additional charge on a flat for something another module recorded, to go on the flat's next bill.
         One per source and type: asked again for the same source it returns the one already there. Nothing for a nil
         amount. Flushed, not committed — the caller's own action commits it."""
@@ -169,7 +200,7 @@ class FlatChargeService:
             society_id=society_id, flat_id=flat.id, created_by=user.id if user else None, kind=kind, title=title[:150],
             reason=reason, amount=amount, gst_applicable=False, effective_date=effective_date or date.today(),
             recurring=False, charge_type=charge_type if kind == FlatChargeKind.EXTRA else None,
-            source_type=source_type, source_id=source_id)
+            source_type=source_type, source_id=source_id, credit_ledger_id=credit_ledger_id)
         self.db.add(charge)
         self.db.flush()
         if notify:

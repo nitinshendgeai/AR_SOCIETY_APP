@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
+import 'package:ar_society_app/features/accounts/data/accounts_api.dart' show apiDate;
 import 'package:ar_society_app/core/api/api_client.dart';
 
 // ── Entities ─────────────────────────────────────────────────────────────────
@@ -72,6 +73,17 @@ String basisRateLabel(String basis, String? amount) {
   };
 }
 
+/// A ledger a charge can be credited to: a fund or an income ledger of the society.
+class CreditLedger {
+  final String id;
+  final String name;
+  final String kind; // fund | income
+  const CreditLedger({required this.id, required this.name, required this.kind});
+  bool get isFund => kind == 'fund';
+  factory CreditLedger.fromJson(Map<String, dynamic> j) =>
+      CreditLedger(id: j['id'] as String, name: j['name'] as String, kind: j['kind'] as String);
+}
+
 /// An entry in the society's maintenance element master (backend
 /// MaintenanceElement) — a kind of charge with its default calculation.
 /// Charge heads are created from these.
@@ -92,6 +104,9 @@ class MaintenanceElement {
   /// 'parking_form', 'no_default' or 'no_head'. [billingNote] says why in words.
   final String billingStatus;
   final String billingNote;
+  /// Whether the money is a contribution to a fund (null: not said), and the ledger it is credited to.
+  final bool? isFundContribution;
+  final String? creditLedgerId;
 
   const MaintenanceElement({
     required this.id,
@@ -108,6 +123,8 @@ class MaintenanceElement {
     this.isActive = true,
     this.billingStatus = 'in_sync',
     this.billingNote = '',
+    this.isFundContribution,
+    this.creditLedgerId,
   });
 
   String get rateLabel => basisRateLabel(defaultBasis, defaultAmount);
@@ -127,6 +144,8 @@ class MaintenanceElement {
         isActive: j['is_active'] as bool? ?? true,
         billingStatus: j['billing_status'] as String? ?? 'in_sync',
         billingNote: j['billing_note'] as String? ?? '',
+        isFundContribution: j['is_fund_contribution'] as bool?,
+        creditLedgerId: j['credit_ledger_id'] as String?,
       );
 }
 
@@ -184,6 +203,12 @@ class ChargeHead {
   final String? parkingZoneName;
   final bool isActive;
 
+  /// The head is billed for cycles that touch these days (both inclusive); null: no limit on that side.
+  final DateTime? effectiveFrom, effectiveTo;
+
+  /// The fund or income ledger of a head typed by hand (one made from an element follows the element).
+  final String? creditLedgerId;
+
   const ChargeHead({
     required this.id,
     required this.chargeType,
@@ -203,6 +228,9 @@ class ChargeHead {
     this.parkingZoneId,
     this.parkingZoneName,
     this.isActive = true,
+    this.effectiveFrom,
+    this.effectiveTo,
+    this.creditLedgerId,
   });
 
   bool get isPeriodExpense => autoFromExpenses && expenseMode == 'period';
@@ -232,6 +260,9 @@ class ChargeHead {
         parkingZoneId: j['parking_zone_id'] as String?,
         parkingZoneName: j['parking_zone_name'] as String?,
         isActive: j['is_active'] as bool? ?? true,
+        effectiveFrom: j['effective_from'] == null ? null : _date(j['effective_from']),
+        effectiveTo: j['effective_to'] == null ? null : _date(j['effective_to']),
+        creditLedgerId: j['credit_ledger_id'] as String?,
       );
 }
 
@@ -657,10 +688,12 @@ class CyclePreview {
   final List<FlatPreview> flats;
   /// Every active charge head and how it bills, heads on actual expenses first.
   final List<PreviewHead> heads;
+  /// Why Generate would be refused (a fund charge with no ledger, a charge already billed). Empty: it can go ahead.
+  final List<String> blockers;
 
   const CyclePreview({this.interest = const InterestFigures(), required this.months, required this.flatsCount, required this.total,
       required this.warnings, this.expenseAllocations = const [], this.readiness = const CycleReadiness(),
-      this.cycleStart, this.cycleEnd, required this.flats, this.heads = const []});
+      this.cycleStart, this.cycleEnd, required this.flats, this.heads = const [], this.blockers = const []});
 
   factory CyclePreview.fromJson(Map<String, dynamic> j) => CyclePreview(
         interest: InterestFigures.fromJson(j['interest'] as Map<String, dynamic>?),
@@ -668,6 +701,7 @@ class CyclePreview {
         flatsCount: j['flats_count'] as int? ?? 0,
         total: _str(j['total']),
         warnings: [for (final w in (j['warnings'] as List? ?? const [])) w as String],
+        blockers: [for (final b in (j['blockers'] as List? ?? const [])) b as String],
         expenseAllocations: [
           for (final e in (j['expense_allocations'] as List? ?? const []))
             ExpenseAllocation.fromJson(e as Map<String, dynamic>)
@@ -1195,6 +1229,9 @@ class FlatCharge {
   final String status; // active | billed | cancelled
   final String? invoiceNumber;
   final String? cancelReason;
+  /// Nothing says whether it is a fund or income yet, so no bill can be made with it.
+  final bool needsLedger;
+  final String? creditLedgerName;
 
   const FlatCharge({
     required this.id,
@@ -1212,6 +1249,8 @@ class FlatCharge {
     required this.status,
     this.invoiceNumber,
     this.cancelReason,
+    this.creditLedgerName,
+    this.needsLedger = false,
   });
 
   bool get isFine => kind == 'fine';
@@ -1240,6 +1279,8 @@ class FlatCharge {
         status: j['status'] as String,
         invoiceNumber: j['invoice_number'] as String?,
         cancelReason: j['cancel_reason'] as String?,
+        creditLedgerName: j['credit_ledger_name'] as String?,
+        needsLedger: j['needs_ledger'] as bool? ?? false,
       );
 }
 
@@ -1702,6 +1743,9 @@ class MaintenanceBillingApi {
     String expenseMode = 'trailing',
     String? twoWheelerRate,
     String? parkingZoneId,
+    DateTime? effectiveFrom,
+    DateTime? effectiveTo,
+    String? creditLedgerId,
   }) async {
     final r = await _dio.post('/billing/charges', data: {
       'society_id': societyId,
@@ -1718,6 +1762,9 @@ class MaintenanceBillingApi {
       'expense_mode': expenseMode,
       if (twoWheelerRate != null) 'two_wheeler_rate': twoWheelerRate,
       if (parkingZoneId != null) 'parking_zone_id': parkingZoneId,
+      if (effectiveFrom != null) 'effective_from': apiDate(effectiveFrom),
+      if (effectiveTo != null) 'effective_to': apiDate(effectiveTo),
+      if (creditLedgerId != null) 'credit_ledger_id': creditLedgerId,
     });
     return ChargeHead.fromJson(r.data as Map<String, dynamic>);
   }
@@ -1796,6 +1843,9 @@ class MaintenanceBillingApi {
     final r = await _dio.post('/billing/elements', data: {'society_id': societyId, ...fields});
     return MaintenanceElement.fromJson(r.data as Map<String, dynamic>);
   }
+
+  Future<List<CreditLedger>> creditLedgers(String societyId) async =>
+      _list((await _dio.get('/billing/credit-ledgers/$societyId')).data, CreditLedger.fromJson);
 
   Future<MaintenanceElement> updateElement(String id, Map<String, dynamic> changes) async {
     final r = await _dio.patch('/billing/elements/$id', data: changes);
@@ -2042,9 +2092,11 @@ class MaintenanceBillingApi {
     required DateTime effectiveDate,
     bool recurring = false,
     DateTime? endDate,
+    String? creditLedgerId,
   }) async {
     final r = await _dio.post('/billing/flat-charges', data: {
       'society_id': societyId,
+      if (creditLedgerId != null) 'credit_ledger_id': creditLedgerId,
       'flat_id': flatId,
       'kind': kind,
       'title': title,
@@ -2072,10 +2124,12 @@ class MaintenanceBillingApi {
     required DateTime effectiveDate,
     bool recurring = false,
     DateTime? endDate,
+    String? creditLedgerId,
     bool dryRun = false,
   }) async {
     final r = await _dio.post('/billing/flat-charges/bulk', data: {
       'society_id': societyId,
+      if (creditLedgerId != null) 'credit_ledger_id': creditLedgerId,
       if (!rented) 'flat_ids': flatIds,
       'rented': rented,
       'kind': kind,
@@ -2089,6 +2143,11 @@ class MaintenanceBillingApi {
       'dry_run': dryRun,
     });
     return Map<String, dynamic>.from(r.data as Map);
+  }
+
+  Future<FlatCharge> setFlatChargeLedger(String id, String ledgerId) async {
+    final r = await _dio.post('/billing/flat-charges/$id/ledger', data: {'credit_ledger_id': ledgerId});
+    return FlatCharge.fromJson(r.data as Map<String, dynamic>);
   }
 
   Future<FlatCharge> cancelFlatCharge(String id, String reason) async {

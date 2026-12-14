@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/levy/data/levy_api.dart';
+import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/levy/presentation/providers/levy_providers.dart';
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart' show formatBillDate;
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/credit_ledger_field.dart';
 import 'package:ar_society_app/features/share_register/data/share_register_api.dart' show rupees;
 import 'package:ar_society_app/shared/widgets/app_data_table.dart' show StatusPill;
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
@@ -18,8 +21,9 @@ Color trackStateColor(String s) => switch (s) {
 
 /// For an approved levy: post it to the flats' maintenance bills and see what has been billed and paid.
 class PlanTrackingCard extends ConsumerStatefulWidget {
-  final String planId;
-  const PlanTrackingCard({super.key, required this.planId});
+  final LevyPlan plan;
+  final VoidCallback? onPosted;
+  const PlanTrackingCard({super.key, required this.plan, this.onPosted});
 
   @override
   ConsumerState<PlanTrackingCard> createState() => _PlanTrackingCardState();
@@ -29,23 +33,38 @@ class _PlanTrackingCardState extends ConsumerState<PlanTrackingCard> {
   bool _busy = false;
 
   Future<void> _post(LevyTracking t) async {
+    final plan = widget.plan;
+    String? ledger = plan.creditLedgerId;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Post to maintenance bills?'),
-        content: Text('${rupees(t.notPosted)} of instalments will be added to the flats\' next maintenance bills, '
-            'each from its due date. Instalments already posted are not repeated.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('Post')),
-        ],
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => AlertDialog(
+          title: const Text('Post to maintenance bills?'),
+          content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${rupees(t.notPosted)} of instalments will be added to the flats\' next maintenance bills, '
+                  'each from its due date. Instalments already posted are not repeated.'),
+              const SizedBox(height: 12),
+              if (plan.creditLedgerId == null)
+                CreditLedgerField(societyId: ref.read(currentUserProvider)?.societyId ?? '', value: ledger, required: true, onChanged: (v) => set(() => ledger = v))
+              else
+                Text(context.trf('Credit to: {ledger}', {'ledger': plan.creditLedgerName ?? ''})),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+            FilledButton(onPressed: ledger == null ? null : () => Navigator.pop(d, true), child: const Text('Post')),
+          ],
+        ),
       ),
     );
     if (ok != true || !mounted) return;
     setState(() => _busy = true);
     try {
-      final r = await ref.read(levyApiProvider).post(widget.planId);
-      ref.invalidate(levyTrackingProvider(widget.planId));
+      final r = await ref.read(levyApiProvider).post(plan.id, creditLedgerId: ledger);
+      ref.invalidate(levyTrackingProvider(plan.id));
+      widget.onPosted?.call();
       if (mounted) AppToast.success(context, '${r.posted} charge(s) posted for ${r.flats} flats');
     } catch (e) {
       if (mounted) showErrorToast(context, e);
@@ -92,7 +111,7 @@ class _PlanTrackingCardState extends ConsumerState<PlanTrackingCard> {
 
   @override
   Widget build(BuildContext context) {
-    final async = ref.watch(levyTrackingProvider(widget.planId));
+    final async = ref.watch(levyTrackingProvider(widget.plan.id));
     return async.when(
       loading: () => const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
       error: (e, _) => Text(friendlyErrorMessage(e), style: TextStyle(color: AppTheme.error)),
@@ -110,7 +129,8 @@ class _PlanTrackingCardState extends ConsumerState<PlanTrackingCard> {
             ]),
           ),
         ),
-        if (!t.fullyPosted) ...[
+        // also offered when nothing says yet what the levy is for: charges waiting for a bill need it
+        if (!t.fullyPosted || widget.plan.creditLedgerId == null) ...[
           const SizedBox(height: 8),
           Text('${rupees(t.notPosted)} is not on any bill yet.', style: TextStyle(fontSize: 12, color: AppTheme.warning)),
           const SizedBox(height: 6),

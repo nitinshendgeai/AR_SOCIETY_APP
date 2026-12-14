@@ -16,6 +16,8 @@ from app.modules.billing.models.billing import (
     BillStatus, ChargeType, FlatCharge, FlatChargeKind, FlatChargeStatus, MaintenanceBill,
 )
 from app.modules.billing.services.flat_charges import FlatChargeService
+from app.modules.billing.services.credit_ledger import check_ledger, ledger_kind, still_open_to_choice
+from app.modules.accounts.models.accounts import Account
 from app.modules.levy.models.levy import BASIS_LABELS, PLAN_LABELS, LevyExemption, LevyPlan, LevyShare
 from app.modules.levy.schemas.levy import (
     ApproveIn, BreakdownOut, CancelIn, ExemptIn, InstalmentOut, PlanIn, PlanOut, PlanRow, PostOut, ShareOut,
@@ -112,9 +114,15 @@ class LevyService:
             contingency_pct=p.contingency_pct, professional_pct=p.professional_pct, fund_available=p.fund_available,
             basis=p.basis, basis_label=BASIS_LABELS[p.basis], instalment_count=p.instalment_count, first_due_on=p.first_due_on,
             status=p.status, status_label=PLAN_LABELS[p.status], approved_on=p.approved_on,
-            approval_reference=p.approval_reference, cancel_reason=p.cancel_reason, breakdown=breakdown, shares=shares)
+            approval_reference=p.approval_reference, cancel_reason=p.cancel_reason, breakdown=breakdown, shares=shares,
+            **self._credit_out(p))
 
     # ── plans ────────────────────────────────────────────────────────────────
+
+    def _credit_out(self, p) -> dict:
+        account = self.db.get(Account, p.credit_ledger_id) if p.credit_ledger_id else None
+        return {"credit_ledger_id": p.credit_ledger_id, "credit_ledger_name": account.name if account else None,
+                "credit_kind": ledger_kind(account)}
 
     def preview(self, data: PlanIn, user: User) -> PlanOut:
         """The working for figures that are not saved yet."""
@@ -125,6 +133,9 @@ class LevyService:
                      professional_pct=data.professional_pct, fund_available=data.fund_available, basis=data.basis,
                      instalment_count=data.instalment_count, first_due_on=data.first_due_on, status="draft")
         p.id = UUID(int=0)
+        if data.credit_ledger_id:
+            check_ledger(self.db, society_id, data.credit_ledger_id)
+        p.credit_ledger_id = data.credit_ledger_id
         breakdown, live = self._work_out(p, society_id, {})
         audit = self.db.get(StructuralAudit, data.audit_id) if data.audit_id else None
         return PlanOut(
@@ -135,10 +146,14 @@ class LevyService:
             status="draft", status_label=PLAN_LABELS["draft"], approved_on=None, approval_reference=None, cancel_reason=None,
             breakdown=breakdown,
             shares=[self._share_out(UUID(s.flat_id), s.label, s.area_sqft, s.amount, s.exempt_reason, p.instalment_count, p.first_due_on)
-                    for s in live])
+                    for s in live],
+            **self._credit_out(p))
 
-    @staticmethod
-    def _apply(p: LevyPlan, data: PlanIn) -> None:
+    def _apply(self, p: LevyPlan, data: PlanIn) -> None:
+        if "credit_ledger_id" in data.model_fields_set:            # an older app does not send it: keep the choice
+            if data.credit_ledger_id:
+                check_ledger(self.db, p.society_id, data.credit_ledger_id)
+            p.credit_ledger_id = data.credit_ledger_id
         for k in ("title", "purpose", "audit_id", "works_cost", "other_cost", "contingency_pct", "professional_pct",
                   "fund_available", "basis", "instalment_count", "first_due_on"):
             setattr(p, k, getattr(data, k))
@@ -263,11 +278,12 @@ class LevyService:
             out[ids[fc.source_id]] = fc
         return out
 
-    def post(self, plan_id: UUID, user: User, request=None) -> PostOut:
+    def post(self, plan_id: UUID, user: User, request=None, credit_ledger_id: Optional[UUID] = None) -> PostOut:
         """Raise each charged flat's instalments as one-off charges, to go on its maintenance bills from the due date."""
         p = self._plan(plan_id, user)
         if p.status != "approved":
             raise HTTPException(409, "Only an approved levy plan can be posted to bills")
+        ledger_id = self._posting_ledger(p, credit_ledger_id)
         svc = FlatChargeService(self.db)
         new = old = 0
         flats = set()
@@ -279,18 +295,34 @@ class LevyService:
                 sid = self._source_id(p.id, sh.flat_id, no)
                 had = svc.for_source(self.SOURCE, sid)
                 if had is not None and had.status != FlatChargeStatus.CANCELLED:
+                    if still_open_to_choice(had):                   # not on an issued bill: it follows the plan
+                        had.credit_ledger_id = ledger_id
                     old += 1
                     continue
                 title = f"{p.title} — instalment {no} of {p.instalment_count}"
                 fc = svc.raise_for_source(
                     society_id=p.society_id, flat_id=sh.flat_id, kind=FlatChargeKind.EXTRA, title=title, amount=amt,
                     source_type=self.SOURCE, source_id=sid, user=user, reason=p.purpose,
-                    charge_type=ChargeType.SPECIAL_ASSESSMENT, effective_date=due)
+                    charge_type=ChargeType.SPECIAL_ASSESSMENT, effective_date=due, credit_ledger_id=ledger_id)
                 new += 1 if fc else 0
-        self._log(AuditAction.UPDATE, p, user, request, new_values={"posted": new, "already_posted": old})
+        self._log(AuditAction.UPDATE, p, user, request,
+                  new_values={"posted": new, "already_posted": old, "credit_ledger": str(ledger_id)})
         self.db.commit()
         total = sum((c.amount for c in self._plan_charges(p).values() if c.status != FlatChargeStatus.CANCELLED), ZERO)
         return PostOut(posted=new, already_posted=old, flats=len(flats), total=total)
+
+    def _posting_ledger(self, p: LevyPlan, chosen: Optional[UUID]) -> UUID:
+        """The ledger the levy is collected into. It can still be chosen or changed while none of the levy is on a
+        bill; once some is, the rest goes to the same place."""
+        ledger_id = chosen or p.credit_ledger_id
+        if ledger_id is None:
+            raise HTTPException(422, "Choose what this levy is for (a fund or an income ledger) before posting it")
+        check_ledger(self.db, p.society_id, ledger_id)
+        if p.credit_ledger_id and ledger_id != p.credit_ledger_id and any(
+                c.status == FlatChargeStatus.BILLED for c in self._plan_charges(p).values()):
+            raise HTTPException(409, "Some of this levy is already on bills, so its ledger can't be changed")
+        p.credit_ledger_id = ledger_id
+        return ledger_id
 
     def _withdraw(self, p: LevyPlan, reason: str, user: User) -> int:
         n = 0

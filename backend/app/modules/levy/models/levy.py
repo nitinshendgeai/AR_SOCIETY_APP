@@ -36,6 +36,9 @@ class LevyPlan(Base, TimestampMixin):
     approval_reference = Column(String(200), nullable=True)
     amount_to_collect  = Column(Numeric(14, 2), nullable=True)      # frozen at approval
     cancel_reason      = Column(String(300), nullable=True)
+    # The fund or income ledger the levy is collected into; needed before it can be posted to bills.
+    credit_ledger_id   = Column(UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="SET NULL", use_alter=True,
+                                name="fk_levy_plans_credit_ledger"), nullable=True)
     created_by         = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
 
     exemptions = relationship("LevyExemption", back_populates="plan", cascade="all, delete-orphan", order_by="LevyExemption.created_at")
