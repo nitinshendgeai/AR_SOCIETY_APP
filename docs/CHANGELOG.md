@@ -2,6 +2,36 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-14 (Accounts Agent Phase 3: rule correctness, P1-04 … P1-07)
+
+### fix: the agent no longer flags legitimate advance postings, and checks more source documents and vendor tags
+
+- **P1-04:** a flat tag on Advance Maintenance (unapplied payment, advance set-off) and on the developer-advance ledgers is no
+  longer reported as `R-SUB-02`. A flat on any other ledger (bank, expenses ...) is still reported.
+- **P1-05:** automatic vouchers of the types `advance_allocation`, `amenity_deposit`, `amenity_deposit_refund` and the five
+  developer-advance types are now re-checked against their source document (`R-SRC-02` / `R-SRC-03`). `payroll_payment` and
+  `developer_advance_reversal` cannot be looked up and are listed as such.
+- **P1-06:** new rule `R-SUB-05` (strongly suspected, medium): a Sundry Creditors line with no vendor on the line or the voucher.
+- **P1-07:** 48 new tests (+4 PostgreSQL) for the 17 untested rules, the three changes above, real billing flows, tenant
+  isolation, maker-checker, stale protection and balance preservation.
+- No accounting posting logic, voucher generation, migration or Flutter change; no existing record was touched.
+
+## 2026-12-14 (Accounts Agent: a check that could not run is never a clean result)
+
+### fix: detector failures are recorded, retried and shown instead of looking like "nothing found"
+
+- **Monitoring:** if any rule or detector crashes while a voucher is being checked, the event is no longer marked done. What the
+  working rules found is kept and announced; the failure is written to the audit trail (`detector_failed`); the event is retried
+  with the usual back-off and, after six attempts, parked as a dead event (admins are alerted and the status shows "degraded").
+  Nothing is auto-resolved while a check could not run.
+- **Correction approval:** if the agent cannot re-check a voucher before applying a correction, the proposal stays *pending*, the
+  finding stays open, nothing is applied, and the approver is asked to try again (HTTP 503, audited as `verification_failed`).
+  After a correction, an incomplete re-check is reported as incomplete, not as "issue no longer detected".
+- **Compliance scan:** a scan in which a check failed is *partial*. It keeps every existing finding (none is auto-resolved), is
+  recorded separately (`compliance_scan_partial`), shows in the agent status (`compliance_scan`, `last_error`, state "degraded"),
+  alerts the administrators, is retried at the next hourly pass and, after six partial scans in a row, is parked until the next day.
+- Accounting is unchanged: posting never runs the agent. No migration, no Flutter change; the status API gained one additive field.
+
 ## 2026-12-14 (Share capital and payroll now post to the books)
 
 ### feat: share money, salaries and staff advances post their own entries
