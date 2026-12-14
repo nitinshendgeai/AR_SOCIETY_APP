@@ -22,6 +22,7 @@ can't be made is logged, and "Sync postings" (sync_society) catches up
 whatever is missing — which is also how books opened after bills and
 payments already exist get them.
 """
+import calendar
 import logging
 from datetime import date
 from decimal import Decimal
@@ -56,6 +57,15 @@ from app.modules.vendor.models.vendor import VendorInvoice, VendorPaymentTransac
 logger = logging.getLogger(__name__)
 
 POSTED_BILL_STATUSES = (BillStatus.ISSUED, BillStatus.PARTIALLY_PAID, BillStatus.PAID, BillStatus.OVERDUE)
+
+
+# Share-capital hooks: hook name → the source_type of the voucher it makes.
+SHARE_HOOK_SOURCES = {"post_share_issue": "share_issue", "post_share_refund": "share_refund"}
+
+
+# Payroll hooks: hook name → the source_type of the voucher it makes.
+PAYROLL_HOOK_SOURCES = {"post_payroll_run": "payroll_run", "post_payroll_payment": "payroll_payment",
+                        "post_staff_advance": "staff_advance", "post_staff_advance_waiver": "staff_advance_waiver"}
 
 
 class AccountPostings:
@@ -133,6 +143,8 @@ class AccountPostings:
                     "post_online_payment": "online_payment", "post_vendor_invoice": "vendor_invoice",
                     "post_vendor_payment": "vendor_payment", "reverse_vendor_payment": "vendor_payment",
                     "post_advance_allocation": "advance_allocation",
+                    **SHARE_HOOK_SOURCES,
+                    **PAYROLL_HOOK_SOURCES,
                 }.get(hook, hook)
                 AccountingPostingErrorService(self.db).resolve(
                     obj.society_id, source_type, obj.id, hook,
@@ -151,6 +163,8 @@ class AccountPostings:
                     "post_vendor_payment": "vendor_payment",
                     "reverse_vendor_payment": "vendor_payment",
                     "post_advance_allocation": "advance_allocation",
+                    **SHARE_HOOK_SOURCES,
+                    **PAYROLL_HOOK_SOURCES,
                 }.get(hook, hook)
                 try:
                     AccountingPostingErrorService(self.db).record(obj.society_id, source_type, obj.id, hook, exc)
@@ -438,6 +452,108 @@ class AccountPostings:
                      .filter(Voucher.source_type == "vendor_payment",
                              VendorPaymentTransaction.invoice_id == inv_id,
                              live_posting()).scalar())
+
+    # ── Share capital (design: docs/audit/ACCOUNTS_AGENT_AUTOPOSTING_DESIGN.md §3.2) ────────────────────────────
+
+    def post_share_issue(self, cert, mode: str = "bank", user: Optional[User] = None) -> Optional[Voucher]:
+        """Share money received when a certificate is issued: Dr bank (or cash), Cr Share Capital. A transfer to a new holder
+        posts nothing (the capital is unchanged), and neither does a replacement certificate the caller marks as such."""
+        amount = money(cert.share_count) * money(cert.face_value)
+        if amount <= 0 or self.active_voucher("share_issue", cert.id):
+            return None
+        sid = cert.society_id
+        lines = [Line(self.accounts.resolve_cash_bank(sid, mode == "cash"), debit=amount),
+                 Line(self.accounts.system_account(sid, "share_capital"), credit=amount)]
+        return self._post(sid, "receipt", min(cert.issue_date, date.today()), lines,
+                          narration=f"Share money — certificate {cert.certificate_number}, {cert.holder_name} "
+                                    f"({cert.share_count} × {money(cert.face_value)})",
+                          reference=cert.certificate_number, source_type="share_issue", source_id=cert.id, user=user)
+
+    def post_share_refund(self, cert, mode: str = "bank", user: Optional[User] = None) -> Optional[Voucher]:
+        """Share money paid back when a certificate is surrendered and refunded: Dr Share Capital, Cr bank (or cash)."""
+        amount = money(cert.share_count) * money(cert.face_value)
+        if amount <= 0 or self.active_voucher("share_refund", cert.id):
+            return None
+        sid = cert.society_id
+        lines = [Line(self.accounts.system_account(sid, "share_capital"), debit=amount),
+                 Line(self.accounts.resolve_cash_bank(sid, mode == "cash"), credit=amount)]
+        return self._post(sid, "payment", min(cert.ended_on or date.today(), date.today()), lines,
+                          narration=f"Share money refunded — certificate {cert.certificate_number}, {cert.holder_name}",
+                          reference=cert.certificate_number, source_type="share_refund", source_id=cert.id, user=user)
+
+    # ── Payroll (design: docs/audit/ACCOUNTS_AGENT_AUTOPOSTING_DESIGN.md §3.1) ──────────────────────────────────
+
+    def post_payroll_run(self, run, user: Optional[User] = None) -> Optional[Voucher]:
+        """A finalised run books the month's cost and what is owed: Dr Salaries & Wages (gross) and the employer's PF/ESI;
+        Cr Salary Payable (net pay), PF Payable, ESI Payable, TDS Payable, Advances to staff (recovered) and other deductions."""
+        if self.active_voucher("payroll_run", run.id) or not run.payslips:
+            return None
+        sid = run.society_id
+        ps = run.payslips
+
+        def total(attr):
+            return sum((money(getattr(p, attr)) for p in ps), ZERO)
+
+        gross, employer = total("gross"), total("pf_employer") + total("esi_employer")
+        credits = [("salary_payable", total("net")), ("pf_payable", total("pf_employee") + total("pf_employer")),
+                   ("esi_payable", total("esi_employee") + total("esi_employer")), ("tds_payable", total("tds")),
+                   ("advances", total("advance_recovery")), ("staff_deductions_payable", total("other_deduction"))]
+        lines = [Line(self.accounts.system_account(sid, "salaries"), debit=gross)]
+        if employer > 0:
+            lines.append(Line(self.accounts.system_account(sid, "staff_statutory"), debit=employer))
+        for key, amount in credits:
+            if amount > 0:
+                lines.append(Line(self.accounts.system_account(sid, key), credit=amount))
+        diff = sum((l.debit for l in lines), ZERO) - sum((l.credit for l in lines), ZERO)
+        if diff:                                   # pence of rounding between the slips' columns
+            lines.append(Line(self.accounts.system_account(sid, "round_off"), credit=diff) if diff > 0
+                         else Line(self.accounts.system_account(sid, "round_off"), debit=-diff))
+        last = date(run.year, run.month, calendar.monthrange(run.year, run.month)[1])
+        return self._post(sid, "journal", min(last, date.today()), lines,
+                          narration=f"Salaries for {last:%B %Y} — {len(ps)} staff",
+                          reference=f"PAYROLL-{run.year}-{run.month:02d}", source_type="payroll_run", source_id=run.id, user=user)
+
+    def post_payroll_payment(self, run, payslips, mode: str, paid_on: date, reference: Optional[str],
+                             user: Optional[User] = None) -> Optional[Voucher]:
+        """Net pay handed over: Dr Salary Payable, Cr cash or bank. One voucher per batch of payslips paid together."""
+        import uuid
+        amount = sum((money(p.net) for p in payslips), ZERO)
+        if amount <= 0:
+            return None
+        source_id = uuid.uuid5(uuid.NAMESPACE_OID, "payroll-payment:" + ",".join(sorted(str(p.id) for p in payslips)))
+        if self.active_voucher("payroll_payment", source_id):
+            return None
+        sid = run.society_id
+        lines = [Line(self.accounts.system_account(sid, "salary_payable"), debit=amount),
+                 Line(self.accounts.resolve_cash_bank(sid, mode == "cash"), credit=amount)]
+        detail = mode.replace("_", " ").upper() + (f" {reference}" if reference else "")
+        return self._post(sid, "payment", min(paid_on, date.today()), lines,
+                          narration=f"Salary for {run.month:02d}/{run.year} paid to {len(payslips)} staff — {detail}",
+                          reference=reference or f"PAYROLL-{run.year}-{run.month:02d}", source_type="payroll_payment",
+                          source_id=source_id, user=user)
+
+    def post_staff_advance(self, adv, user: Optional[User] = None) -> Optional[Voucher]:
+        """An advance given to a staff member: Dr Advances to Vendors & Staff, Cr bank. Later recoveries credit it."""
+        if money(adv.amount) <= 0 or self.active_voucher("staff_advance", adv.id):
+            return None
+        sid = adv.society_id
+        lines = [Line(self.accounts.system_account(sid, "advances"), debit=money(adv.amount)),
+                 Line(self.accounts.default_bank(sid), credit=money(adv.amount))]
+        return self._post(sid, "payment", min(adv.given_on, date.today()), lines,
+                          narration=f"Advance to staff" + (f" — {adv.reason}" if adv.reason else ""),
+                          source_type="staff_advance", source_id=adv.id, user=user)
+
+    def post_staff_advance_waiver(self, adv, user: Optional[User] = None) -> Optional[Voucher]:
+        """The unrecovered part of an advance is written off: Dr Salaries & Wages, Cr Advances to staff."""
+        left = money(adv.amount) - money(adv.recovered)
+        if left <= 0 or self.active_voucher("staff_advance_waiver", adv.id):
+            return None
+        sid = adv.society_id
+        lines = [Line(self.accounts.system_account(sid, "salaries"), debit=left),
+                 Line(self.accounts.system_account(sid, "advances"), credit=left)]
+        return self._post(sid, "journal", min(adv.closed_on or date.today(), date.today()), lines,
+                          narration=f"Staff advance waived — {adv.close_note or 'no note'}",
+                          source_type="staff_advance_waiver", source_id=adv.id, user=user)
 
     # ── Catch-up ──────────────────────────────────────────────────────────────
 

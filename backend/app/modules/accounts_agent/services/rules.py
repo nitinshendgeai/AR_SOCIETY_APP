@@ -25,6 +25,11 @@ SOURCE_MODELS = {
     "online_payment": ("app.modules.billing.models.billing", "OnlinePaymentSubmission"),
     "vendor_invoice": ("app.modules.vendor.models.vendor", "VendorInvoice"),
     "vendor_payment": ("app.modules.vendor.models.vendor", "VendorPaymentTransaction"),
+    "share_issue": ("app.modules.shares.models.shares", "ShareCertificate"),
+    "share_refund": ("app.modules.shares.models.shares", "ShareCertificate"),
+    "payroll_run": ("app.modules.payroll.models.payroll", "PayrollRun"),
+    "staff_advance": ("app.modules.payroll.models.payroll", "StaffAdvance"),
+    "staff_advance_waiver": ("app.modules.payroll.models.payroll", "StaffAdvance"),
 }
 
 

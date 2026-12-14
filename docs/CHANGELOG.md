@@ -2,6 +2,22 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-14 (Share capital and payroll now post to the books)
+
+### feat: share money, salaries and staff advances post their own entries
+
+- **Share capital:** issuing a certificate books the share money (Dr bank or cash, Cr Share Capital). Cancelling a certificate with
+  "refund" ticked pays it back (Dr Share Capital, Cr bank or cash). A transfer to a new holder posts nothing (the capital is unchanged).
+  A replacement of a lost certificate is issued with "record payment" off, so the capital is not counted twice.
+- **Payroll:** *finalising* a run books the month's cost: Dr Salaries & Wages (gross) and the employer's PF/ESI; Cr Salary Payable (net),
+  PF Payable, ESI Payable, TDS Payable, Advances to staff (recovered) and other deductions. *Paying* settles Salary Payable
+  (Dr Salary Payable, Cr cash or bank, one voucher per batch paid). Giving a staff advance books Dr Advances / Cr bank; waiving the
+  unrecovered part books Dr Salaries & Wages / Cr Advances.
+- **Chart of accounts:** new standard ledgers Salary Payable (1410), Provident Fund Payable (1411), ESI Payable (1412), Other Staff
+  Deductions Payable (1413) and Staff PF & ESI (Employer's Contribution) (4010); added to existing societies the first time they are needed.
+- Each posting is one voucher per source, never posted twice, and never stops the register or the payroll run if it cannot be made.
+  The accounting engine is unchanged. PF/ESI/TDS remittance stays a normal manual payment against its payable ledger.
+
 ## 2026-12-14 (Accounts Agent audit — phase 1 controls)
 
 ### fix: the maker of a voucher can no longer approve the agent's correction of it

@@ -12,6 +12,7 @@ from app.models.audit_log import AuditAction
 from app.models.flat import Flat
 from app.models.user import User
 from app.models.wing import Wing
+from app.modules.accounts.services.postings import AccountPostings
 from app.modules.shares.models.shares import CERT_STATUS_LABELS, ShareCertificate, ShareNominee
 from app.modules.shares.schemas.shares import (
     CertificateCreate, CertificateEnd, CertificateOut, CertificateTransfer, LedgerLine, LedgerOut,
@@ -98,11 +99,13 @@ class ShareService:
         self._check_free(society_id, data.certificate_number, data.distinctive_from, data.distinctive_to)
         cert = ShareCertificate(
             society_id=society_id, flat_id=flat.id, created_by=user.id, status="issued",
-            **data.model_dump(exclude={"society_id", "flat_id"}))
+            **data.model_dump(exclude={"society_id", "flat_id", "record_payment", "payment_mode"}))
         self.db.add(cert)
         self.db.flush()
         self._audit(AuditAction.CREATE, cert, "ShareCertificate", user, request,
                     new_values={"certificate": cert.certificate_number, "flat": _label(flat)})
+        if data.record_payment:
+            AccountPostings(self.db).run("post_share_issue", cert, data.payment_mode, user)
         self.db.commit()
         self.db.refresh(cert)
         return self._cert_out(cert)
@@ -131,7 +134,9 @@ class ShareService:
         self._require_in_force(cert)
         self._close(cert, "cancelled", data.ended_on, data.reason)
         self._audit(AuditAction.UPDATE, cert, "ShareCertificate", user, request,
-                    new_values={"status": "cancelled", "reason": data.reason})
+                    new_values={"status": "cancelled", "reason": data.reason, "refund": data.refund})
+        if data.refund:
+            AccountPostings(self.db).run("post_share_refund", cert, data.refund_mode, user)
         self.db.commit()
         self.db.refresh(cert)
         return self._cert_out(cert)

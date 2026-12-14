@@ -12,7 +12,7 @@ LINKS = {
     "electricity": "common_electricity", "generator_maintenance": "common_electricity",
     "water_charges": "water_charges", "property_tax": "property_tax", "insurance": "insurance",
     "lease_rent": "lease_rent_na_tax",
-    "salaries": "service_charges", "audit_fees": "service_charges", "legal_fees": "service_charges",
+    "salaries": "service_charges", "staff_statutory": "service_charges", "audit_fees": "service_charges", "legal_fees": "service_charges",
     "printing_stationery": "service_charges", "postage_telephone": "service_charges",
     "office_expenses": "service_charges", "meeting_expenses": "service_charges",
     "computer_expenses": "service_charges", "misc_expenses": "service_charges",
