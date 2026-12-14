@@ -1,0 +1,103 @@
+{
+ "recipients_A": 2,
+ "recipients_B": 1,
+ "S1_outbox_events_A_after_2_vouchers": 2,
+ "S1_drain_result": {
+  "claimed": 3,
+  "done": 3,
+  "failed": 0,
+  "findings": 1,
+  "passes": 2
+ },
+ "S1_dup_findings": [
+  [
+   "R-DUP-02",
+   "confirmed_validation_failure",
+   "HIGH",
+   "UNDER_REVIEW",
+   "PV/2026-27/0002"
+  ]
+ ],
+ "S1_events_status": {
+  "done": 2
+ },
+ "S1_findings_in_B": 0,
+ "S1_auto_proposals": [
+  [
+   "cancel_voucher",
+   "PENDING",
+   true,
+   "None"
+  ]
+ ],
+ "S2_cross_society_approve": "refused 404",
+ "S2_stale_approve": "refused 409: The voucher has changed since this proposal was made. Nothing was appl",
+ "S2_proposal_status_after_stale": "STALE",
+ "S3_proposal": [
+  "cancel_voucher",
+  true,
+  null
+ ],
+ "S3_after_approval": [
+  "EXECUTED",
+  {
+   "executed": true,
+   "voucher_cancelled": true,
+   "approval_status": "approved",
+   "verification": {
+    "finding_cleared": true,
+    "remaining_rules": [],
+    "note": "Re-checked: the issue is no longer detected."
+   }
+  }
+ ],
+ "S3_finding_after": [
+  "RESOLVED",
+  "Corrected through approved proposal: Cancel duplicate PV/2026-27/0004"
+ ],
+ "S3_audit_rows": [
+  "proposal_created",
+  "proposal_approved",
+  "proposal_verified"
+ ],
+ "S3_double_approve": "refused 409",
+ "S4_dead_events": [
+  [
+   "dead",
+   6,
+   "RuntimeError: simulated analysis failure"
+  ],
+  [
+   "dead",
+   6,
+   "RuntimeError: simulated analysis failure"
+  ]
+ ],
+ "S4_status_with_dead": "degraded",
+ "S4_admins_notified_of_dead": 4,
+ "S4_requeue": "ok",
+ "S4_after_requeue_drain": "done",
+ "S4_status_after_ack": "operational",
+ "S4_worker_status_B_unaffected": "operational",
+ "S5_scan_rules_checked": {
+  "checks": 30,
+  "detected": 5,
+  "new_findings": 5,
+  "auto_resolved": 0,
+  "scanned_at": "2026-12-14T04:35:46.065142"
+ },
+ "S5_findings_after_scan1_scan2": [
+  7,
+  7
+ ],
+ "S5_B_findings_ids_disjoint": true,
+ "S5_dashboard_A_open": {
+  "CRITICAL": 0,
+  "HIGH": 1,
+  "MEDIUM": 3,
+  "LOW": 2,
+  "INFORMATIONAL": 0
+ },
+ "S6_proposal_created_by": "None",
+ "S6_voucher_maker_approved_own_correction": "EXECUTED"
+}
