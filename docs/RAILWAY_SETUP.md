@@ -43,3 +43,14 @@ DATABASE_URL="<public_proxy_url_from_railway>" \
 DATABASE_URL="<public_proxy_url_from_railway>" alembic revision -m "describe_change"
 DATABASE_URL="<public_proxy_url_from_railway>" alembic upgrade head
 ```
+
+
+## Accounts Agent worker (second service)
+
+The Accounts Agent analyses vouchers in a **separate process**. The web service alone never checks an entry.
+
+1. In the same Railway project add a second service from the same repository and image, with the same `DATABASE_URL` and variables.
+2. Set its start command to `python -m app.modules.accounts_agent.worker` (root directory `backend/`). It loops forever and handles SIGTERM.
+3. Verify: the Accounts Agent dashboard shows no "Background worker — Not running" line. The worker writes a heartbeat on
+   every pass; `stale` means it stopped reporting for over 5 minutes, `never_seen` means it has never started.
+4. Useful one-offs: `python -m app.modules.accounts_agent.worker --once` (drain the queue and exit) and `--scan` (run the due compliance scans).
