@@ -15,6 +15,17 @@ Format: `[YYYY-MM-DD] type: description`
 - The worker records a heartbeat on every pass (new table `accounts_agent_worker_heartbeats`). The status now reports
   `worker: healthy | stale | never_seen`, and the dashboard says "Not running" even when nothing is waiting. (Audit AA-02)
 
+## 2026-12-14 (Accounts Agent audit — phase 3 bye-law rules)
+
+### feat: four checks written from the 2014 model bye-laws the society has adopted
+
+- `R-PAY-CASH-01` — a payment above ₹1,500 made out of a cash ledger (bye-law 144: crossed a/c payee cheques).
+- `A-CASH-01` (scan) — cash in hand above ₹5,000 now and three days ago (bye-law 143).
+- `A-YE-01` (scan) — the previous financial year not closed within 45 days of its end (bye-law 145(a)).
+- `R-JRN-03` — a write-off journal that names no General Body, auditor or Registrar authority (bye-laws 148–149).
+- All are *suspected / potential*, never confirmed: the bye-law copy is not yet verified in the Legal Library. Clause numbers are the
+  2014 PDF's own; the audit brief numbers the same clauses one higher from 143 on. The compliance matrix has a new section 8.
+
 ## 2026-12-14 (Accounts Agent audit — phase 2 detection)
 
 ### feat: four more read-only checks, never confirmed and never auto-corrected

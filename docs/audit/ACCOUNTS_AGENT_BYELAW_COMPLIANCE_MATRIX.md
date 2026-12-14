@@ -99,3 +99,40 @@ rule in the agent today. Whether each is a clause of the adopted document is **u
 
 **Counts:** 10 clause groups — 0 fully verified against adopted wording (the wording is unavailable), 1 with working detection logic
 on an unverified figure, 3 partial, 6 with no agent rule.
+
+---
+
+## 8. Update — re-run against the 2014 model bye-laws, which the society has confirmed it has adopted
+
+**What changed:** the society confirmed (14 Dec 2026) that the **2014 model bye-laws** are its adopted bye-laws. Section 0 above is
+therefore superseded as to *which text to use*: the 2014 PDF (`legal/data/model_byelaws_2014.pdf`) is the adopted wording. It is still
+**not verified in the Legal Library** by an authorised person, so every rule below stays *suspected / potential*, never confirmed, and
+each finding says which clause it rests on.
+
+**Numbering finding (please confirm against the registered copy):** the audit brief numbers the same clauses **one higher** than the
+2014 model PDF from bye-law 143 onward. In this document "model" means the PDF's own number.
+
+| Brief | Topic (brief) | 2014 model PDF | Adopted wording (2014 PDF, summarised) | Rule now | Status |
+|---|---|---|---|---|---|
+| 141 | Books and registers | 140 | Account books and registers listed in bye-law 140 | none | NI — not a measurable obligation the agent can test. **PV** |
+| 142 | Separate files | 141 | 33 subjects each kept as a separate file | none | NI. **PV** |
+| 143 | Responsibility for records | 142 | Secretary maintains books, registers and records unless the Committee decides otherwise | none | NI (role design, not a data test) |
+| 144 | Petty cash limit | **143** | Secretary / authorised employee may keep **at most ₹5,000** at close of day; excess to be banked **within the next three days** | `A-CASH-01` (scan) | **PI** — compares the cash balance today and 3 days ago; day-end balances are not stored |
+| 145 | Payment method / cheque threshold | **144** | All payments **above ₹1,500** by **crossed a/c payee cheques** | `R-PAY-CASH-01` | **PI** — flags payments above ₹1,500 made from a cash ledger; cannot tell a cheque from a bank transfer, so bank payments are not judged |
+| 146 | Annual finalisation and returns | **145(a),(b)** | Accounts finalised **within 45 days** of the year's close; returns filed by **30 September** | `A-YE-01` (finalisation, new); `L-CAL-01`, `L-AUD-01` (returns, audit — existing, calendar dates) | **PI** — "finalised" is read as "year-end closing recorded" |
+| 147 | Employee security | **146** | Paid employees handling cash/securities furnish security under Rule 107B | none | NI. **PV** |
+| 148 | Profit appropriation, Reserve Fund | **147** | **25 %** of net profit to the Reserve Fund; dividend ≤ 15 %; honorarium ≤ 15 % of net surplus | none | NI — needs a profit definition under Section 65/66 and Rule 49A. **PV** |
+| 149–150 | Write-off of irrecoverable dues | **148–149** | Only dues certified irrecoverable by the Statutory Auditor; needs **General Body sanction**, financing-agency approval if indebted, **Registering Authority** approval (exceptions for A/B-class societies with a Bad Debt Fund) | `R-JRN-03` (write-off wording with no authority), `R-JRN-02` (any credit to members' dues with no authority) | **PI** — checks that authority is *mentioned*, not that it exists. **PV** for the exceptions |
+| 154–156 | Conveyance, maintenance, inspection | 153–155 | Conveyance steps; Committee maintains the property; Secretary inspects | none | NI. **PV** |
+| 157 | Repair expenditure limits | **156(a)–(c)** | One-time repair spend by the Committee: ≤ ₹25,000 (up to 25 members), ₹50,000 (26–50), ₹1,00,000 (51+); above that, General Body sanction; General Body fixes the no-tender limit | `L-EXP-*` rules (`MH-MODEL-EXP-COMMITTEE-LIMIT`, already correctly cited as 156(a)) | **PI** — emergency exemption still not modelled |
+| 158–160 | Redevelopment, repairs, insurance, emergency | 157–159 | Committee carries out works; 158 lists society-borne repairs; **159(a)** insure against calamity, fire, flood, earthquake, third-party liability; 159(b) emergency planning scheme | none | NI. **PV** |
+
+Verification status of every rule above: **UNVERIFIED** (the copy and the rules have not been verified by an authorised person).
+A rule is never *confirmed* while its source is unverified.
+
+**Tests run:** `tests/accounts_agent/test_phase3_byelaws.py` (6 tests: cash payment above / at the limit, bank payment, write-off with
+and without authority, cash held above the limit and below it, year-end finalisation overdue / inside 45 days / closed).
+
+**Still open for the society:** confirm the +1 numbering offset; have an authorised person verify the PDF in the Legal Library;
+decide whether Reserve-Fund appropriation, employee security and insurance should become rules (each needs an interpretation or new
+data the system does not hold).

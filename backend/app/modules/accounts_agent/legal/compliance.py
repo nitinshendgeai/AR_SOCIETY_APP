@@ -1180,7 +1180,8 @@ def _residential():
     from app.modules.accounts_agent.legal.ledger_mapping import CHECKS as LEDGER
     from app.modules.accounts_agent.legal.residential_checks import CHECKS as RESIDENTIAL
     from app.modules.accounts_agent.legal.phase2_scan import CHECKS as PHASE2
-    return RESIDENTIAL + LEDGER + PHASE2
+    from app.modules.accounts_agent.legal.byelaw_scan import CHECKS as BYELAW
+    return RESIDENTIAL + LEDGER + PHASE2 + BYELAW
 
 
 def run_scan(db: Session, society_id: UUID, actor_id: Optional[UUID] = None) -> dict:
