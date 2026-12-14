@@ -2,6 +2,15 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-14 (Accounts Agent audit — phase 2 detection)
+
+### feat: four more read-only checks, never confirmed and never auto-corrected
+
+- `R-RCP-DUP-05` — two manual receipts for the same flat and amount within 3 days with different references (suspected, low). (Audit AA-06)
+- `R-SUP-01` — a manual receipt/payment of ₹10,000 or more with no reference, no narration and no attached document (informational). (AA-07)
+- `R-JRN-02` — a manual journal that credits a flat's Members' Dues with no reference and no stated authority (suspected). (AA-05)
+- `A-OPN-01` (scan) — the ledgers' opening balances do not balance, debit against credit. (AA-04)
+
 ## 2026-12-13 (Advance batch stuck when the admins prepared it)
 
 ### fix: A developer advance batch can no longer be left unapprovable

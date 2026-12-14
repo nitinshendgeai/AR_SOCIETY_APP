@@ -1179,7 +1179,8 @@ CHECKS = [chk_interest_setting, chk_non_occupancy_setting, chk_non_occupancy_bil
 def _residential():
     from app.modules.accounts_agent.legal.ledger_mapping import CHECKS as LEDGER
     from app.modules.accounts_agent.legal.residential_checks import CHECKS as RESIDENTIAL
-    return RESIDENTIAL + LEDGER
+    from app.modules.accounts_agent.legal.phase2_scan import CHECKS as PHASE2
+    return RESIDENTIAL + LEDGER + PHASE2
 
 
 def run_scan(db: Session, society_id: UUID, actor_id: Optional[UUID] = None) -> dict:

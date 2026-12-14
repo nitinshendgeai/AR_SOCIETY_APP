@@ -175,7 +175,7 @@ def reanalyse_related(db: Session, changed: Voucher, settings: AgentSettings, pr
     return n
 
 
-DUPLICATE_RULES = ("R-DUP-01", "R-DUP-02", "R-DUP-03", "R-DUP-04")
+DUPLICATE_RULES = ("R-DUP-01", "R-DUP-02", "R-DUP-03", "R-DUP-04", "R-RCP-DUP-05")   # pair findings, re-checked after an edit
 
 
 def resolve_twin_duplicates(db: Session, cancelled: Voucher) -> int:
