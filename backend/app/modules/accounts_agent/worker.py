@@ -258,12 +258,18 @@ def scan_due(db: Session, limit: int = 20) -> int:
             created = out.pop("_created")
             db.commit()
             done += 1
+        except Exception:  # noqa: BLE001
+            db.rollback()
+            logger.exception("[accounts-agent] compliance scan failed society=%s", sid)
+            continue
+        # The scan is committed. A notification problem is not a failed scan (P1-12): log it as what it is.
+        try:
             if out["status"] == "partial":
                 notify.notify_scan_incomplete(db, sid, out["failed_checks"], parked=len(partials) + 1 >= SCAN_MAX_PARTIAL)
             notify.notify_findings(db, sid, created)
         except Exception:  # noqa: BLE001
             db.rollback()
-            logger.exception("[accounts-agent] compliance scan failed society=%s", sid)
+            logger.exception("[accounts-agent] compliance scan completed but notifying failed society=%s", sid)
     return done
 
 

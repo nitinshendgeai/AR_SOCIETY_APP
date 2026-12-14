@@ -33,7 +33,7 @@ from app.modules.accounts_agent.legal.models import (
     OPEN_REVIEW_STATUSES, OPERATIVE_DOCUMENT_STATUSES, VERIFIED, BudgetLine, ComplianceItem, LegalDocument,
     LegalReview, SocietyResolution,
 )
-from app.modules.accounts_agent.models.agent import AgentFinding
+from app.modules.accounts_agent.models.agent import AgentAuditLog, AgentFinding
 from app.modules.accounts_agent.services import audit
 from app.modules.accounts_agent.services.context import SNAPSHOT_KEY, voucher_snapshot
 from app.modules.billing.models.billing import (
@@ -1192,24 +1192,32 @@ def run_scan(db: Session, society_id: UUID, actor_id: Optional[UUID] = None) -> 
     registry.detect_conflicts(db, society_id, s.today)
     drafts: List[LDraft] = []
     failed: List[str] = []
+    owners: Dict[str, set] = {}                 # rule code -> the checks that produced it in THIS scan
     for fn in CHECKS + _residential():
         try:
             with db.begin_nested():
-                drafts += fn(s)
+                made = fn(s)
+            drafts += made
+            for d in made:
+                owners.setdefault(d.rule_code, set()).add(fn.__name__)
         except Exception:  # noqa: BLE001 — one failing check never stops the others
             logger.exception("[accounts-agent] compliance check %s failed society=%s", fn.__name__, society_id)
             failed.append(fn.__name__)
     created, live = store(db, society_id, drafts)
-    # A check that did not run cannot say that its findings are gone. When any check failed, close NOTHING: every existing
-    # finding stays exactly as it was and only a complete scan may auto-resolve (P1-03).
+    # A check that did not run cannot say that its findings are gone. Findings that a failed check may own — or whose owner
+    # is not known — are left exactly as they were; findings owned only by checks that DID run are resolved as usual
+    # (P1-03, refined by P2-02). With no earlier scan to learn owners from, nothing is resolved (the safe default).
     partial = bool(failed)
-    resolved = 0 if partial else auto_resolve(db, society_id, live)
+    known = _known_owners(db, society_id, owners) if partial else None
+    protected = _protected_rules(known, failed) if partial else None
+    resolved = auto_resolve(db, society_id, live, protected_rules=protected, known=known)
     summary = {"status": "partial" if partial else "complete", "checks": len(CHECKS) + len(_residential()),
                "failed_checks": failed, "detected": len(drafts), "new_findings": len(created), "auto_resolved": resolved,
                "auto_resolve_skipped": partial, "scanned_at": datetime.utcnow().isoformat()}
     # A partial scan is recorded under its own action so it never counts as "the last complete scan" (the scheduler retries it).
     audit.record(db, society_id, SCAN_PARTIAL if partial else SCAN_COMPLETE, "society", society_id, actor_id,
-                 {k: v for k, v in summary.items() if k != "scanned_at"})
+                 {**{k: v for k, v in summary.items() if k != "scanned_at"},
+                  "owners": {r: sorted(c) for r, c in owners.items()}})
     _scan_error(db, society_id, failed)
     return {**summary, "new_finding_ids": [str(f.id) for f in created], "_created": created}
 
@@ -1270,10 +1278,38 @@ def store(db: Session, society_id: UUID, drafts: List[LDraft]):
     return created, live
 
 
-def auto_resolve(db: Session, society_id: UUID, live: set) -> int:
+OWNER_HISTORY = 5          # how many earlier scans are read to learn which check produces which rule
+
+
+def _known_owners(db: Session, society_id: UUID, current: Dict[str, set]) -> Dict[str, set]:
+    """rule code -> checks that have produced it, from this scan and the last few scans of this society (the owners are
+    kept in each scan's audit row, so no new storage is needed)."""
+    known: Dict[str, set] = {r: set(c) for r, c in current.items()}
+    rows = (db.query(AgentAuditLog.details).filter(AgentAuditLog.society_id == society_id,
+                                                   AgentAuditLog.action.in_((SCAN_COMPLETE, SCAN_PARTIAL)))
+            .order_by(AgentAuditLog.created_at.desc()).limit(OWNER_HISTORY).all())
+    for (details,) in rows:
+        for r, c in ((details or {}).get("owners") or {}).items():
+            known.setdefault(r, set()).update(c)
+    return known
+
+
+def _protected_rules(known: Dict[str, set], failed: List[str]) -> set:
+    """Rules a failed check may own: those it has produced, kept as they are. A rule nobody is known to produce is not in
+    `known`, and auto_resolve treats it as protected too."""
+    bad = set(failed)
+    return {r for r, c in known.items() if c & bad}
+
+
+def auto_resolve(db: Session, society_id: UUID, live: set, protected_rules: Optional[set] = None,
+                 known: Optional[Dict[str, set]] = None) -> int:
+    """Resolve findings the scan no longer detects. In a partial scan (`protected_rules` given) a finding is resolved only
+    when its rule has a known owner and no failed check can own it."""
     n = 0
     for f in db.query(AgentFinding).filter(AgentFinding.society_id == society_id, AgentFinding.dedupe_key.like(f"{PREFIX}%"),
                                            AgentFinding.status.in_(("NEW", "UNDER_REVIEW"))):
+        if protected_rules is not None and (f.rule_code in protected_rules or f.rule_code not in (known or {})):
+            continue
         if f.dedupe_key not in live:
             f.status, f.resolved_at = "RESOLVED", datetime.utcnow()
             f.resolution_note = "No longer detected by the compliance scan"

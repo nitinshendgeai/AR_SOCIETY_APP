@@ -37,7 +37,7 @@ UNIFIED_CLASS = {"confirmed_validation_failure": "CONFIRMED_ACCOUNTING_ERROR",
                  "informational": "ADVISORY_OBSERVATION", **{c: c for c in UNIFIED_CLASSES}}
 EVENT_STATUSES = ("pending", "processing", "done", "failed", "dead", "skipped")
 PROPOSAL_STATUSES = ("PENDING", "EXECUTED", "ACKNOWLEDGED", "REJECTED", "STALE", "FAILED")
-PROPOSAL_ACTIONS = ("edit_voucher", "cancel_voucher", "source_review", "remediation")
+PROPOSAL_ACTIONS = ("edit_voucher", "cancel_voucher", "reverse_voucher", "source_review", "remediation")
 
 
 class AgentSettings(Base, TimestampMixin):

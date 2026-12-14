@@ -2,6 +2,19 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-14 (Accounts Agent Phase 4: remaining defects)
+
+### fix: closed-year duplicates, maker-checker, alerts and partial scans
+
+- **P1-09:** a duplicate voucher in a closed financial year now gets a *reverse* proposal (exact mirror journal in the open year
+  through the existing closed-year reversal), approved like any correction. Open-year duplicates are still cancelled.
+- **P1-10:** the person who entered or approved a voucher can no longer approve a correction someone else proposed for it.
+- **P1-11:** a society with nobody who can receive alerts is recorded in the audit trail and shown in the status (`no_alert_recipients`).
+- **P1-12:** a notification error after a good compliance scan is no longer logged as a failed scan.
+- **P2-01:** one dead-event alert per society instead of one per event.
+- **P2-02:** a partial compliance scan resolves findings its working checks no longer detect; findings a failed check may own are kept.
+- No migration, no Flutter, no posting or accounting-module change.
+
 ## 2026-12-14 (Accounts Agent Phase 3: rule correctness, P1-04 … P1-07)
 
 ### fix: the agent no longer flags legitimate advance postings, and checks more source documents and vendor tags

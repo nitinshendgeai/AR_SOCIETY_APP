@@ -99,7 +99,8 @@ def status(db: Session, society_id: UUID) -> dict:
     if state == "operational" and scan["status"] == "partial":
         state = "degraded"                      # the last compliance scan could not run every check (P1-03)
     run = last_completed_run(db, society_id)
-    return {"state": state, "compliance_scan": scan, "monitoring_enabled": s.monitoring_enabled, "last_monitored_at": s.last_monitored_at.isoformat() if s.last_monitored_at else None,
+    from app.modules.accounts_agent.services import notify
+    return {"state": state, "compliance_scan": scan, "no_alert_recipients": not notify.recipients(db, society_id), "monitoring_enabled": s.monitoring_enabled, "last_monitored_at": s.last_monitored_at.isoformat() if s.last_monitored_at else None,
             "pending_events": backlog, "failed_events": dead, "recent_failed_events": dc["recent"],
             "acknowledged_failed_events": dc["acknowledged"], "last_error": s.last_error,
             **worker_health(db, now),
@@ -147,7 +148,7 @@ def proposal_dict(p: AgentProposal) -> dict:
             "created_at": p.created_at.isoformat(), "decided_at": p.decided_at.isoformat() if p.decided_at else None,
             "decision_note": p.decision_note, "result": p.result,
             "created_by": str(p.created_by) if p.created_by else None, "decided_by": str(p.decided_by) if p.decided_by else None,
-            "requires_other_approver": p.action_type in ("cancel_voucher", "edit_voucher")}
+            "requires_other_approver": p.action_type in ("cancel_voucher", "reverse_voucher", "edit_voucher")}
 
 
 # How the findings list can be ordered. Every order ends on the same tiebreak (newest raised, then id), so a page
