@@ -678,6 +678,10 @@ class AccountsService:
                 self._flat_in_society(e["flat_id"], society_id)
             elif e.get("flat_id"):
                 raise HTTPException(422, f"A flat can only be tagged on {members_dues.name}")
+            if account.id == creditors.id and not e.get("vendor_id"):
+                # what is owed is kept vendor by vendor: a line on Sundry Creditors names its vendor (a payment that debits
+                # it was already required to; Phase 5 extends this to every manual line on the ledger)
+                raise HTTPException(422, f"Choose the vendor on the {creditors.name} line — what is owed is kept vendor by vendor")
             if e.get("vendor_id"):
                 if account.id != creditors.id:
                     raise HTTPException(422, f"A vendor can only be tagged on {creditors.name}")
