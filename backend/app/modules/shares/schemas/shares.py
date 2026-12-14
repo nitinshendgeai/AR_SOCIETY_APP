@@ -1,7 +1,7 @@
 import re
 from datetime import date
 from decimal import Decimal
-from typing import List, Optional
+from typing import List, Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -89,12 +89,19 @@ class _CertFields(OrmBase):
 class CertificateCreate(_CertFields):
     society_id: Optional[UUID] = None        # platform admins only; society users always use their own
     flat_id:    UUID
+    # The share money is posted to the books when the certificate is issued. Turn it off for a replacement of a lost
+    # certificate, or shares already in the books, so the capital is not counted twice.
+    record_payment: bool = True
+    payment_mode: Literal["bank", "cash"] = "bank"
 
 
 class CertificateEnd(OrmBase):
     """Cancelling a certificate (lost, surrendered, member ceased)."""
     ended_on: date
     reason:   str = Field(max_length=500)
+    # Tick when the society paid the share money back: it is then posted (Dr Share Capital, Cr bank or cash).
+    refund: bool = False
+    refund_mode: Literal["bank", "cash"] = "bank"
 
     @field_validator("reason", mode="before")
     @classmethod
