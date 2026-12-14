@@ -63,7 +63,7 @@ def account_meta(db: Session, society_id: UUID) -> Dict[UUID, dict]:
     rows = (db.query(Account.id, Account.name, Account.system_key, Account.is_cash, Account.is_bank, Account.is_active,
                      AccountGroup.nature, AccountGroup.name)
             .join(AccountGroup, AccountGroup.id == Account.group_id).filter(Account.society_id == society_id))
-    return {r[0]: {"name": r[1], "system_key": r[2], "cash_bank": bool(r[3] or r[4]), "active": bool(r[5]),
+    return {r[0]: {"name": r[1], "system_key": r[2], "cash_bank": bool(r[3] or r[4]), "is_cash": bool(r[3]), "active": bool(r[5]),
                    "nature": r[6], "group": r[7]} for r in rows}
 
 
