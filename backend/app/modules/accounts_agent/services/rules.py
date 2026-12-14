@@ -25,6 +25,9 @@ SOURCE_MODELS = {
     "online_payment": ("app.modules.billing.models.billing", "OnlinePaymentSubmission"),
     "vendor_invoice": ("app.modules.vendor.models.vendor", "VendorInvoice"),
     "vendor_payment": ("app.modules.vendor.models.vendor", "VendorPaymentTransaction"),
+    "fd_principal": ("app.modules.fd_register.models.fd", "FixedDeposit"),
+    "fd_interest": ("app.modules.fd_register.models.fd", "FdInterest"),
+    "fd_close": ("app.modules.fd_register.models.fd", "FixedDeposit"),
 }
 
 
