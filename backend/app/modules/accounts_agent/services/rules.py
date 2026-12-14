@@ -30,6 +30,9 @@ SOURCE_MODELS = {
     "payroll_run": ("app.modules.payroll.models.payroll", "PayrollRun"),
     "staff_advance": ("app.modules.payroll.models.payroll", "StaffAdvance"),
     "staff_advance_waiver": ("app.modules.payroll.models.payroll", "StaffAdvance"),
+    "fd_principal": ("app.modules.fd_register.models.fd", "FixedDeposit"),
+    "fd_interest": ("app.modules.fd_register.models.fd", "FdInterest"),
+    "fd_close": ("app.modules.fd_register.models.fd", "FixedDeposit"),
 }
 
 
