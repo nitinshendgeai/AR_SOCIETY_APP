@@ -14,6 +14,7 @@ Format: `[YYYY-MM-DD] type: description`
 
 - The worker records a heartbeat on every pass (new table `accounts_agent_worker_heartbeats`). The status now reports
   `worker: healthy | stale | never_seen`, and the dashboard says "Not running" even when nothing is waiting. (Audit AA-02)
+
 ## 2026-12-14 (Accounts Agent audit — phase 2 detection)
 
 ### feat: four more read-only checks, never confirmed and never auto-corrected
