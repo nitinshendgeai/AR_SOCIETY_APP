@@ -424,6 +424,8 @@ def check_large_expense_limited_history(c: Ctx) -> List[Draft]:
 
 from app.modules.accounts_agent.services.bill_checks import check_bill_consistency, check_bill_posting  # noqa: E402
 
+from app.modules.accounts_agent.services.phase2_checks import CHECKS as _PHASE2_CHECKS  # noqa: E402
+
 DETERMINISTIC = (check_balance, check_accounts, check_type_rules, check_subledgers, check_integrity, check_reversal,
                  check_journal, check_duplicates, check_bill_posting, check_bill_consistency,
-                 check_large_expense_limited_history)
+                 check_large_expense_limited_history) + tuple(_PHASE2_CHECKS)
