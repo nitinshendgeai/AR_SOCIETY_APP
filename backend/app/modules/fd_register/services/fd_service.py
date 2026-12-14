@@ -13,6 +13,7 @@ from app.models.society import Society
 from app.models.user import User
 from app.modules.accounts.models.accounts import Account
 from app.modules.accounts.services.accounts_service import fiscal_year, fiscal_year_bounds
+from app.modules.accounts.services.postings import AccountPostings
 from app.modules.fd_register.models.fd import PAYOUT_LABELS, STATUS_LABELS, FdInterest, FixedDeposit
 from app.modules.fd_register.schemas.fd import (
     CloseIn, FdIn, FdOut, FyOut, FyRow, InterestIn, InterestOut, LadderBucket, LadderOut, RegisterOut, RegisterTotals, RenewIn,
@@ -100,6 +101,7 @@ class FdService:
         self.db.add(fd)
         self.db.flush()
         self._log(AuditAction.CREATE, fd, user, request, new_values={"bank": fd.bank_name, "fd": fd.fd_number, "principal": str(fd.principal)})
+        AccountPostings(self.db).run("post_fd", fd, user)
         self.db.commit()
         return self._out(fd, date.today())
 
@@ -116,6 +118,7 @@ class FdService:
             setattr(fd, k, getattr(data, k))
         fd.maturity_value, fd.maturity_from_bank = mv, from_bank
         self._log(AuditAction.UPDATE, fd, user, request, new_values={"fd": fd.fd_number, "principal": str(fd.principal)})
+        AccountPostings(self.db).run("post_fd", fd, user)
         self.db.commit()
         return self._out(fd, date.today())
 
@@ -128,6 +131,7 @@ class FdService:
             raise HTTPException(409, "Interest has been recorded on this deposit: close it instead")
         fd.status, fd.close_reason, fd.closed_on = "cancelled", reason, date.today()
         self._log(AuditAction.UPDATE, fd, user, request, new_values={"cancelled": reason})
+        AccountPostings(self.db).run("cancel_fd", fd, reason, user)
         self.db.commit()
         return self._out(fd, date.today())
 
@@ -139,9 +143,11 @@ class FdService:
             raise HTTPException(409, f"A {fd.status} deposit cannot take more interest")
         if data.received_on < fd.start_date or data.received_on > date.today():
             raise HTTPException(422, "The interest cannot be received before the deposit started or in the future")
-        fd.interest.append(FdInterest(received_on=data.received_on, amount=data.amount, tds=data.tds, note=data.note))
+        row = FdInterest(received_on=data.received_on, amount=data.amount, tds=data.tds, note=data.note)
+        fd.interest.append(row)
         self.db.flush()
         self._log(AuditAction.UPDATE, fd, user, request, new_values={"interest": str(data.amount), "tds": str(data.tds)})
+        AccountPostings(self.db).run("post_fd_interest", fd, row, user)
         self.db.commit()
         return self._out(fd, date.today())
 
@@ -152,6 +158,7 @@ class FdService:
             raise HTTPException(404, "Interest entry not found")
         if fd.status != "active":
             raise HTTPException(409, f"A {fd.status} deposit cannot be changed")
+        AccountPostings(self.db).run("cancel_fd_interest", fd, row, user)
         fd.interest.remove(row)
         self.db.flush()
         self._log(AuditAction.UPDATE, fd, user, request, new_values={"interest_removed": str(row.amount)})
@@ -180,6 +187,7 @@ class FdService:
         fd = self._fd(fd_id, user)
         status = self._close(fd, data, "matured")
         self._log(AuditAction.UPDATE, fd, user, request, new_values={"closed": status, "received": str(data.amount_received)})
+        AccountPostings(self.db).run("post_fd_close", fd, data.tds, user)
         self.db.commit()
         return self._out(fd, date.today())
 
@@ -204,6 +212,8 @@ class FdService:
         self.db.add(new)
         self.db.flush()
         old.renewed_to_id = new.id
+        AccountPostings(self.db).run("post_fd_close", old, data.tds, user)
+        AccountPostings(self.db).run("post_fd", new, user)
         self._log(AuditAction.CREATE, new, user, request, new_values={"renewed_from": old.fd_number, "fd": new.fd_number,
                                                                      "principal": str(new.principal)})
         self.db.commit()

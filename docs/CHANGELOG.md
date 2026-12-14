@@ -2,6 +2,20 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-14 (Fixed deposits now post to the books)
+
+### feat: the FD register posts its own entries
+
+- **Placing** a deposit: Dr the FD ledger (the deposit's own ledger if linked, else Fixed Deposits with Banks), Cr the default bank.
+  Editing the amount, start date or ledger replaces the entry; cancelling a deposit entered in error takes it back.
+- **Interest** received: Dr bank (net of tax), Dr TDS Receivable, Cr Interest on Fixed Deposits. Removing the entry takes it back.
+- **Closing** (maturity or early): Dr bank = amount received, Dr TDS Receivable, Cr the FD ledger = principal; the rest is interest (credit)
+  or, if the bank paid less than principal plus tax, a reduction of interest income (debit). **Renewing** posts the close and the new deposit.
+- One voucher per source, so repeating an action never posts twice; a posting that cannot be made (no chart, no bank) is recorded in
+  "pending documents" and never stops the register. Only actions from now on post: **existing deposits are not back-posted**, to avoid
+  doubling what is already in the books. No change to the accounting engine.
+- Cumulative-interest deposits are recognised as income when closed, not accrued year by year.
+
 ## 2026-12-14 (Accounts Agent audit — phase 1 controls)
 
 ### fix: the maker of a voucher can no longer approve the agent's correction of it

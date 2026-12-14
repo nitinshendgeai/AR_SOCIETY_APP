@@ -58,6 +58,11 @@ logger = logging.getLogger(__name__)
 POSTED_BILL_STATUSES = (BillStatus.ISSUED, BillStatus.PARTIALLY_PAID, BillStatus.PAID, BillStatus.OVERDUE)
 
 
+# Fixed-deposit hooks (see post_fd*): hook name → the source_type of the voucher it makes.
+FD_HOOK_SOURCES = {"post_fd": "fd_principal", "cancel_fd": "fd_principal", "post_fd_interest": "fd_interest",
+                   "cancel_fd_interest": "fd_interest", "post_fd_close": "fd_close"}
+
+
 class AccountPostings:
 
     def __init__(self, db: Session, accounts: Optional[AccountsService] = None):
@@ -133,6 +138,7 @@ class AccountPostings:
                     "post_online_payment": "online_payment", "post_vendor_invoice": "vendor_invoice",
                     "post_vendor_payment": "vendor_payment", "reverse_vendor_payment": "vendor_payment",
                     "post_advance_allocation": "advance_allocation",
+                    **FD_HOOK_SOURCES,
                 }.get(hook, hook)
                 AccountingPostingErrorService(self.db).resolve(
                     obj.society_id, source_type, obj.id, hook,
@@ -151,6 +157,7 @@ class AccountPostings:
                     "post_vendor_payment": "vendor_payment",
                     "reverse_vendor_payment": "vendor_payment",
                     "post_advance_allocation": "advance_allocation",
+                    **FD_HOOK_SOURCES,
                 }.get(hook, hook)
                 try:
                     AccountingPostingErrorService(self.db).record(obj.society_id, source_type, obj.id, hook, exc)
@@ -438,6 +445,86 @@ class AccountPostings:
                      .filter(Voucher.source_type == "vendor_payment",
                              VendorPaymentTransaction.invoice_id == inv_id,
                              live_posting()).scalar())
+
+    # ── Fixed deposits (design: docs/audit/ACCOUNTS_AGENT_AUTOPOSTING_DESIGN.md §3.3) ─────────────────────────────
+
+    def _fd_ledger(self, fd) -> Account:
+        """The ledger this deposit sits in: its own ledger when the register links one, else Fixed Deposits with Banks."""
+        acc = self.db.get(Account, fd.account_id) if fd.account_id else None
+        if acc is not None and acc.society_id == fd.society_id and acc.is_active:
+            return acc
+        return self.accounts.system_account(fd.society_id, "fixed_deposits")
+
+    @staticmethod
+    def _not_future(d: date) -> date:
+        return min(d, date.today())
+
+    def post_fd(self, fd, user: Optional[User] = None) -> Optional[Voucher]:
+        """Money placed in a deposit: Dr the FD ledger, Cr the bank. Called again after an edit, it replaces the entry if the
+        amount, date or ledger changed and does nothing otherwise."""
+        if fd.status == "cancelled" or money(fd.principal) <= 0:
+            return None
+        sid = fd.society_id
+        ledger = self._fd_ledger(fd)
+        on = self._not_future(fd.start_date)
+        existing = self.active_voucher("fd_principal", fd.id)
+        if existing is not None:
+            same = (money(existing.amount) == money(fd.principal) and existing.voucher_date == on
+                    and any(e.account_id == ledger.id and money(e.debit) for e in existing.entries))
+            if same:
+                return None
+            self.accounts.void(existing, f"FD {fd.fd_number} changed", user)
+        amount = money(fd.principal)
+        lines = [Line(ledger, debit=amount), Line(self.accounts.default_bank(sid), credit=amount)]
+        return self._post(sid, "payment", on, lines,
+                          narration=f"Fixed deposit {fd.fd_number} placed with {fd.bank_name}"
+                                    + (f" — {fd.purpose}" if fd.purpose else ""),
+                          reference=fd.fd_number, source_type="fd_principal", source_id=fd.id, user=user)
+
+    def cancel_fd(self, fd, reason: str, user: Optional[User] = None) -> None:
+        self._cancel_source("fd_principal", fd.id, f"FD {fd.fd_number} cancelled: {reason}", user)
+
+    def post_fd_interest(self, fd, interest, user: Optional[User] = None) -> Optional[Voucher]:
+        """Interest the bank paid out: Dr bank (net of tax), Dr TDS receivable, Cr Interest on Fixed Deposits."""
+        if money(interest.amount) <= 0 or self.active_voucher("fd_interest", interest.id):
+            return None
+        sid = fd.society_id
+        gross, tds = money(interest.amount), money(interest.tds)
+        if tds < 0 or tds > gross:
+            raise ValueError("Invalid TDS amount on FD interest")
+        lines = [Line(self.accounts.default_bank(sid), debit=gross - tds)]
+        if tds > 0:
+            lines.append(Line(self.accounts.system_account(sid, "tds_receivable"), debit=tds))
+        lines.append(Line(self.accounts.system_account(sid, "interest_fd"), credit=gross))
+        return self._post(sid, "receipt", self._not_future(interest.received_on), lines,
+                          narration=f"Interest on FD {fd.fd_number} ({fd.bank_name})"
+                                    + (f", TDS {tds}" if tds > 0 else ""),
+                          reference=fd.fd_number, source_type="fd_interest", source_id=interest.id, user=user)
+
+    def cancel_fd_interest(self, fd, interest, user: Optional[User] = None) -> None:
+        self._cancel_source("fd_interest", interest.id, f"FD {fd.fd_number} interest entry removed", user)
+
+    def post_fd_close(self, fd, tds, user: Optional[User] = None) -> Optional[Voucher]:
+        """The bank paid the deposit back: Dr bank = amount received, Dr TDS receivable, Cr the FD ledger = principal, and the
+        rest is interest (Cr), or a loss on early closure (Dr) if the bank paid less than the principal plus the tax."""
+        if fd.amount_received is None or self.active_voucher("fd_close", fd.id):
+            return None
+        sid = fd.society_id
+        received, tds, principal = money(fd.amount_received), money(tds), money(fd.principal)
+        lines = [Line(self.accounts.default_bank(sid), debit=received)]
+        if tds > 0:
+            lines.append(Line(self.accounts.system_account(sid, "tds_receivable"), debit=tds))
+        lines.append(Line(self._fd_ledger(fd), credit=principal))
+        interest = received + tds - principal
+        interest_acc = self.accounts.system_account(sid, "interest_fd")
+        if interest > 0:
+            lines.append(Line(interest_acc, credit=interest))
+        elif interest < 0:
+            lines.append(Line(interest_acc, debit=-interest))
+        return self._post(sid, "receipt", self._not_future(fd.closed_on), lines,
+                          narration=f"FD {fd.fd_number} ({fd.bank_name}) {fd.status}: {received} received"
+                                    + (f", TDS {tds}" if tds > 0 else ""),
+                          reference=fd.fd_number, source_type="fd_close", source_id=fd.id, user=user)
 
     # ── Catch-up ──────────────────────────────────────────────────────────────
 
