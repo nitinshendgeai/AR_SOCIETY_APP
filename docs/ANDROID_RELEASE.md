@@ -60,3 +60,11 @@ Version name comes from `version:` in `mobile/pubspec.yaml`; bump it for user-vi
 - Register the Firebase Android app for `in.duxos.society` and update `androidAppId` in
   `mobile/lib/core/push/push_config.dart` (see `docs/PUSH_NOTIFICATIONS.md`).
 - If you use Play App Signing, add the SHA-256 of Google's app-signing key to Firebase only if you adopt features that need it.
+
+## Full-edition APK (managers, accountants, committee)
+
+`build-apk.yml` builds the **field** edition (residents, security, technical and gym staff) on every push to `main`.
+`build-apk-full.yml` (Actions -> **Build Android APK (full edition)** -> Run workflow) builds the same app **without**
+`APP_EDITION=field`, so every screen and role works as on the web app, including the Accounts registers and the
+Maintenance & Financial Report download. The artifact is `DUXOS Society Full`. It has the same package id as the field
+APK: uninstall one before installing the other. Both are debug-signed test builds; only the `.aab` workflow is for Play.
