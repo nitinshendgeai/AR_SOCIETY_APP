@@ -1101,6 +1101,27 @@ def financial_report(society_id: UUID, report: str, fy: Optional[str] = None,
     return data
 
 
+@router.get("/maintenance-financial-report/{society_id}", dependencies=[Depends(require_manager_above)])
+def maintenance_financial_report(society_id: UUID, date_from: Optional[date] = None, date_to: Optional[date] = None,
+                                 db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The Maintenance & Financial Report as an Excel workbook (Executive Summary, Expense Details, Maintenance Details,
+    Other Receipts). Defaults to the current financial year up to today. Names owners, so managers and above only."""
+    from app.modules.accounts.services.maintenance_financial_report import build_report, report_xlsx
+    assert_society_access(user, society_id)
+    today = society_today(db, society_id)
+    date_to = date_to or today
+    date_from = date_from or fiscal_year_start(date_to)
+    if date_from > date_to:
+        raise HTTPException(422, "From date is after the to date")
+    try:
+        data = build_report(db, society_id, date_from, date_to)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return Response(report_xlsx(data), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    headers={"Content-Disposition":
+                             f"attachment; filename=Maintenance-Financial-Report-{date_to.strftime('%d-%b-%Y')}.xlsx"})
+
+
 @router.get("/years/{society_id}")
 def financial_years(society_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     assert_society_access(user, society_id)

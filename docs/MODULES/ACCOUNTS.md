@@ -140,6 +140,7 @@ The running year is shown "as on" today and marked provisional. Statements of a 
 | `PUT /vouchers/{id}` `{voucher_date, narration, reference, entries, reason}` | Correct a voucher the society entered |
 | `GET /vouchers/{id}/pdf` · `GET /day-book/{society_id}/pdf?date_from&date_to&voucher_type` | Printed voucher and day book |
 | `GET /expenses-by-element/{society_id}?date_from&date_to` | Net spend per maintenance element, with ledger breakdown and unlinked spend |
+| `GET /maintenance-financial-report/{society_id}?date_from&date_to` | The Maintenance & Financial Report as an Excel workbook (Executive Summary, Expense Details, Maintenance Details, Other Receipts); default: this financial year to date; managers and above (it names owners). See `services/maintenance_financial_report.py` for where each figure comes from |
 | `POST /sync/{society_id}` | Catch up automatic postings |
 | `GET /reports/{society_id}/{report}?fy=2025-26&format=json\|pdf` | `trial-balance`, `income-expenditure`, `balance-sheet`, `receipts-payments`, `funds` |
 | `GET /years/{society_id}` | Financial years with result, closed status, whether they can be closed/reopened |

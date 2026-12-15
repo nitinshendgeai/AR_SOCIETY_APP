@@ -2,6 +2,14 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-15 (Maintenance & Financial Report)
+
+### feat: `GET /accounts/maintenance-financial-report/{society_id}` — the committee's Maintenance & Financial Report as Excel
+- Four sheets: Executive Summary, Expense Details, Maintenance Details, Other Receipts. Totals are live Excel formulas.
+- Figures come from the app: payments recorded in Billing (maintenance, penalty), booked developer advances (builder-paid
+  flats), transfer fees received, and expenses paid out of the cash and bank ledgers by payee and month.
+- Backend only so far; the download button in the app is awaiting design approval.
+
 ## 2026-12-15 (Accounts Agent open items: P5-03, P2-05, P5-01, P2-03)
 
 ### fix: a test date flake — `tests/accounts/test_outstanding.py` read "today" when the file was imported, so a run that crossed midnight IST compared against yesterday. It now reads it when each test runs.
