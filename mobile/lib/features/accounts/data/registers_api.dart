@@ -316,6 +316,14 @@ class RegistersApi {
       _pdf('/accounts/registers/cash-bank/$societyId',
           _q(from, to, {if (accountId != null) 'account_id': accountId, if (scope != null) 'scope': scope}));
 
+  /// The Maintenance & Financial Report as an Excel workbook (managers and above).
+  Future<Uint8List> maintenanceFinancialReportXlsx(String societyId, {required DateTime from, required DateTime to}) async {
+    final r = await _dio.get<List<int>>('/accounts/maintenance-financial-report/$societyId',
+        queryParameters: {'date_from': apiDate(from), 'date_to': apiDate(to)},
+        options: Options(responseType: ResponseType.bytes));
+    return Uint8List.fromList(r.data!);
+  }
+
   Future<Uint8List> invoicesPdf(String societyId, {DateTime? from, DateTime? to, String? status}) =>
       _pdf('/accounts/registers/invoices/$societyId', _q(from, to, {if (status != null) 'status': status}));
 

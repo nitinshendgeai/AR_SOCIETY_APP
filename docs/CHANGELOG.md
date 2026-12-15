@@ -8,7 +8,7 @@ Format: `[YYYY-MM-DD] type: description`
 - Four sheets: Executive Summary, Expense Details, Maintenance Details, Other Receipts. Totals are live Excel formulas.
 - Figures come from the app: payments recorded in Billing (maintenance, penalty), booked developer advances (builder-paid
   flats), transfer fees received, and expenses paid out of the cash and bank ledgers by payee and month.
-- Backend only so far; the download button in the app is awaiting design approval.
+- The Registers page has a "Maintenance & Financial Report (Excel)" tile: pick a period, then download or share (Flutter checks run in CI only).
 
 ## 2026-12-15 (Accounts Agent open items: P5-03, P2-05, P5-01, P2-03)
 
