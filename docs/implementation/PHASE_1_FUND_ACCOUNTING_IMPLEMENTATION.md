@@ -1,7 +1,7 @@
 # Phase 1: fund accounting correctness and billing validation
 
 Date: 13 December 2026; final review 14 December 2026. Reference audit: `docs/audits/SOCIETY_FUNDS_ACCOUNTING_AUDIT.md`.
-Status: the Phase 1 work is committed locally on the work branch (`809c9057`), and `origin/main` as of 15 December 2026 is merged into it (`ebe2dcde`). **Nothing is pushed or deployed. No production data was touched, and the production status correction has NOT been executed.** Follow-up work (sections 13 and 14: safe issuing, closed-ledger checks, pending-bill reporting, a prepared status repair) is in the working tree and not yet committed.
+Status: the Phase 1 work is committed locally on the work branch (`809c9057`), and `origin/main` as of 15 December 2026 is merged into it (`ebe2dcde`). **Nothing is pushed or deployed. No production data was touched, and the production status correction has NOT been executed.** Follow-up work is committed locally: safe issuing, closed-ledger checks and pending-bill reporting (`05be92d4`, section 13), a prepared status repair (`e4e20687`, section 14), and the migration ancestry correction (section 13). Nothing has been migrated in production and the status repair has not been run.
 
 ## 1. Initial state
 
@@ -89,7 +89,7 @@ Verified by test on the actual vouchers: every voucher balances, the Trial Balan
 
 ## 7. Changes
 
-**Database.** Migration `backend/alembic/versions/e7a9c1d3f5b8_charge_credit_ledger.py` (after `d6f8b0c2e4a7`). All columns nullable, no backfill, no existing row rewritten.
+**Database.** Migration `backend/alembic/versions/e7a9c1d3f5b8_charge_credit_ledger.py` (after `f3b5d7a9c1e4`; see section 13). All columns nullable, no backfill, no existing row rewritten.
 
 | Table | New column |
 |---|---|
@@ -226,7 +226,7 @@ select society_id, invoice_number, bill_status, paid_amount, total_amount from m
  where is_active and issued_at is null and bill_status::text in ('partially_paid', 'paid', 'overdue') order by 1, 2;
 ```
 
-**Roll back:** redeploy the previous backend and app. The extra nullable columns can stay, so no downgrade is needed. Run `alembic downgrade f3b5d7a9c1e4` (production's revision before this change) only if the schema must match the old code exactly. Do not use `d6f8b0c2e4a7`: it is older than main's Accounts Agent heartbeat migration `f3b5d7a9c1e4` and would remove that table too. This assumes `e7a9c1d3f5b8` is moved to follow `f3b5d7a9c1e4`; see section 13.
+**Roll back:** redeploy the previous backend and app. The extra nullable columns can stay, so no downgrade is needed. Run `alembic downgrade f3b5d7a9c1e4` (production's revision before this change) only if the schema must match the old code exactly. Do not use `d6f8b0c2e4a7`: it is older than main's Accounts Agent heartbeat migration `f3b5d7a9c1e4` and would remove that table too. This relies on `e7a9c1d3f5b8` following `f3b5d7a9c1e4`, as corrected in section 13.
 
 ## 12. Scope
 
@@ -246,7 +246,11 @@ Phase 2–5 items were **not** implemented: fund utilisation or spending limits,
 
 **Pending bills.** A bill paid before it was issued is listed as "Paid before it was issued, and not in the books", followed by the real reason (for example "say whether these are funds or income - …"), not "Issued, but not in the books". The count and the list use the same query. Repeated syncs post nothing twice.
 
-**Migration order (decision pending).** `f3b5d7a9c1e4` (production) and `e7a9c1d3f5b8` (this branch) both have parent `d6f8b0c2e4a7`, so the merged tree has two heads. The recommended fix is to give `e7a9c1d3f5b8` parent `f3b5d7a9c1e4`. It is **not changed yet**: a stopped demo database was last seen (from its files, not by a query) at `e5c7e9a1b3d6` and its owner has not confirmed it can be discarded or upgraded.
+**Migration order (resolved, 16 December 2026).** `f3b5d7a9c1e4` (production) and `e7a9c1d3f5b8` (this branch) both had parent `d6f8b0c2e4a7`, giving two heads. Only the `down_revision` of `e7a9c1d3f5b8` was changed (and the `Revises:` line in its docstring), to `f3b5d7a9c1e4`. The ancestry is now `d6f8b0c2e4a7 → f3b5d7a9c1e4 → e7a9c1d3f5b8`, one head. The revision ID, the migration operations and `f3b5d7a9c1e4` are unchanged, and no merge migration was added. The earlier demo database (owner approved discarding it) was archived and left untouched; it is at `e5c7e9a1b3d6`, an ancestor of the new head, so it upgrades normally.
+
+Local validation (PostgreSQL **18.3**, throwaway database): `alembic heads` shows one head; `alembic history` is linear; upgrade from an empty database to head, `downgrade -1` (`e7a9c1d3f5b8 → f3b5d7a9c1e4`), and upgrade to head again all succeed; `scripts/ci/check_migrations.py full` passes all five stages; the three migration-head tests that failed before now pass (`tests/ci` 15, `tests/security/test_health_and_migrations.py` and `tests/db` 16). Full backend suite: 3,095 passed, 1 skipped, 4 failed; the 4 are Accounts Agent PDF/bye-law tests that need `pdftotext` and `tesseract`, which are missing on the local machine (they fail on a clean `origin/main` too).
+
+**Still outstanding: PostgreSQL 16 validation in CI** (migration checker, the PostgreSQL-only test step expecting 41 tests with none skipped, and the PDF/bye-law tests with poppler and tesseract installed). Production has not been migrated, and the production stale-bill repair (section 14) has not been run.
 
 ## 14. Follow-up: one-off repair of the stale statuses (prepared, not run)
 

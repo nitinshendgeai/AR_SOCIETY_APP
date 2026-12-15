@@ -1,7 +1,7 @@
 """Keep which ledger a charge is credited to, and what billed each bill line
 
 Revision ID: e7a9c1d3f5b8
-Revises: d6f8b0c2e4a7
+Revises: f3b5d7a9c1e4
 Create Date: 2026-12-13
 
 Adds nullable columns only; no existing row is changed or backfilled. Bills, vouchers and closed years stay as they are.
@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects.postgresql import UUID
 
 revision      = 'e7a9c1d3f5b8'
-down_revision = 'd6f8b0c2e4a7'
+down_revision = 'f3b5d7a9c1e4'
 branch_labels = None
 depends_on    = None
 
