@@ -398,3 +398,15 @@ and 6 was added (an addition, not an assertion change).
 - Approved by: user, 2026-12-13.
 - Implementation status: completed on `ui-ux/phase-4-responsive-navigation`, awaiting review. Committed locally; not pushed, merged or deployed.
 - Affects: `app_menu.dart`, `translations.dart`, `phone_bar_layout_test.dart`, `phone_bottom_bar_test.dart`, `localization_test.dart`
+
+## DD-033 — Maintenance & Financial Report (Excel) action on the Registers page (APPROVED 2026-12-15; implemented, awaiting CI)
+- Date: 2026-12-15
+- Phase: outside the numbered UI phases — a feature action added to an existing screen, on a feature branch (PR #411).
+- Decision: the Registers page gets one more tile, `Maintenance & Financial Report (Excel)`. It opens the standard sheet (`showAppSheet` + `AppSheetFrame`) with a
+  date-range button (default: this financial year to today) and Download / Share Excel buttons, the same pattern as the vehicle report. No new shared component, route,
+  menu item or permission: the page keeps its existing access, and the server limits the report to managers and above (a 403 shows as the usual error toast).
+- Why: the committee circulates this report every month; it was built by hand in Excel.
+- Alternatives considered: a new route and menu entry (changes navigation and access, not approved); a button on the financial statements page (that page is always a whole financial year).
+- Approved by: user, 2026-12-15 ("Yes, add the Download Excel button in this PR").
+- Hindi and Marathi texts are drafts needing native-speaker review (DD-008).
+- Affects: `registers_hub_screen.dart`, `maintenance_report_sheet.dart`, `registers_api.dart`, `translations.dart`, `more_registers_test.dart`

@@ -214,6 +214,16 @@ const Map<String, Map<String, String>> kTranslations = {
   "Members' Ledger": {'hi': 'सदस्य खाता बही', 'mr': 'सभासद खातेवही'},
   'Financial Statements': {'hi': 'वित्तीय विवरण', 'mr': 'आर्थिक पत्रके'},
   'Registers': {'hi': 'रजिस्टर', 'mr': 'नोंदवह्या'},
+  'Maintenance & Financial Report (Excel)': {'hi': 'मेंटेनेंस और वित्तीय रिपोर्ट (Excel)', 'mr': 'देखभाल आणि आर्थिक अहवाल (Excel)'},
+  'Maintenance & Financial Report': {'hi': 'मेंटेनेंस और वित्तीय रिपोर्ट', 'mr': 'देखभाल आणि आर्थिक अहवाल'},
+  'Collection by wing, other receipts and expenses for a period, as an Excel workbook': {
+    'hi': 'किसी अवधि के लिए विंग-वार संग्रह, अन्य प्राप्तियाँ और खर्च, Excel फ़ाइल में',
+    'mr': 'कालावधीसाठी विंगनुसार वसुली, इतर प्राप्ती आणि खर्च, Excel फाईलमध्ये'},
+  'Executive summary, expense details, maintenance by flat and other receipts, as Excel.': {
+    'hi': 'कार्यकारी सारांश, खर्च का विवरण, फ़्लैट-वार मेंटेनेंस और अन्य प्राप्तियाँ, Excel में।',
+    'mr': 'कार्यकारी सारांश, खर्चाचा तपशील, सदनिकानुसार देखभाल आणि इतर प्राप्ती, Excel मध्ये.'},
+  'Download Excel': {'hi': 'Excel डाउनलोड करें', 'mr': 'Excel डाउनलोड करा'},
+  'Share Excel': {'hi': 'Excel साझा करें', 'mr': 'Excel शेअर करा'},
   'Chart of Accounts': {'hi': 'खातों की सूची', 'mr': 'खात्यांची यादी'},
   'Approvals': {'hi': 'स्वीकृतियाँ', 'mr': 'मंजुरी'},
   'Appearance': {'hi': 'रूप-रंग', 'mr': 'स्वरूप'},

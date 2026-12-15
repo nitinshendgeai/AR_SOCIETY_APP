@@ -230,4 +230,13 @@ void main() {
     expect(find.text('Rental Register'), findsOneWidget);
     expect(find.text('Staff Attendance Register'), findsOneWidget);
   });
+
+  testWidgets('the Registers page offers the Maintenance & Financial Report as Excel', (tester) async {
+    tester.view.physicalSize = const Size(800, 2200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: RegistersHubScreen()));
+    expect(find.byKey(const ValueKey('register-maintenance-report')), findsOneWidget);
+    expect(find.text('Maintenance & Financial Report (Excel)'), findsOneWidget);
+  });
 }

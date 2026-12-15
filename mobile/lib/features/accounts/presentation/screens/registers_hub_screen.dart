@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/router/app_router.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
+import 'package:ar_society_app/core/layout/app_sheet.dart';
+import 'package:ar_society_app/features/accounts/presentation/widgets/maintenance_report_sheet.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart';
 
 /// One place to open every register the society keeps. Each line says what the register is for.
@@ -50,6 +53,18 @@ class RegistersHubScreen extends StatelessWidget {
                   onTap: () => context.push(route),
                 ),
               ),
+            Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                key: const ValueKey('register-maintenance-report'),
+                leading: Icon(Icons.table_chart_outlined, color: AppTheme.primary),
+                title: Text(context.tr('Maintenance & Financial Report (Excel)'),
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(context.tr('Collection by wing, other receipts and expenses for a period, as an Excel workbook')),
+                trailing: const Icon(Icons.download_rounded),
+                onTap: () => showAppSheet<void>(context: context, builder: (_) => const MaintenanceReportSheet()),
+              ),
+            ),
           ],
         ),
       );
