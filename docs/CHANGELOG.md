@@ -2,6 +2,22 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-15 (Accounts Agent open items: P5-03, P2-05, P5-01, P2-03)
+
+### fix: a test date flake — `tests/accounts/test_outstanding.py` read "today" when the file was imported, so a run that crossed midnight IST compared against yesterday. It now reads it when each test runs.
+
+### change: the Accounts Agent screen shows an incomplete compliance scan and missing alert recipients
+- The dashboard shows "Compliance scan: Incomplete — N check(s) could not run" and a "Degraded" state when the last scan was
+  partial, and "Alerts: Nobody can receive them" when no active administrator or committee member can be notified.
+  Older servers without these fields still parse. (Flutter checks run in CI only; Flutter is not installed where this was written.)
+
+### tools (not migrations; nothing runs them automatically; both are dry run unless `--apply`)
+- `backend/scripts/backfill_payroll_payment_source_ids.py <SOCIETY_CODE>` — finds each old payroll-payment voucher's batch of
+  payslips and, with `--apply`, replaces only its `source_id` with the real payslip id. A voucher it cannot prove (no matching
+  batch, amount differs, id already used) is listed as skipped and left alone. The CSV records old and new ids.
+- `backend/scripts/recheck_old_vouchers.py <SOCIETY_CODE> --from D --to D` — queues one re-check event per live voucher in the
+  window so the agent analyses it with today's rules. Changes no voucher or finding status; repeatable; `--limit` caps a run.
+
 ## 2026-12-14 (Accounts Agent Phase 5: the two approved posting changes)
 
 ### change: payroll payments carry a checkable source id; manual Sundry Creditors lines must name a vendor
