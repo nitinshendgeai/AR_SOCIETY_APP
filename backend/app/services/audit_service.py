@@ -58,8 +58,25 @@ class AuditService:
         notes:       Optional[str]  = None,
         user:        Optional[User] = None,
         request:     Optional[Any]  = None,   # FastAPI Request
+        commit:      bool           = True,
     ) -> Optional[AuditLog]:
-        """Create an audit log entry. Never raises — logs errors silently."""
+        """Create an audit log entry. Never raises — logs errors silently.
+
+        `commit=False` is for a caller inside its own transaction: the entry is added in a savepoint and nothing here
+        commits or rolls back the caller's work, so a row lock the caller holds is not released early."""
+        if not commit:
+            try:
+                with db.begin_nested():
+                    entry = AuditLog(
+                        user_id=user.id if user else None, user_email=user.email if user else None,
+                        action=action, module=module, entity_id=str(entity_id) if entity_id else None,
+                        entity_type=entity_type, old_values=_jsonable(old_values), new_values=_jsonable(new_values),
+                        notes=notes, ip_address=AuditService._get_ip(request), user_agent=AuditService._get_ua(request))
+                    db.add(entry)
+                return entry
+            except Exception as e:
+                logger.error(f"[audit] Failed to write audit log: {e}")
+                return None
         try:
             entry = AuditLog(
                 user_id     = user.id    if user else None,

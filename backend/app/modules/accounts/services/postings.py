@@ -29,6 +29,7 @@ from decimal import Decimal
 from typing import List, Dict, Optional
 from uuid import UUID
 
+from fastapi import HTTPException
 from sqlalchemy import and_, func, not_, select
 from sqlalchemy.orm import Session
 
@@ -115,17 +116,43 @@ class AccountPostings:
     def _element_code(self, society_id: UUID, description: str) -> Optional[str]:
         return (self._element_info(society_id).get(description) or (None, None))[0]
 
-    def _configured_ledger(self, society_id: UUID, li) -> Optional[Account]:
-        """The ledger the society set for this line's element, if any. Interest and non-occupancy lines always follow
-        their fixed rule; a ledger of another society or a closed one is ignored."""
+    def _configured_ledger_id(self, society_id: UUID, li) -> Optional[UUID]:
+        """The ledger the society set for this line's element, whether or not it is still usable. Interest and
+        non-occupancy lines always follow their fixed rule and have none."""
         desc = (li.description or "").lower()
         if li.charge_type == ChargeType.PENALTY or "non-occupancy" in desc or "non occupancy" in desc:
             return None
-        ledger_id = (self._element_info(society_id).get(li.description) or (None, None))[1]
+        return (self._element_info(society_id).get(li.description) or (None, None))[1]
+
+    def _configured_ledger(self, society_id: UUID, li) -> Optional[Account]:
+        """The usable ledger the society set for this line's element, if any. This is for looking up only: posting a
+        bill goes through `bill_ledger_problems` first, so a ledger that was chosen and is now closed stops the posting
+        and never falls back to the standard ledger."""
+        ledger_id = self._configured_ledger_id(society_id, li)
         if ledger_id is None:
             return None
         acc = self.db.get(Account, ledger_id)
         return acc if acc is not None and acc.society_id == society_id and acc.is_active else None
+
+    def bill_ledger_problems(self, bill: MaintenanceBill) -> List[str]:
+        """Why this bill cannot be posted to the books right now: a line whose chosen ledger (the one fixed on the line
+        when the bill was made, else the one its element is set to) has been closed or is missing. The posting never
+        substitutes another ledger for it, so the answer is to reopen the ledger or regenerate the bill."""
+        sid, problems = bill.society_id, []
+        for li in bill.line_items:
+            saved = li.credit_ledger_id is not None
+            ledger_id = li.credit_ledger_id if saved else self._configured_ledger_id(sid, li)
+            if ledger_id is None:
+                continue
+            acc = self.db.get(Account, ledger_id)
+            where = "saved on this line when the bill was made" if saved else "set for its charge head"
+            if acc is None or acc.society_id != sid:
+                problems.append(f"{li.description}: the ledger {where} is missing. Choose a ledger for the charge and "
+                                f"regenerate the cycle's bills.")
+            elif not acc.is_active:
+                problems.append(f"{li.description}: the ledger {where} ('{acc.name}') is closed. Reopen it in the Chart "
+                                f"of Accounts, or choose another ledger and regenerate the cycle's bills.")
+        return list(dict.fromkeys(problems))
 
     def stored_ledger(self, society_id: UUID, li) -> Optional[Account]:
         """The ledger fixed on the line when its bill was made (see billing/services/credit_ledger.py)."""
@@ -189,6 +216,9 @@ class AccountPostings:
     def post_bill(self, bill: MaintenanceBill, user: Optional[User] = None) -> Optional[Voucher]:
         if self.active_voucher("maintenance_bill", bill.id):
             return None
+        closed = self.bill_ledger_problems(bill)
+        if closed:
+            raise HTTPException(422, f"Bill {bill.invoice_number} is not posted to the books - " + " ".join(closed))
         sid = bill.society_id
         dues = self.accounts.system_account(sid, "members_dues")
         credits: Dict[str, Decimal] = {}
@@ -706,7 +736,7 @@ class AccountPostings:
                            OnlinePaymentSubmission.is_active == True)
 
         for b in rows(MaintenanceBill, live_bill, MaintenanceBill.id.not_in(posted("maintenance_bill"))):
-            add("Maintenance bill", b.invoice_number, "Issued, but not in the books", b.total_amount, b.bill_date)
+            add("Maintenance bill", b.invoice_number, self._bill_pending_reason(b), b.total_amount, b.bill_date)
         for b in rows(MaintenanceBill, not_(live_bill), MaintenanceBill.id.in_(posted("maintenance_bill"))):
             add("Maintenance bill", b.invoice_number, "Cancelled, but its entry is still in the books",
                 b.total_amount, b.bill_date)
@@ -734,6 +764,19 @@ class AccountPostings:
                 "Reversed, but its entry is still in the books", p.amount, p.payment_date,
                 p.vendor.company_name if p.vendor else None)
         return out
+
+    def _bill_pending_reason(self, bill: MaintenanceBill) -> str:
+        """Why a live bill is not in the books, in the words of the Accounts screen. A bill that was never issued (paid
+        or part-paid while still only generated) is not "issued", and the real reason is quoted when there is one: a
+        charge line nobody classified, or a ledger that was closed."""
+        reasons = []
+        if not bill.issued_at:
+            unclassified = self._unclassified(bill)
+            if unclassified:
+                reasons.append(f"say whether these are funds or income - {', '.join(unclassified)}")
+        reasons += self.bill_ledger_problems(bill)
+        head = "Issued, but not in the books" if bill.issued_at else "Paid before it was issued, and not in the books"
+        return f"{head}: {' '.join(reasons)}" if reasons else head
 
     def _safe_sync_post(self, hook: str, obj, user: Optional[User]) -> bool:
         try:

@@ -1028,12 +1028,60 @@ class BillingService:
             self.db.flush()
         return rows
 
-    def _issue(self, bill: MaintenanceBill, user: User, request=None) -> None:
+    # ── Issuing ───────────────────────────────────────────────────────────────
+    # A bill is issued once. The row is locked (FOR UPDATE) and its status read again under the lock, because a second
+    # request, or a second "Issue All", can reach a bill after the first has issued it and a payment or advance has
+    # settled it: writing "issued" over "paid" would lose the status the books and the member already rely on.
+    # Nothing that runs while the lock is held may commit (notifications and audit entries are added with
+    # `commit=False`); the one commit per bill comes after its voucher, settlement, notices and audit entry are in.
+
+    def _lock_bill(self, bill_id: UUID) -> Optional[MaintenanceBill]:
+        """The bill with its row locked and its columns read afresh, so the status is the committed one."""
+        return (self.db.query(MaintenanceBill).filter(MaintenanceBill.id == bill_id)
+                .with_for_update().populate_existing().one_or_none())
+
+    @staticmethod
+    def _issue_outcome(bill: MaintenanceBill) -> str:
+        """What an issue attempt on this bill is, by its status: issued, already_issued, already_paid or skipped."""
+        status = bill.bill_status
+        if status == BillStatus.GENERATED:
+            return "issued"
+        if status in (BillStatus.ISSUED, BillStatus.OVERDUE):
+            return "already_issued"
+        if status in (BillStatus.PAID, BillStatus.PARTIALLY_PAID):
+            return "already_paid"
+        return "skipped"
+
+    @classmethod
+    def _not_issuable(cls, bill: MaintenanceBill) -> str:
+        return {
+            "already_issued": f"Bill {bill.invoice_number} is already issued",
+            "already_paid": f"Bill {bill.invoice_number} is already {'paid' if bill.bill_status == BillStatus.PAID else 'part paid'}"
+                            f" and has been issued",
+        }.get(cls._issue_outcome(bill), f"Bill {bill.invoice_number} cannot be issued (status: {bill.bill_status.value})")
+
+    def issue_blockers(self, bill: MaintenanceBill) -> List[str]:
+        """Everything that stops this bill being issued, each as a sentence naming the bill; empty when it can be.
+        Looks only (no changes): the lines must say where their money goes, that ledger must be open, and a bill with
+        an amount must have lines."""
+        problems = []
         unclassified = unissued_problems(self.db, bill)
         if unclassified:
-            raise HTTPException(422, f"Bill {bill.invoice_number} was made before fund and income ledgers had to be "
-                                     f"chosen ({', '.join(sorted(set(unclassified)))}). Choose the ledgers, then "
-                                     f"regenerate the cycle's bills.")
+            problems.append(f"Bill {bill.invoice_number} was made before fund and income ledgers had to be chosen "
+                            f"({', '.join(sorted(set(unclassified)))}). Choose the ledgers, then regenerate the cycle's bills.")
+        problems += [f"Bill {bill.invoice_number}: {p}" for p in self.postings.bill_ledger_problems(bill)]
+        if not bill.line_items and (bill.total_amount or 0) > 0:
+            problems.append(f"Bill {bill.invoice_number} has an amount but no charge lines. Regenerate the cycle's bills.")
+        return problems
+
+    def _issue(self, bill: MaintenanceBill, user: User, request=None) -> None:
+        """Issue a bill the caller has locked and found GENERATED. Adds everything to the caller's transaction and
+        commits nothing."""
+        if bill.bill_status != BillStatus.GENERATED:
+            raise HTTPException(409, self._not_issuable(bill))
+        problems = self.issue_blockers(bill)
+        if problems:
+            raise HTTPException(422, " ".join(problems))
         bill.bill_status = BillStatus.ISSUED
         bill.issued_at   = datetime.utcnow()
         self._post("post_bill", bill, user)
@@ -1056,11 +1104,12 @@ class BillingService:
                 title=f"Maintenance Bill Issued — {bill.invoice_number}",
                 body=f"Bill of ₹{bill.total_amount} due by {bill.due_date}. Please pay on time.",
                 type=NotificationType.INFO, channel=NotificationChannel.IN_APP,
-                module="billing", entity_id=str(bill.id),
+                module="billing", entity_id=str(bill.id), commit=False,
             )
 
-        self._audit(AuditAction.UPDATE, bill, "MaintenanceBill", user, request,
-                    new_values={"status": "issued", "amount": str(bill.total_amount)})
+        AuditService.log(db=self.db, action=AuditAction.UPDATE, module="billing", entity_id=str(bill.id),
+                         entity_type="MaintenanceBill", user=user, request=request, commit=False,
+                         new_values={"status": "issued", "amount": str(bill.total_amount)})
 
     def _adjust_developer_advance(self, bill: MaintenanceBill, user: Optional[User]) -> None:
         """Settle the bill from the flat's developer advances. Like the other postings it never fails the billing action:
@@ -1082,25 +1131,77 @@ class BillingService:
         bill = self.bill_repo.get(bill_id)
         if not bill: raise HTTPException(404, "Bill not found")
         assert_society_access(user, bill.society_id)
-        if bill.bill_status != BillStatus.GENERATED:
-            raise HTTPException(409, f"Bill cannot be issued (status: {bill.bill_status.value})")
-        self._issue(bill, user, request)
+        with self.db.begin_nested():                  # a failure undoes this bill only, and its lock goes with it
+            bill = self._lock_bill(bill_id)
+            if bill.bill_status != BillStatus.GENERATED:
+                raise HTTPException(409, self._not_issuable(bill))
+            self._issue(bill, user, request)
         self.db.commit()
         self.db.refresh(bill)
         return bill
 
-    def issue_all_bills(self, cycle_id: UUID, user: User, request=None) -> int:
+    def issue_all_bills(self, cycle_id: UUID, user: User, request=None) -> dict:
+        """Issue the cycle's generated bills, each in its own transaction under its own lock.
+
+        Nothing is changed unless every bill passes `issue_blockers` (422 names each one that does not). Requests can
+        still overlap after that, so each bill is locked and its status read again before it is touched: one already
+        issued, or since paid, is reported and left as it is. If something unexpected fails part-way, the bills
+        already issued stay issued, the failure and the bills not tried are reported, and `complete` is False.
+
+        Returns {issued, already_issued, already_paid, skipped, failed, not_attempted, complete, results}; `results`
+        has one {bill_id, invoice_number, outcome, reason} per bill that was generated when the run began."""
         cycle = self.cycle_repo.get(cycle_id)
         if not cycle: raise HTTPException(404, "Billing cycle not found")
         assert_society_access(user, cycle.society_id)
-        pending = [b for b in self.bill_repo.get_by_cycle(cycle_id)
-                   if b.bill_status == BillStatus.GENERATED]
+        pending = sorted((b for b in self.bill_repo.get_by_cycle(cycle_id) if b.bill_status == BillStatus.GENERATED),
+                         key=lambda b: str(b.id))
         if not pending:
             raise HTTPException(409, "No generated bills left to issue in this cycle")
-        for bill in pending:
-            self._issue(bill, user, request)
-        self.db.commit()
-        return len(pending)
+        invalid = [(b.invoice_number, why) for b in pending for why in [" ".join(self.issue_blockers(b))] if why]
+        if invalid:
+            raise HTTPException(422, f"Nothing was issued: {len(invalid)} of {len(pending)} bills cannot be issued yet. "
+                                     + " | ".join(f"{number}: {why}" for number, why in invalid))
+        targets = [(b.id, b.invoice_number) for b in pending]
+
+        results, failed_at = [], None
+        for index, (bill_id, number) in enumerate(targets):
+            row = {"bill_id": str(bill_id), "invoice_number": number, "outcome": None, "reason": None}
+            results.append(row)
+            try:
+                with self.db.begin_nested():          # a failure undoes this bill only, and its lock goes with it
+                    bill = self._lock_bill(bill_id)
+                    if bill is None or bill.bill_status != BillStatus.GENERATED:
+                        row["outcome"] = self._issue_outcome(bill) if bill is not None else "skipped"
+                        row["reason"] = self._not_issuable(bill) if bill is not None else "The bill no longer exists"
+                    else:
+                        problems = self.issue_blockers(bill)
+                        if problems:
+                            row["outcome"], row["reason"] = "failed", " ".join(problems)
+                        else:
+                            self._issue(bill, user, request)
+                            row["outcome"] = "issued"
+                self.db.commit()                      # one commit per bill, after everything of it is in
+            except HTTPException as exc:
+                row["outcome"], row["reason"] = "failed", str(exc.detail)
+            except Exception as exc:  # noqa: BLE001 — reported per bill, never hidden
+                logging.getLogger(__name__).exception("[billing] issuing %s failed", number)
+                row["outcome"] = "failed"
+                row["reason"] = str(exc) or type(exc).__name__
+                failed_at = index
+                break
+        for bill_id, number in targets[len(results):]:
+            results.append({"bill_id": str(bill_id), "invoice_number": number, "outcome": "not_attempted",
+                            "reason": "Not tried: an earlier bill failed unexpectedly"})
+        count = lambda name: sum(1 for r in results if r["outcome"] == name)      # noqa: E731
+        summary = {name: count(name) for name in
+                   ("issued", "already_issued", "already_paid", "skipped", "failed", "not_attempted")}
+        summary["complete"] = summary["failed"] == 0 and summary["not_attempted"] == 0
+        summary["results"] = results
+        if failed_at is not None or summary["failed"]:
+            summary["message"] = (f"Issue All did not finish: {summary['issued']} issued, {summary['failed']} failed, "
+                                  f"{summary['not_attempted']} not tried. Bills already issued stay issued; fix the "
+                                  f"cause and run Issue All again for the rest.")
+        return summary
 
     def list_cycle_bills(self, cycle_id: UUID) -> List[MaintenanceBill]:
         if not self.cycle_repo.get(cycle_id):
@@ -1603,9 +1704,43 @@ class BillingService:
         return self.online_payment_repo.get_by_society(
             society_id, status=status, wing_id=wing_id, flat_id=flat_id, skip=skip, limit=limit)
 
+    def _require_open_deposit_ledger(self, sub: OnlinePaymentSubmission) -> None:
+        """A payment whose entry is cancelled and posted again (a date correction, or reinstating a rejected payment) must
+        have somewhere to post. If the cash or bank ledger it was paid into has been closed, refuse before anything is
+        cancelled: the entry that is in the books stays, and so do the payment, its allocations and its date."""
+        ledger = sub.deposit_account if sub.deposit_account_id else None
+        if ledger is not None and not ledger.is_active:
+            raise HTTPException(409, f"Payment {sub.receipt_number} was paid into '{ledger.name}', which is closed, so its "
+                                     f"entry in the books cannot be posted again. Reopen '{ledger.name}' in the Chart of "
+                                     f"Accounts, then try again. Nothing was changed.")
+
+    def _require_posted(self, sub: OnlinePaymentSubmission) -> None:
+        """After a payment's entry is posted again it must be in the books; if it is not (the posting is allowed to fail
+        quietly elsewhere), the whole operation is undone by the caller's savepoint instead of being reported as done."""
+        from app.modules.accounts.services.postings import AccountPostings
+        if not AccountPostings(self.db).active_voucher("online_payment", sub.id):
+            raise HTTPException(409, f"Payment {sub.receipt_number} could not be posted to the books again, so nothing was "
+                                     f"changed. Check the Accounts screen for the reason, then try again.")
+
     def update_online_payment_status(self, submission_id: UUID, status: ReconciliationStatus,
                                       review_notes: Optional[str], user: User) -> OnlinePaymentSubmission:
         submission = self.get_online_payment_submission(submission_id, user)
+        reinstating = submission.status == ReconciliationStatus.REJECTED and status != ReconciliationStatus.REJECTED
+        if reinstating:
+            self._require_open_deposit_ledger(submission)
+            with self.db.begin_nested():                       # all of it, or none of it
+                self._apply_payment_status(submission, status, review_notes, user)
+                self._require_posted(submission)
+        else:
+            self._apply_payment_status(submission, status, review_notes, user)
+        self._audit(AuditAction.UPDATE, submission, "OnlinePaymentSubmission", user,
+                    new_values={"status": status.value, "receipt_number": submission.receipt_number})
+        self.db.commit()
+        self.db.refresh(submission)
+        return submission
+
+    def _apply_payment_status(self, submission: OnlinePaymentSubmission, status: ReconciliationStatus,
+                              review_notes: Optional[str], user: User) -> None:
         was_rejected = submission.status == ReconciliationStatus.REJECTED
         submission.status = status
         if status == ReconciliationStatus.REJECTED and not was_rejected:
@@ -1620,11 +1755,6 @@ class BillingService:
         if review_notes is not None:
             submission.review_notes = review_notes
         self._post("online_payment_status_changed", submission, user)
-        self._audit(AuditAction.UPDATE, submission, "OnlinePaymentSubmission", user,
-                    new_values={"status": status.value, "receipt_number": submission.receipt_number})
-        self.db.commit()
-        self.db.refresh(submission)
-        return submission
 
     def change_online_payment_date(self, submission_id: UUID, new_date: date, reason: str, user: User,
                                    request=None) -> OnlinePaymentSubmission:
@@ -1641,6 +1771,18 @@ class BillingService:
         old_date = sub.payment_date
         if new_date == old_date:
             return sub
+        self._require_open_deposit_ledger(sub)
+        with self.db.begin_nested():                           # all of it, or none of it
+            self._replace_payment_on_new_date(sub, old_date, new_date, reason, user)
+        self._audit(AuditAction.UPDATE, sub, "OnlinePaymentSubmission", user, request,
+                    old_values={"payment_date": old_date.isoformat()},
+                    new_values={"payment_date": new_date.isoformat(), "reason": reason,
+                                "receipt_number": sub.receipt_number})
+        self.db.commit()
+        self.db.refresh(sub)
+        return sub
+
+    def _replace_payment_on_new_date(self, sub, old_date: date, new_date: date, reason: str, user: User) -> None:
         why = f"Payment date corrected from {old_date:%d %b %Y} to {new_date:%d %b %Y}: {reason}"
         settled = [(a.bill, Decimal(a.amount)) for a in sub.allocations if a.is_live]
         status = sub.status
@@ -1652,6 +1794,7 @@ class BillingService:
         sub.status = status
         self.db.flush()
         self._post("post_online_payment", sub, user)           # all of it as the flat's advance, until set off below
+        self._require_posted(sub)
         from app.modules.accounts.services.postings import AccountPostings
         postings = AccountPostings(self.db)
         for bill, amount in settled:
@@ -1661,13 +1804,6 @@ class BillingService:
                 if postings.active_voucher("online_payment", sub.id):
                     postings.post_advance_allocation(alloc, user)
         self.allocator._sync_advance(sub.flat_id, user)
-        self._audit(AuditAction.UPDATE, sub, "OnlinePaymentSubmission", user, request,
-                    old_values={"payment_date": old_date.isoformat()},
-                    new_values={"payment_date": new_date.isoformat(), "reason": reason,
-                                "receipt_number": sub.receipt_number})
-        self.db.commit()
-        self.db.refresh(sub)
-        return sub
 
     def export_online_payments_csv(self, society_id: UUID, status=None,
                                     wing_id=None, flat_id=None) -> str:

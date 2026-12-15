@@ -1999,7 +1999,12 @@ class MaintenanceBillingApi {
 
   Future<int> issueAll(String cycleId) async {
     final r = await _dio.post('/billing/cycles/$cycleId/issue-all', options: _longRunning);
-    return (r.data as Map<String, dynamic>)['bills_issued'] as int;
+    final data = r.data as Map<String, dynamic>;
+    // A run that stopped part-way is reported, never shown as a success; the bills already issued stay issued.
+    if (data['complete'] == false) {
+      throw Exception(data['message'] as String? ?? 'Issue All did not finish. Run it again for the remaining bills.');
+    }
+    return data['bills_issued'] as int;
   }
 
   Future<List<MaintenanceBill>> cycleBills(String cycleId) async =>

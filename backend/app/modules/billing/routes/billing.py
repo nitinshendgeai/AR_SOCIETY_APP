@@ -877,8 +877,8 @@ def regenerate_bills(cycle_id: UUID, request: Request, charge_interest: bool = T
 @router.post("/cycles/{cycle_id}/issue-all", dependencies=[Depends(manager_above)])
 def issue_all_bills(cycle_id: UUID, request: Request, db: Session = Depends(get_db),
                     user: User = Depends(get_current_user)):
-    issued = BillingService(db).issue_all_bills(cycle_id, user, request)
-    return {"bills_issued": issued, "cycle_id": str(cycle_id)}
+    outcome = BillingService(db).issue_all_bills(cycle_id, user, request)
+    return {"bills_issued": outcome["issued"], "cycle_id": str(cycle_id), **outcome}
 
 @router.get("/cycles/{cycle_id}/payment-check", dependencies=[Depends(manager_above)])
 def cycle_payment_check(cycle_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
