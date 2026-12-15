@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   build:
-    name: Build release APK (every screen: managers, accounts, committee and field roles)
+    name: "Build release APK (every screen - managers, accounts, committee and field roles)"
     runs-on: ubuntu-latest
 
     steps:
