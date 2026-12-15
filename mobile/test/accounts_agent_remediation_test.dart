@@ -92,4 +92,23 @@ void main() {
     final s = AgentStatus.fromJson({'state': 'degraded', 'failed_events': 2, 'recent_failed_events': 1, 'acknowledged_failed_events': 3});
     expect([s.failedEvents, s.recentFailedEvents, s.acknowledgedFailedEvents], [2, 1, 3]);
   });
+
+  test('Phase 4: status carries the compliance scan state and the no-recipient flag', () {
+    final s = AgentStatus.fromJson({
+      'state': 'degraded',
+      'compliance_scan': {'status': 'partial', 'failed_checks': ['chk_a', 'chk_b'], 'partial_attempts': 2},
+      'no_alert_recipients': true,
+    });
+    expect(s.complianceScan.isPartial, isTrue);
+    expect(s.complianceScan.failedChecks, ['chk_a', 'chk_b']);
+    expect(s.complianceScan.partialAttempts, 2);
+    expect(s.noAlertRecipients, isTrue);
+  });
+
+  test('Phase 4: an older server without the new fields still parses', () {
+    final s = AgentStatus.fromJson({'state': 'operational'});
+    expect(s.complianceScan.isPartial, isFalse);
+    expect(s.complianceScan.status, 'never_run');
+    expect(s.noAlertRecipients, isFalse);
+  });
 }

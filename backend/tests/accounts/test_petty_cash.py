@@ -7,7 +7,9 @@ from tests.billing.test_budget_suggestions import _rig
 from tests.conftest import make_society, make_user
 
 A = "/api/v1/accounts"
-TODAY = local_today(zone(None))
+def _today():
+    """The society's own date, read when a test runs, not when the file is imported (a run that crosses midnight IST)."""
+    return local_today(zone(None))
 
 
 def _ledgers(client, h, sid):
@@ -99,7 +101,7 @@ def test_the_rules_keep_petty_cash_honest(client, db):
     r = _spend(client, manager, sid, [{"expense_account_id": L["bank"]["id"], "amount": "100"}])
     assert r.status_code == 422 and "expense head" in r.json()["detail"]
     # No future date, no empty list
-    tomorrow = str(TODAY + timedelta(days=2))
+    tomorrow = str(_today() + timedelta(days=2))
     assert _spend(client, manager, sid, [{"expense_account_id": head, "amount": "10"}],
                   voucher_date=tomorrow).status_code == 422
     assert _spend(client, manager, sid, []).status_code == 422
@@ -162,7 +164,7 @@ def test_counting_the_cash_and_the_day_wise_book(client, db):
     assert csv_.status_code == 200 and "Bulbs" in csv_.text
     # Another period: nothing happened then
     old = client.get(f"{A}/registers/petty_cash/{sid}", headers=manager,
-                     params={"date_from": str(TODAY - timedelta(days=60)), "date_to": str(TODAY - timedelta(days=40))}).json()
+                     params={"date_from": str(_today() - timedelta(days=60)), "date_to": str(_today() - timedelta(days=40))}).json()
     assert old["rows"] == [] and old["totals"][0]["value"] == "0.00"
 
 

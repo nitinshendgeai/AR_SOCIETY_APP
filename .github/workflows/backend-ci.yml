@@ -87,6 +87,10 @@ jobs:
         run: |
           python -m pytest -n auto -ra -q -o log_cli=false -p no:cacheprovider \
             --ignore=tests/accounts_agent/test_postgres_integration.py \
+            --ignore=tests/accounts_agent/test_phase2_reliability_pg.py \
+            --ignore=tests/accounts_agent/test_phase3_rule_coverage_pg.py \
+            --ignore=tests/accounts_agent/test_phase4_remaining_pg.py \
+            --ignore=tests/accounts_agent/test_phase5_posting_pg.py \
             --junitxml=test-results/backend.xml
         # tests/accounts_agent/test_postgres_integration.py needs a real PostgreSQL server: it runs in the Migrations job
         # below (against its PostgreSQL 16 service) instead of being collected here only to be skipped.
@@ -177,7 +181,9 @@ jobs:
           AGENT_TEST_PG_URL: postgresql://ci:ci-throwaway-password@localhost:5432/agent_test
         run: |
           python -c "import sqlalchemy as sa; e = sa.create_engine('$ADMIN_DB_URL', isolation_level='AUTOCOMMIT'); c = e.connect(); c.execute(sa.text('DROP DATABASE IF EXISTS agent_test')); c.execute(sa.text('CREATE DATABASE agent_test'))"
-          python -m pytest tests/accounts_agent/test_postgres_integration.py -ra -q -o log_cli=false -p no:cacheprovider \
+          python -m pytest tests/accounts_agent/test_postgres_integration.py tests/accounts_agent/test_phase2_reliability_pg.py \
+            tests/accounts_agent/test_phase3_rule_coverage_pg.py tests/accounts_agent/test_phase4_remaining_pg.py \
+            tests/accounts_agent/test_phase5_posting_pg.py -ra -q -o log_cli=false -p no:cacheprovider \
             --junitxml=test-results/agent-postgres.xml
-          python scripts/ci/check_test_results.py test-results/agent-postgres.xml --min-tests 5 --max-skipped 0 \
+          python scripts/ci/check_test_results.py test-results/agent-postgres.xml --min-tests 30 --max-skipped 0 \
             --title "Accounts Agent PostgreSQL tests"

@@ -14,7 +14,9 @@ import pytest
 from tests.conftest import make_flat, make_society, make_user, make_wing
 
 V = "/api/v1/vendors"
-TODAY = local_today(zone(None))
+def _today():
+    """The society's own date, read when a test runs, not when the file is imported (a run that crosses midnight IST)."""
+    return local_today(zone(None))
 
 
 def _in(db, user, society):
@@ -56,14 +58,14 @@ def _wo(client, rig, who="mgr", **kw):
 
 def _quote(client, rig, wo_id, vendor_id, amount, when=None, path="work-orders", **kw):
     amount = Decimal(amount)
-    body = {"vendor_id": vendor_id, "quotation_date": str(when or TODAY - timedelta(days=20)),
+    body = {"vendor_id": vendor_id, "quotation_date": str(when or _today() - timedelta(days=20)),
             "amount": str(amount), "gst_amount": "0.00", "total_amount": str(amount), **kw}
     return client.post(f"{V}/{path}/{wo_id}/quotations", json=body, headers=rig["mgr"])
 
 
 def _sanction(client, rig, wo_id, quotation_id, path="work-orders", **kw):
     body = {"quotation_id": quotation_id, "committee_resolution_no": "MC/12/2026",
-            "committee_meeting_date": str(TODAY - timedelta(days=10)), "no_interest_declared": True, **kw}
+            "committee_meeting_date": str(_today() - timedelta(days=10)), "no_interest_declared": True, **kw}
     return client.post(f"{V}/{path}/{wo_id}/sanction", json=body, headers=rig["sec"])
 
 
@@ -81,14 +83,14 @@ def _ready(client, rig, amount="20000", **wo_kw):
 
 def _bill(client, rig, wo, vendor_id, total, number=None, **kw):
     body = {"society_id": str(rig["society"].id), "vendor_id": vendor_id, "work_order_id": wo["id"],
-            "invoice_number": number or f"B-{next(_n)}", "invoice_date": str(TODAY - timedelta(days=3)),
+            "invoice_number": number or f"B-{next(_n)}", "invoice_date": str(_today() - timedelta(days=3)),
             "amount": str(total), "gst_amount": "0.00", "total_amount": str(total), **kw}
     return client.post(f"{V}/invoices", json=body, headers=rig["mgr"])
 
 
 def _pay(client, rig, invoice_id, amount):
     return client.post(f"{V}/invoices/{invoice_id}/payments", json={
-        "amount": str(amount), "paid_date": str(TODAY), "payment_mode": "neft", "payment_ref": "UTR1"},
+        "amount": str(amount), "paid_date": str(_today()), "payment_mode": "neft", "payment_ref": "UTR1"},
         headers=rig["mgr"])
 
 
@@ -116,7 +118,7 @@ def test_other_limits_need_a_general_body_resolution(client, rig):
     r = client.put(f"{V}/procurement-settings/{sid}", json=body, headers=rig["sec"])
     assert r.status_code == 422 and "general body" in r.json()["detail"]
     r = client.put(f"{V}/procurement-settings/{sid}", json={
-        **body, "gb_resolution_no": "AGM/5/2026", "gb_meeting_date": str(TODAY - timedelta(days=30))},
+        **body, "gb_resolution_no": "AGM/5/2026", "gb_meeting_date": str(_today() - timedelta(days=30))},
         headers=rig["sec"])
     assert r.status_code == 200, r.text
     assert r.json()["committee_limit"] == "300000.00" and r.json()["tender_limit"] == "50000.00"
@@ -129,7 +131,7 @@ def test_other_limits_need_a_general_body_resolution(client, rig):
 def test_small_work_is_sanctioned_by_the_committee(client, rig):
     v = _vendor(client, rig)
     wo = _wo(client, rig)
-    assert wo["status"] == "draft" and wo["wo_number"] == f"WO-{TODAY.year}-0001"
+    assert wo["status"] == "draft" and wo["wo_number"] == f"WO-{_today().year}-0001"
     q = _quote(client, rig, wo["id"], v["id"], "18000", quotation_ref="Q-77").json()["quotations"][0]
     r = _sanction(client, rig, wo["id"], q["id"])
     assert r.status_code == 200, r.text
@@ -145,14 +147,14 @@ def test_the_manager_cannot_sanction_and_the_declaration_is_required(client, rig
     wo = _wo(client, rig)
     q = _quote(client, rig, wo["id"], v["id"], "5000").json()["quotations"][0]
     r = client.post(f"{V}/work-orders/{wo['id']}/sanction", json={
-        "quotation_id": q["id"], "committee_resolution_no": "1", "committee_meeting_date": str(TODAY),
+        "quotation_id": q["id"], "committee_resolution_no": "1", "committee_meeting_date": str(_today()),
         "no_interest_declared": True}, headers=rig["mgr"])
     assert r.status_code == 403
     r = _sanction(client, rig, wo["id"], q["id"], no_interest_declared=False)
     assert r.status_code == 422 and "interest" in r.json()["detail"]
     r = _sanction(client, rig, wo["id"], q["id"], committee_resolution_no=" ")
     assert r.status_code == 422
-    r = _sanction(client, rig, wo["id"], q["id"], committee_meeting_date=str(TODAY + timedelta(days=1)))
+    r = _sanction(client, rig, wo["id"], q["id"], committee_meeting_date=str(_today() + timedelta(days=1)))
     assert r.status_code == 422 and "future" in r.json()["detail"]
 
 
@@ -160,7 +162,7 @@ def test_above_the_committee_limit_needs_the_general_body(client, rig):
     sid = rig["society"].id
     client.put(f"{V}/procurement-settings/{sid}", json={
         "committee_limit": "25000", "tender_limit": "100000", "min_quotations": 3,
-        "gb_resolution_no": "AGM/1", "gb_meeting_date": str(TODAY - timedelta(days=60))}, headers=rig["sec"])
+        "gb_resolution_no": "AGM/1", "gb_meeting_date": str(_today() - timedelta(days=60))}, headers=rig["sec"])
     v = _vendor(client, rig)
     wo = _wo(client, rig)
     q = _quote(client, rig, wo["id"], v["id"], "60000").json()["quotations"][0]
@@ -168,7 +170,7 @@ def test_above_the_committee_limit_needs_the_general_body(client, rig):
     r = _sanction(client, rig, wo["id"], q["id"])
     assert r.status_code == 422 and "general body" in r.json()["detail"] and "25,000" in r.json()["detail"]
     r = _sanction(client, rig, wo["id"], q["id"], gb_resolution_no="SGM/3",
-                  gb_meeting_date=str(TODAY - timedelta(days=5)))
+                  gb_meeting_date=str(_today() - timedelta(days=5)))
     assert r.status_code == 200, r.text
     assert r.json()["sanction_level"] == "general_body" and r.json()["tenders_opened_on"] is None
 
@@ -179,20 +181,20 @@ def test_above_the_tender_limit_needs_tenders_opened_and_the_general_body(client
     assert wo["requirements"]["needs_tenders"] and wo["requirements"]["min_quotations"] == 3
     q1 = _quote(client, rig, wo["id"], vs[0]["id"], "80000").json()["quotations"][0]
     _quote(client, rig, wo["id"], vs[1]["id"], "85000")
-    gb = dict(gb_resolution_no="SGM/4", gb_meeting_date=str(TODAY - timedelta(days=2)))
-    r = _sanction(client, rig, wo["id"], q1["id"], tenders_opened_on=str(TODAY - timedelta(days=12)), **gb)
+    gb = dict(gb_resolution_no="SGM/4", gb_meeting_date=str(_today() - timedelta(days=2)))
+    r = _sanction(client, rig, wo["id"], q1["id"], tenders_opened_on=str(_today() - timedelta(days=12)), **gb)
     assert r.status_code == 422 and "at least 3 vendors" in r.json()["detail"]
-    _quote(client, rig, wo["id"], vs[2]["id"], "88000", when=TODAY - timedelta(days=11))
+    _quote(client, rig, wo["id"], vs[2]["id"], "88000", when=_today() - timedelta(days=11))
     r = _sanction(client, rig, wo["id"], q1["id"], **gb)
     assert r.status_code == 422 and "opened" in r.json()["detail"]
-    r = _sanction(client, rig, wo["id"], q1["id"], tenders_opened_on=str(TODAY - timedelta(days=12)), **gb)
+    r = _sanction(client, rig, wo["id"], q1["id"], tenders_opened_on=str(_today() - timedelta(days=12)), **gb)
     assert r.status_code == 422 and vs[2]["company_name"] in r.json()["detail"]   # came in after opening
-    r = _sanction(client, rig, wo["id"], q1["id"], tenders_opened_on=str(TODAY - timedelta(days=10)))
+    r = _sanction(client, rig, wo["id"], q1["id"], tenders_opened_on=str(_today() - timedelta(days=10)))
     assert r.status_code == 422 and "general body" in r.json()["detail"]
-    r = _sanction(client, rig, wo["id"], q1["id"], tenders_opened_on=str(TODAY - timedelta(days=10)),
-                  gb_resolution_no="SGM/4", gb_meeting_date=str(TODAY - timedelta(days=11)))
+    r = _sanction(client, rig, wo["id"], q1["id"], tenders_opened_on=str(_today() - timedelta(days=10)),
+                  gb_resolution_no="SGM/4", gb_meeting_date=str(_today() - timedelta(days=11)))
     assert r.status_code == 422 and "after the tenders" in r.json()["detail"]
-    r = _sanction(client, rig, wo["id"], q1["id"], tenders_opened_on=str(TODAY - timedelta(days=10)), **gb)
+    r = _sanction(client, rig, wo["id"], q1["id"], tenders_opened_on=str(_today() - timedelta(days=10)), **gb)
     assert r.status_code == 200, r.text
     assert r.json()["sanction_level"] == "general_body" and r.json()["tenders_opened_on"]
 
@@ -228,8 +230,8 @@ def test_quotation_rules(client, rig):
     assert _quote(client, rig, wo["id"], a["id"], "900").status_code == 409          # one per vendor
     bad = _quote(client, rig, wo["id"], b["id"], "1000", total_amount="1100")
     assert bad.status_code == 422                                                     # total ≠ amount + GST
-    r = _quote(client, rig, wo["id"], b["id"], "800", when=TODAY - timedelta(days=40),
-               valid_until=str(TODAY - timedelta(days=30)))
+    r = _quote(client, rig, wo["id"], b["id"], "800", when=_today() - timedelta(days=40),
+               valid_until=str(_today() - timedelta(days=30)))
     assert r.status_code == 201
     expired = next(q for q in r.json()["quotations"] if q["vendor_id"] == b["id"])
     r = _sanction(client, rig, wo["id"], expired["id"])
@@ -250,7 +252,7 @@ def test_work_order_money_stays_within_the_sanction(client, rig):
     v, wo = _ready(client, rig, "20000", advance_amount="5000", retention_pct="10", defect_liability_months=12)
     other = _vendor(client, rig)
     assert _bill(client, rig, wo, v["id"], "5000").status_code == 422               # not issued yet
-    assert client.post(f"{V}/work-orders/{wo['id']}/issue", json={"issued_on": str(TODAY - timedelta(days=11))},
+    assert client.post(f"{V}/work-orders/{wo['id']}/issue", json={"issued_on": str(_today() - timedelta(days=11))},
                        headers=rig["sec"]).status_code == 422                       # before the sanction
     r = client.post(f"{V}/work-orders/{wo['id']}/issue", json={}, headers=rig["sec"])
     assert r.status_code == 200 and r.json()["status"] == "issued"
@@ -267,9 +269,9 @@ def test_work_order_money_stays_within_the_sanction(client, rig):
     assert _pay(client, rig, b1["id"], "5000").status_code == 200
     # Completion certified by the committee
     assert client.post(f"{V}/work-orders/{wo['id']}/complete", json={
-        "completed_on": str(TODAY), "completion_notes": "Checked"}, headers=rig["mgr"]).status_code == 403
+        "completed_on": str(_today()), "completion_notes": "Checked"}, headers=rig["mgr"]).status_code == 403
     r = client.post(f"{V}/work-orders/{wo['id']}/complete", json={
-        "completed_on": str(TODAY), "completion_notes": "Tank installed and tested, no leaks"}, headers=rig["sec"])
+        "completed_on": str(_today()), "completion_notes": "Tank installed and tested, no leaks"}, headers=rig["sec"])
     assert r.status_code == 200 and r.json()["certified_by_name"] == "Asha Secretary"
     b2 = _bill(client, rig, wo, v["id"], "5000").json()
     j = client.get(f"{V}/work-orders/{wo['id']}", headers=rig["mgr"]).json()
@@ -288,11 +290,11 @@ def test_retention_is_released_after_the_defect_liability_period(client, db, rig
     v, wo = _ready(client, rig, "10000", retention_pct="5", defect_liability_months=6)
     from app.modules.vendor.models.vendor import WorkOrder
     row = db.get(WorkOrder, _UUID(wo["id"]))
-    row.committee_meeting_date = TODAY - timedelta(days=300)
+    row.committee_meeting_date = _today() - timedelta(days=300)
     db.commit()
-    client.post(f"{V}/work-orders/{wo['id']}/issue", json={"issued_on": str(TODAY - timedelta(days=290))},
+    client.post(f"{V}/work-orders/{wo['id']}/issue", json={"issued_on": str(_today() - timedelta(days=290))},
                 headers=rig["sec"])
-    done = TODAY - timedelta(days=250)
+    done = _today() - timedelta(days=250)
     client.post(f"{V}/work-orders/{wo['id']}/complete", json={"completed_on": str(done),
                                                              "completion_notes": "Done"}, headers=rig["sec"])
     bill = _bill(client, rig, wo, v["id"], "10000").json()
@@ -314,7 +316,7 @@ def test_a_revised_sanction_lets_more_be_billed(client, rig):
     client.post(f"{V}/work-orders/{wo['id']}/issue", json={}, headers=rig["sec"])
     assert _bill(client, rig, wo, v["id"], "24000").status_code == 422
     body = {"amount": "24000", "reason": "Extra plumbing found rotten", "committee_resolution_no": "MC/14",
-            "committee_meeting_date": str(TODAY)}
+            "committee_meeting_date": str(_today())}
     assert client.post(f"{V}/work-orders/{wo['id']}/revise-sanction", json=body,
                        headers=rig["mgr"]).status_code == 403
     r = client.post(f"{V}/work-orders/{wo['id']}/revise-sanction", json=body, headers=rig["sec"])
@@ -383,7 +385,7 @@ def test_an_annual_contract_starts_only_after_it_is_sanctioned(client, rig):
     a, b = _vendor(client, rig), _vendor(client, rig)
     r = client.post(f"{V}/contracts", json={
         "society_id": str(rig["society"].id), "vendor_id": a["id"], "contract_name": "Lift AMC 2026-27",
-        "category": "lift", "start_date": str(TODAY), "end_date": str(TODAY + timedelta(days=364)),
+        "category": "lift", "start_date": str(_today()), "end_date": str(_today() + timedelta(days=364)),
         "service_frequency": "monthly"}, headers=rig["mgr"])
     assert r.status_code == 201, r.text
     c = r.json()

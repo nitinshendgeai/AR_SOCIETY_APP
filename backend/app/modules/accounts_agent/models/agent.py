@@ -37,7 +37,7 @@ UNIFIED_CLASS = {"confirmed_validation_failure": "CONFIRMED_ACCOUNTING_ERROR",
                  "informational": "ADVISORY_OBSERVATION", **{c: c for c in UNIFIED_CLASSES}}
 EVENT_STATUSES = ("pending", "processing", "done", "failed", "dead", "skipped")
 PROPOSAL_STATUSES = ("PENDING", "EXECUTED", "ACKNOWLEDGED", "REJECTED", "STALE", "FAILED")
-PROPOSAL_ACTIONS = ("edit_voucher", "cancel_voucher", "source_review", "remediation")
+PROPOSAL_ACTIONS = ("edit_voucher", "cancel_voucher", "reverse_voucher", "source_review", "remediation")
 
 
 class AgentSettings(Base, TimestampMixin):
@@ -247,3 +247,12 @@ class PlatformAiPlan(Base, TimestampMixin):
     ai_included    = Column(Boolean, default=False, nullable=False)
     monthly_tokens = Column(Integer, default=0, nullable=False)
     updated_by     = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+
+class WorkerHeartbeat(Base, TimestampMixin):
+    """One row per running worker process: the worker touches `last_seen_at` on every pass, so the dashboard can tell
+    'worker not running' apart from 'nothing to do' (audit AA-02). Global, not per society."""
+    __tablename__ = "accounts_agent_worker_heartbeats"
+
+    worker_id    = Column(String(120), nullable=False, unique=True)
+    last_seen_at = Column(DateTime, nullable=False)

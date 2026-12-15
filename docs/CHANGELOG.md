@@ -2,6 +2,140 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-15 (Accounts Agent open items: P5-03, P2-05, P5-01, P2-03)
+
+### fix: a test date flake — `tests/accounts/test_outstanding.py` read "today" when the file was imported, so a run that crossed midnight IST compared against yesterday. It now reads it when each test runs.
+
+### change: the Accounts Agent screen shows an incomplete compliance scan and missing alert recipients
+- The dashboard shows "Compliance scan: Incomplete — N check(s) could not run" and a "Degraded" state when the last scan was
+  partial, and "Alerts: Nobody can receive them" when no active administrator or committee member can be notified.
+  Older servers without these fields still parse. (Flutter checks run in CI only; Flutter is not installed where this was written.)
+
+### tools (not migrations; nothing runs them automatically; both are dry run unless `--apply`)
+- `backend/scripts/backfill_payroll_payment_source_ids.py <SOCIETY_CODE>` — finds each old payroll-payment voucher's batch of
+  payslips and, with `--apply`, replaces only its `source_id` with the real payslip id. A voucher it cannot prove (no matching
+  batch, amount differs, id already used) is listed as skipped and left alone. The CSV records old and new ids.
+- `backend/scripts/recheck_old_vouchers.py <SOCIETY_CODE> --from D --to D` — queues one re-check event per live voucher in the
+  window so the agent analyses it with today's rules. Changes no voucher or finding status; repeatable; `--limit` caps a run.
+
+## 2026-12-14 (Accounts Agent Phase 5: the two approved posting changes)
+
+### change: payroll payments carry a checkable source id; manual Sundry Creditors lines must name a vendor
+
+- **Payroll payment vouchers** now store the smallest payslip id of the batch as their source (before: a hash the Accounts
+  Agent could not look up). Vouchers already posted keep their old id and still stop a second posting of the same batch.
+  The agent checks the new ones (missing or foreign source) and does not raise anything for the older ones.
+- **Manual vouchers:** every line on Sundry Creditors (Vendors) must name its vendor, whatever the voucher type. A payment that
+  debits the ledger already had to; receipts and journals did not. Existing vouchers are not touched; editing an old one that
+  has a vendor-less creditors line asks for the vendor.
+- No migration, no Flutter change, no existing financial record changed.
+
+## 2026-12-14 (Accounts Agent Phase 4: remaining defects)
+
+### fix: closed-year duplicates, maker-checker, alerts and partial scans
+
+- **P1-09:** a duplicate voucher in a closed financial year now gets a *reverse* proposal (exact mirror journal in the open year
+  through the existing closed-year reversal), approved like any correction. Open-year duplicates are still cancelled.
+- **P1-10:** the person who entered or approved a voucher can no longer approve a correction someone else proposed for it.
+- **P1-11:** a society with nobody who can receive alerts is recorded in the audit trail and shown in the status (`no_alert_recipients`).
+- **P1-12:** a notification error after a good compliance scan is no longer logged as a failed scan.
+- **P2-01:** one dead-event alert per society instead of one per event.
+- **P2-02:** a partial compliance scan resolves findings its working checks no longer detect; findings a failed check may own are kept.
+- No migration, no Flutter, no posting or accounting-module change.
+
+## 2026-12-14 (Accounts Agent Phase 3: rule correctness, P1-04 … P1-07)
+
+### fix: the agent no longer flags legitimate advance postings, and checks more source documents and vendor tags
+
+- **P1-04:** a flat tag on Advance Maintenance (unapplied payment, advance set-off) and on the developer-advance ledgers is no
+  longer reported as `R-SUB-02`. A flat on any other ledger (bank, expenses ...) is still reported.
+- **P1-05:** automatic vouchers of the types `advance_allocation`, `amenity_deposit`, `amenity_deposit_refund` and the five
+  developer-advance types are now re-checked against their source document (`R-SRC-02` / `R-SRC-03`). `payroll_payment` and
+  `developer_advance_reversal` cannot be looked up and are listed as such.
+- **P1-06:** new rule `R-SUB-05` (strongly suspected, medium): a Sundry Creditors line with no vendor on the line or the voucher.
+- **P1-07:** 48 new tests (+4 PostgreSQL) for the 17 untested rules, the three changes above, real billing flows, tenant
+  isolation, maker-checker, stale protection and balance preservation.
+- No accounting posting logic, voucher generation, migration or Flutter change; no existing record was touched.
+
+## 2026-12-14 (Accounts Agent: a check that could not run is never a clean result)
+
+### fix: detector failures are recorded, retried and shown instead of looking like "nothing found"
+
+- **Monitoring:** if any rule or detector crashes while a voucher is being checked, the event is no longer marked done. What the
+  working rules found is kept and announced; the failure is written to the audit trail (`detector_failed`); the event is retried
+  with the usual back-off and, after six attempts, parked as a dead event (admins are alerted and the status shows "degraded").
+  Nothing is auto-resolved while a check could not run.
+- **Correction approval:** if the agent cannot re-check a voucher before applying a correction, the proposal stays *pending*, the
+  finding stays open, nothing is applied, and the approver is asked to try again (HTTP 503, audited as `verification_failed`).
+  After a correction, an incomplete re-check is reported as incomplete, not as "issue no longer detected".
+- **Compliance scan:** a scan in which a check failed is *partial*. It keeps every existing finding (none is auto-resolved), is
+  recorded separately (`compliance_scan_partial`), shows in the agent status (`compliance_scan`, `last_error`, state "degraded"),
+  alerts the administrators, is retried at the next hourly pass and, after six partial scans in a row, is parked until the next day.
+- Accounting is unchanged: posting never runs the agent. No migration, no Flutter change; the status API gained one additive field.
+
+## 2026-12-14 (Share capital and payroll now post to the books)
+
+### feat: share money, salaries and staff advances post their own entries
+
+- **Share capital:** issuing a certificate books the share money (Dr bank or cash, Cr Share Capital). Cancelling a certificate with
+  "refund" ticked pays it back (Dr Share Capital, Cr bank or cash). A transfer to a new holder posts nothing (the capital is unchanged).
+  A replacement of a lost certificate is issued with "record payment" off, so the capital is not counted twice.
+- **Payroll:** *finalising* a run books the month's cost: Dr Salaries & Wages (gross) and the employer's PF/ESI; Cr Salary Payable (net),
+  PF Payable, ESI Payable, TDS Payable, Advances to staff (recovered) and other deductions. *Paying* settles Salary Payable
+  (Dr Salary Payable, Cr cash or bank, one voucher per batch paid). Giving a staff advance books Dr Advances / Cr bank; waiving the
+  unrecovered part books Dr Salaries & Wages / Cr Advances.
+- **Chart of accounts:** new standard ledgers Salary Payable (1410), Provident Fund Payable (1411), ESI Payable (1412), Other Staff
+  Deductions Payable (1413) and Staff PF & ESI (Employer's Contribution) (4010); added to existing societies the first time they are needed.
+- Each posting is one voucher per source, never posted twice, and never stops the register or the payroll run if it cannot be made.
+  The accounting engine is unchanged. PF/ESI/TDS remittance stays a normal manual payment against its payable ledger.
+
+## 2026-12-14 (Fixed deposits now post to the books)
+
+### feat: the FD register posts its own entries
+
+- **Placing** a deposit: Dr the FD ledger (the deposit's own ledger if linked, else Fixed Deposits with Banks), Cr the default bank.
+  Editing the amount, start date or ledger replaces the entry; cancelling a deposit entered in error takes it back.
+- **Interest** received: Dr bank (net of tax), Dr TDS Receivable, Cr Interest on Fixed Deposits. Removing the entry takes it back.
+- **Closing** (maturity or early): Dr bank = amount received, Dr TDS Receivable, Cr the FD ledger = principal; the rest is interest (credit)
+  or, if the bank paid less than principal plus tax, a reduction of interest income (debit). **Renewing** posts the close and the new deposit.
+- One voucher per source, so repeating an action never posts twice; a posting that cannot be made (no chart, no bank) is recorded in
+  "pending documents" and never stops the register. Only actions from now on post: **existing deposits are not back-posted**, to avoid
+  doubling what is already in the books. No change to the accounting engine.
+- Cumulative-interest deposits are recognised as income when closed, not accrued year by year.
+
+## 2026-12-14 (Accounts Agent audit — phase 1 controls)
+
+### fix: the maker of a voucher can no longer approve the agent's correction of it
+
+- A correction the agent prepared by itself has no human proposer, so the maker–checker rule did not apply and the person
+  who made or approved a voucher could approve its cancellation. Now the voucher's creator, submitter, approver and last
+  editor are refused (403, audited as `proposal_self_approval_refused`); a different administrator or committee member can approve. (Audit AA-09)
+
+### feat: the dashboard shows whether the background worker is running
+
+- The worker records a heartbeat on every pass (new table `accounts_agent_worker_heartbeats`). The status now reports
+  `worker: healthy | stale | never_seen`, and the dashboard says "Not running" even when nothing is waiting. (Audit AA-02)
+
+## 2026-12-14 (Accounts Agent audit — phase 3 bye-law rules)
+
+### feat: four checks written from the 2014 model bye-laws the society has adopted
+
+- `R-PAY-CASH-01` — a payment above ₹1,500 made out of a cash ledger (bye-law 144: crossed a/c payee cheques).
+- `A-CASH-01` (scan) — cash in hand above ₹5,000 now and three days ago (bye-law 143).
+- `A-YE-01` (scan) — the previous financial year not closed within 45 days of its end (bye-law 145(a)).
+- `R-JRN-03` — a write-off journal that names no General Body, auditor or Registrar authority (bye-laws 148–149).
+- All are *suspected / potential*, never confirmed: the bye-law copy is not yet verified in the Legal Library. Clause numbers are the
+  2014 PDF's own; the audit brief numbers the same clauses one higher from 143 on. The compliance matrix has a new section 8.
+
+## 2026-12-14 (Accounts Agent audit — phase 2 detection)
+
+### feat: four more read-only checks, never confirmed and never auto-corrected
+
+- `R-RCP-DUP-05` — two manual receipts for the same flat and amount within 3 days with different references (suspected, low). (Audit AA-06)
+- `R-SUP-01` — a manual receipt/payment of ₹10,000 or more with no reference, no narration and no attached document (informational). (AA-07)
+- `R-JRN-02` — a manual journal that credits a flat's Members' Dues with no reference and no stated authority (suspected). (AA-05)
+- `A-OPN-01` (scan) — the ledgers' opening balances do not balance, debit against credit. (AA-04)
+
 ## 2026-12-13 (Advance batch stuck when the admins prepared it)
 
 ### fix: A developer advance batch can no longer be left unapprovable

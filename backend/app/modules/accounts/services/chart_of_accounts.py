@@ -60,6 +60,12 @@ STANDARD_LEDGERS = [
     # ledgers with the flats as sub-ledgers — never a ledger per flat. See modules/developer_advance.
     ("current_liabilities", "resident_advance_liability", "1408", "Resident – Maintenance Advance Liability", {}),
     ("current_liabilities", "developer_recovery_unapplied", "1409", "Developer Recovery – Unapplied (Clearing)", {}),
+    # Payroll: the month's cost is booked when the run is finalised, so what is owed to staff and to the PF / ESI
+    # authorities sits here until it is paid.
+    ("current_liabilities", "salary_payable", "1410", "Salary Payable", {}),
+    ("current_liabilities", "pf_payable", "1411", "Provident Fund Payable", {}),
+    ("current_liabilities", "esi_payable", "1412", "ESI Payable", {}),
+    ("current_liabilities", "staff_deductions_payable", "1413", "Other Staff Deductions Payable", {}),
     # Input GST is recoverable tax on eligible vendor purchases. Keep these
     # as separate assets so CGST/SGST/IGST registers can reconcile independently.
     ("current_assets", "gst_input_cgst", "2307", "Input GST - CGST", {}),
@@ -111,6 +117,7 @@ STANDARD_LEDGERS = [
     ("admin_expenses", "office_expenses", "4007", "Office & General Expenses", {}),
     ("admin_expenses", "meeting_expenses", "4008", "Meeting Expenses (AGM / Committee)", {}),
     ("admin_expenses", "computer_expenses", "4009", "Computer & Software Expenses", {}),
+    ("admin_expenses", "staff_statutory", "4010", "Staff PF & ESI (Employer's Contribution)", {}),
     ("maintenance_expenses", "security_charges", "4101", "Security Charges", {}),
     ("maintenance_expenses", "housekeeping", "4102", "Housekeeping & Cleaning", {}),
     ("maintenance_expenses", "garden", "4103", "Garden Maintenance", {}),
@@ -211,6 +218,7 @@ DEFAULT_ELEMENT_LINKS = {
     # The office and administrative costs are what the service charge recovers. (Wages of security or housekeeping
     # staff the society employs itself belong to those elements: re-link the salaries ledger if so.)
     "salaries": "service_charges",
+    "staff_statutory": "service_charges",
     "audit_fees": "service_charges",
     "legal_fees": "service_charges",
     "printing_stationery": "service_charges",

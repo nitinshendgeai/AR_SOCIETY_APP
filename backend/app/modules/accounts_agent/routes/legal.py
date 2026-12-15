@@ -610,6 +610,8 @@ def scan(society_id: Optional[UUID] = None, db: Session = Depends(get_db), user:
     created = out.pop("_created")
     db.commit()
     try:
+        if out.get("status") == "partial":
+            notify.notify_scan_incomplete(db, sid, out["failed_checks"])
         notify.notify_findings(db, sid, created)
     except Exception:  # noqa: BLE001 — a notification failure never undoes the scan
         db.rollback()

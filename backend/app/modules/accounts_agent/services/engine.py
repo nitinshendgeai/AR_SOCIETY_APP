@@ -22,6 +22,27 @@ logger = logging.getLogger(__name__)
 ANALYSED_EVENTS = ("voucher.created", "voucher.edited", "voucher.approval_changed")
 
 
+class Analysis(list):
+    """The drafts one analysis produced, PLUS the names of the rules that could not run (`failed`). It is a plain list for
+    every existing caller; the difference is that "no drafts" is no longer ambiguous: `complete` says whether the empty
+    result means "checked and clean" (True) or "not fully checked" (False). Phase 2 (P1-01/02/03)."""
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.failed: List[str] = []
+
+    @property
+    def complete(self) -> bool:
+        return not self.failed
+
+
+class DetectorFailure(Exception):
+    """The voucher was NOT fully verified: at least one rule crashed. The findings the other rules produced were kept
+    (`new`); the event is retried, and parked as dead if it keeps failing."""
+    def __init__(self, failed: List[str], new: Optional[list] = None):
+        self.failed, self.new = list(failed), list(new or [])
+        super().__init__("verification incomplete; did not run: " + ", ".join(self.failed))
+
+
 def get_settings(db: Session, society_id: UUID) -> AgentSettings:
     """The society's settings, created with defaults on first use."""
     s = db.query(AgentSettings).filter(AgentSettings.society_id == society_id).first()
@@ -53,18 +74,20 @@ def analyse(db: Session, voucher: Voucher, event_type: str = "voucher.created",
     profile = profile or Profile(db, voucher.society_id)
     c = Ctx(db=db, voucher=voucher, meta=account_meta(db, voucher.society_id), settings=settings, profile=profile,
             event_type=event_type)
-    drafts: List[Draft] = []
+    drafts = Analysis()
     for fn in DETERMINISTIC:
         try:
             drafts += fn(c)
         except Exception:  # noqa: BLE001
             logger.exception("[accounts-agent] rule %s failed society=%s", fn.__name__, voucher.society_id)
+            drafts.failed.append(fn.__name__)
     if c.statistical_ok():
         for fn in STATISTICAL:
             try:
                 drafts += fn(c)
             except Exception:  # noqa: BLE001
                 logger.exception("[accounts-agent] detector %s failed society=%s", fn.__name__, voucher.society_id)
+                drafts.failed.append(fn.__name__)
     return drafts
 
 
@@ -175,7 +198,7 @@ def reanalyse_related(db: Session, changed: Voucher, settings: AgentSettings, pr
     return n
 
 
-DUPLICATE_RULES = ("R-DUP-01", "R-DUP-02", "R-DUP-03", "R-DUP-04")
+DUPLICATE_RULES = ("R-DUP-01", "R-DUP-02", "R-DUP-03", "R-DUP-04", "R-RCP-DUP-05")   # pair findings, re-checked after an edit
 
 
 def resolve_twin_duplicates(db: Session, cancelled: Voucher) -> int:
@@ -224,6 +247,13 @@ def process_event(db: Session, event: AgentEvent) -> List[AgentFinding]:
         profile = Profile(db, voucher.society_id)
         drafts = analyse(db, voucher, event.event_type, settings, profile)
         new = store_findings(db, voucher, drafts, profile.label, event)
+        if drafts.failed:
+            # Not verified. Keep what the working rules found, close NOTHING (a rule that did not run cannot say that a
+            # finding is gone), record it, and fail the event so it is retried and, if it keeps failing, parked as dead.
+            audit.record(db, voucher.society_id, "detector_failed", "event", event.id,
+                         details={"event_type": event.event_type, "voucher": voucher.voucher_number, "rules": list(drafts.failed),
+                                  "attempt": event.attempts, "findings_kept": len(new)})
+            raise DetectorFailure(drafts.failed, new)
         if event.event_type == "voucher.edited":
             resolve_cleared(db, voucher, drafts, "No longer detected after the voucher was edited")
             reanalyse_related(db, voucher, settings, profile)

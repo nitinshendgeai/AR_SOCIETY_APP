@@ -53,6 +53,8 @@ class _Body extends StatelessWidget {
   (String, AppTone, IconData) get _state => switch (d.status.state) {
         'operational' => ('Operational', AppTone.success, Icons.check_circle_rounded),
         'delayed' => ('Delayed — ${d.status.pendingEvents} waiting', AppTone.warning, Icons.schedule_rounded),
+        'degraded' when d.status.failedEvents == 0 && d.status.complianceScan.isPartial =>
+          ('Degraded — compliance scan incomplete', AppTone.danger, Icons.error_rounded),
         'degraded' => ('Degraded — ${d.status.failedEvents} job(s) failed'
             '${d.status.recentFailedEvents < d.status.failedEvents ? ' (${d.status.recentFailedEvents} this week)' : ''}',
             AppTone.danger, Icons.error_rounded),
@@ -103,6 +105,14 @@ class _Body extends StatelessWidget {
             KeyValue('Last learning', stamp(d.status.lastLearningAt)),
             KeyValue('Learning period', run == null ? 'Not learned yet' : '${day(run.windowStart)} – ${day(run.windowEnd)} (last ${d.windowMonths} months)'),
             KeyValue('Transactions analysed', '${d.transactionsAnalysed}'),
+            if (d.status.worker != 'healthy')
+              KeyValue('Background worker',
+                  d.status.worker == 'stale' ? 'Not running — it has stopped reporting, new entries are not being checked' : 'Not running — it has never reported'),
+            if (d.status.complianceScan.isPartial)
+              KeyValue('Compliance scan',
+                  'Incomplete — ${d.status.complianceScan.failedChecks.length} check(s) could not run; existing findings were left unchanged and the scan is retried'),
+            if (d.status.noAlertRecipients)
+              KeyValue('Alerts', 'Nobody can receive them — add an active administrator or committee member'),
             if (d.status.lastError != null) KeyValue('Last problem', d.status.lastError),
             if (d.status.learningConfidence == 'none' || d.status.learningConfidence == 'limited') ...[
               const SizedBox(height: 8),

@@ -8,7 +8,9 @@ from tests.conftest import make_society, make_user
 
 A = "/api/v1/accounts"
 B = "/api/v1/billing"
-TODAY = local_today(zone(None))
+def _today():
+    """The society's own date, read when a test runs, not when the file is imported (a run that crosses midnight IST)."""
+    return local_today(zone(None))
 
 
 def _ledgers(client, h, sid):
@@ -19,7 +21,7 @@ def _ledgers(client, h, sid):
 
 def _pay(client, h, sid, ledgers, expense, amount, paid_from="cash", on=None, **extra):
     r = client.post(f"{A}/vouchers", headers=h, json={
-        "society_id": str(sid), "voucher_type": "payment", "voucher_date": str(on or TODAY),
+        "society_id": str(sid), "voucher_type": "payment", "voucher_date": str(on or _today()),
         "entries": [{"account_id": ledgers[expense]["id"], "debit": str(amount)},
                     {"account_id": ledgers[paid_from]["id"], "credit": str(amount)}], **extra})
     assert r.status_code == 201, r.text
@@ -111,7 +113,7 @@ def test_a_cancelled_voucher_and_a_refund_do_not_count_as_spend(client, db):
     assert client.post(f"{A}/vouchers/{wrong['id']}/cancel", json={"reason": "Entered twice"}, headers=admin).status_code == 200
     _pay(client, admin, society.id, L, "security_charges", 30000)
     refund = client.post(f"{A}/vouchers", headers=admin, json={
-        "society_id": str(society.id), "voucher_type": "receipt", "voucher_date": str(TODAY),
+        "society_id": str(society.id), "voucher_type": "receipt", "voucher_date": str(_today()),
         "entries": [{"account_id": L["cash"]["id"], "debit": "1000"},
                     {"account_id": L["security_charges"]["id"], "credit": "1000"}]})
     assert refund.status_code == 201, refund.text
@@ -206,7 +208,7 @@ def test_spend_no_element_covers_has_its_own_month_view_and_bad_requests_are_ref
 # ── Element-wise, month by month ──────────────────────────────────────────────────────────────────────────────────
 
 def _months_ago(n):
-    y, m = TODAY.year, TODAY.month - n
+    y, m = _today().year, _today().month - n
     while m <= 0:
         y, m = y - 1, m + 12
     return date(y, m, 1)
@@ -219,7 +221,7 @@ def test_monthly_table_puts_every_expense_entry_under_its_element_and_month(clie
     _pay(client, admin, society.id, L, "security_charges", 30000, "bank", on=last)
     _pay(client, admin, society.id, L, "security_charges", 31000, "bank", on=this)
     _pay(client, admin, society.id, L, "electricity", 8450, "bank", on=this)
-    r = client.get(f"{A}/expenses-by-element/{society.id}/monthly?date_from={last}&date_to={TODAY}", headers=admin)
+    r = client.get(f"{A}/expenses-by-element/{society.id}/monthly?date_from={last}&date_to={_today()}", headers=admin)
     assert r.status_code == 200, r.text
     t = r.json()
     assert [m["month"] for m in t["months"]] == [f"{last:%Y-%m}", f"{this:%Y-%m}"]

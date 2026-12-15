@@ -30,7 +30,10 @@ def recipients(db: Session, society_id: UUID) -> List[UUID]:
 def _send(db: Session, society_id: UUID, title: str, body: str, dedupe: str, *, ntype=NotificationType.ALERT,
           action_url: str = "/accounts-agent", push: bool = False, only: Optional[Iterable[UUID]] = None) -> int:
     sent = 0
-    for uid in (list(only) if only is not None else recipients(db, society_id)):
+    targets = list(only) if only is not None else recipients(db, society_id)
+    if not targets and only is None:
+        _undeliverable(db, society_id, title, dedupe)           # P1-11: nobody to tell is itself worth recording
+    for uid in targets:
         already = (db.query(Notification.id).filter(Notification.user_id == uid, Notification.module == MODULE,
                                                     Notification.entity_id == dedupe, Notification.is_read == False).first())  # noqa: E712
         if already:
@@ -39,6 +42,22 @@ def _send(db: Session, society_id: UUID, title: str, body: str, dedupe: str, *, 
                                     action_url=action_url, push=push, urgent=push):
             sent += 1
     return sent
+
+
+def _undeliverable(db: Session, society_id: UUID, title: str, dedupe: str) -> None:
+    """The society has nobody who can receive agent alerts: record it in the audit trail (once a day per alert key) and in
+    the log, and `status()` reports `no_alert_recipients`, so the gap is visible rather than silent."""
+    from datetime import datetime, timedelta
+    from app.modules.accounts_agent.models.agent import AgentAuditLog
+    from app.modules.accounts_agent.services import audit
+    key = dedupe[:64]
+    db.flush()                                  # an alert recorded a moment ago in this session counts too
+    since = datetime.utcnow() - timedelta(days=1)
+    seen = (db.query(AgentAuditLog.id).filter(AgentAuditLog.society_id == society_id, AgentAuditLog.action == "alert_undeliverable",
+                                              AgentAuditLog.entity_id == key, AgentAuditLog.created_at > since).first())
+    logger.warning("[accounts-agent] alert not delivered: society=%s has no administrator or committee member who can receive it", society_id)
+    if not seen:
+        audit.record(db, society_id, "alert_undeliverable", "notification", key, None, {"title": title[:120]})
 
 
 def notify_findings(db: Session, society_id: UUID, findings: List[AgentFinding]) -> int:
@@ -84,11 +103,25 @@ def notify_proposal_decided(db: Session, society_id: UUID, proposal, outcome: st
 
 def notify_job_failure(db: Session, society_id: UUID, event_id, attempts: int) -> int:
     return _send(db, society_id, "Accounts Agent: monitoring job is failing",
-                 f"A monitoring job failed {attempts} times and has been parked. Findings may be delayed; an administrator should check the worker.",
-                 f"job-failed:{event_id}")
+                 f"A monitoring job failed {attempts} times and has been parked (more may follow; they share this alert). Findings may be delayed; an administrator should check the worker.",
+                 f"job-failed:{society_id}")       # one unread alert per society, not one per parked event (P2-01)
 
 
 def notify_learning_complete(db: Session, society_id: UUID, run) -> int:
     return _send(db, society_id, "Accounts Agent: learning completed",
                  f"Learned from {run.voucher_count} vouchers ({run.window_start:%d %b %Y} – {run.window_end:%d %b %Y}); "
                  f"confidence: {run.confidence_label}.", f"learning:{run.id}", ntype=NotificationType.INFO)
+
+
+def notify_scan_incomplete(db: Session, society_id: UUID, failed_checks: List[str], parked: bool = False) -> int:
+    """The compliance scan could not run every check. Existing findings were left unchanged; administrators are told once
+    (while the previous alert is unread), and again if the retries have been parked."""
+    n = len(failed_checks)
+    if parked:
+        return _send(db, society_id, "Accounts Agent: compliance scan keeps failing",
+                     f"{n} compliance check(s) failed in repeated scans, so the scan is paused until tomorrow. Your existing "
+                     "findings are unchanged. An administrator should check the monitoring status.",
+                     f"scan-parked:{society_id}")
+    return _send(db, society_id, "Accounts Agent: compliance scan incomplete",
+                 f"{n} compliance check(s) could not run. Your existing findings were left unchanged and the scan will be "
+                 "retried automatically.", f"scan-incomplete:{society_id}")

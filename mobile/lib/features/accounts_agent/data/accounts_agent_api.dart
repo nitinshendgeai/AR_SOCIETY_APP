@@ -18,6 +18,22 @@ String findingClassLabel(String c) => switch (c) {
       _ => 'Informational observation',
     };
 
+/// The last daily compliance scan: complete | partial (a check could not run; findings were left unchanged) | never_run.
+class ComplianceScan {
+  final String status;
+  final List<String> failedChecks;
+  final int partialAttempts;
+  const ComplianceScan({this.status = 'never_run', this.failedChecks = const [], this.partialAttempts = 0});
+  bool get isPartial => status == 'partial';
+  factory ComplianceScan.fromJson(Map<String, dynamic>? j) => j == null
+      ? const ComplianceScan()
+      : ComplianceScan(
+          status: j['status'] as String? ?? 'never_run',
+          failedChecks: [for (final c in (j['failed_checks'] as List? ?? const [])) '$c'],
+          partialAttempts: _i(j['partial_attempts']),
+        );
+}
+
 class AgentStatus {
   final String state; // operational | delayed | degraded | disabled
   final bool monitoringEnabled;
@@ -29,7 +45,14 @@ class AgentStatus {
   final String learningConfidence;
   final int recentFailedEvents;
   final int acknowledgedFailedEvents;
+  final String worker; // healthy | stale | never_seen
+  final ComplianceScan complianceScan;
+  /// True when nobody in the society can receive the agent's alerts (no active administrator or committee member).
+  final bool noAlertRecipients;
   const AgentStatus({
+    this.worker = 'healthy',
+    this.complianceScan = const ComplianceScan(),
+    this.noAlertRecipients = false,
     required this.state,
     required this.monitoringEnabled,
     this.lastMonitoredAt,
@@ -45,6 +68,9 @@ class AgentStatus {
         state: j['state'] as String? ?? 'operational',
         monitoringEnabled: j['monitoring_enabled'] as bool? ?? true,
         lastMonitoredAt: j['last_monitored_at'] == null ? null : DateTime.parse(j['last_monitored_at'] as String),
+        worker: j['worker'] as String? ?? 'healthy',
+        complianceScan: ComplianceScan.fromJson(j['compliance_scan'] as Map<String, dynamic>?),
+        noAlertRecipients: j['no_alert_recipients'] as bool? ?? false,
         pendingEvents: _i(j['pending_events']),
         failedEvents: _i(j['failed_events']),
         lastError: j['last_error'] as String?,
@@ -397,7 +423,7 @@ class ProposalImpact {
 class AgentProposal {
   final String id;
   final String findingId;
-  final String actionType; // edit_voucher | cancel_voucher | source_review
+  final String actionType; // edit_voucher | cancel_voucher | reverse_voucher (a duplicate in a closed year) | source_review | remediation
   final String status; // PENDING | EXECUTED | ACKNOWLEDGED | REJECTED | STALE | FAILED
   final String title;
   final String explanation;

@@ -12,6 +12,7 @@ from app.core.tenant_scope import assert_society_access, resolve_create_society_
 from app.models.audit_log import AuditAction
 from app.models.society import Society
 from app.models.user import User
+from app.modules.accounts.services.postings import AccountPostings
 from app.modules.payroll.models.payroll import (
     PAY_MODE_LABELS, RUN_LABELS, Payslip, PayslipAdvanceLine, PayrollRun, PayrollSettings, StaffAdvance,
 )
@@ -143,6 +144,7 @@ class PayrollRunService:
         self.db.add(a)
         self.db.flush()
         self._audit(AuditAction.CREATE, a, user, request, new_values={"staff": staff.full_name, "amount": str(data.amount)})
+        AccountPostings(self.db).run("post_staff_advance", a, user)
         self.db.commit()
         self.db.refresh(a)
         return self._advance_out(a)
@@ -165,6 +167,7 @@ class PayrollRunService:
             raise HTTPException(409, f"This advance is already {a.status}")
         a.status, a.closed_on, a.close_note = "waived", date.today(), data.note
         self._audit(AuditAction.UPDATE, a, user, request, new_values={"waived": str(_d(a.amount) - _d(a.recovered))})
+        AccountPostings(self.db).run("post_staff_advance_waiver", a, user)
         self.db.commit()
         return self._advance_out(a)
 
@@ -306,6 +309,7 @@ class PayrollRunService:
         run.status, run.finalized_on, run.finalized_by = "finalized", date.today(), user.id
         self._audit(AuditAction.APPROVE, run, user, request,
                     new_values={"net": str(sum((_d(p.net) for p in run.payslips), ZERO))})
+        AccountPostings(self.db).run("post_payroll_run", run, user)
         self.db.commit()
         return self.run_out(self._run(run.id, user))
 
@@ -330,6 +334,7 @@ class PayrollRunService:
         if all(p.paid_on is not None for p in run.payslips):
             run.status = "paid"
         self._audit(AuditAction.UPDATE, run, user, request, new_values={"paid": len(targets), "mode": data.mode})
+        AccountPostings(self.db).run("post_payroll_payment", run, targets, data.mode, data.paid_on, data.reference, user)
         self.db.commit()
         return self.run_out(self._run(run.id, user))
 

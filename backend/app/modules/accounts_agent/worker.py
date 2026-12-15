@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.accounts_agent.models.agent import AgentEvent, AgentLearningRun, AgentSettings
 from app.modules.accounts_agent.services import audit, notify, proposals
-from app.modules.accounts_agent.services.engine import get_settings, process_event
+from app.modules.accounts_agent.services.engine import DetectorFailure, get_settings, process_event
 from app.modules.accounts_agent.services.learning import learn_society
 
 logger = logging.getLogger("accounts_agent.worker")
@@ -40,6 +40,22 @@ RELEARN_AFTER = timedelta(hours=24)
 RETENTION = timedelta(days=30)
 BACKOFF_BASE_SECONDS = 30
 BACKOFF_CAP_SECONDS = 3600
+
+
+def beat(db: Session, worker_id: str, now: Optional[datetime] = None) -> None:
+    """Record that this worker process is alive (audit AA-02). A failure here must never stop the worker."""
+    from app.modules.accounts_agent.models.agent import WorkerHeartbeat
+    try:
+        now = now or datetime.utcnow()
+        row = db.query(WorkerHeartbeat).filter(WorkerHeartbeat.worker_id == worker_id).first()
+        if row is None:
+            db.add(WorkerHeartbeat(worker_id=worker_id, last_seen_at=now))
+        else:
+            row.last_seen_at = now
+        db.commit()
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        logger.warning("[accounts-agent] heartbeat write failed", exc_info=True)
 
 
 def backoff(attempts: int) -> timedelta:
@@ -124,7 +140,11 @@ def _fail(db: Session, event_id: UUID, exc: Exception) -> None:
         e.status, e.next_attempt_at = "failed", datetime.utcnow() + backoff(e.attempts)
     try:
         s = get_settings(db, e.society_id)
-        s.last_error = "monitoring job failed; will retry" if e.status == "failed" else "monitoring job parked after repeated failures"
+        if isinstance(exc, DetectorFailure):
+            s.last_error = ("verification incomplete: a check could not run; will retry" if e.status == "failed"
+                            else "verification incomplete: a check kept failing; the job was parked")
+        else:
+            s.last_error = "monitoring job failed; will retry" if e.status == "failed" else "monitoring job parked after repeated failures"
     except Exception:  # noqa: BLE001
         pass
     db.commit()
@@ -152,6 +172,16 @@ def run_once(db: Session, worker_id: Optional[str] = None, limit: int = BATCH_SI
             out["done"] += 1
             out["findings"] += len(new)
             by_society.setdefault(e.society_id, []).extend(new)
+        except DetectorFailure as exc:
+            # Verification was incomplete: a rule did not run. Keep what the other rules found (and the audit row that says
+            # so), announce those findings, and fail the event so it is retried with back-off, then parked as dead.
+            logger.warning("[accounts-agent] event %s not fully verified: %s", eid, ", ".join(exc.failed))
+            db.commit()
+            if exc.new:
+                by_society.setdefault(e.society_id, []).extend(exc.new)
+            _fail(db, eid, exc)
+            out["failed"] += 1
+            out["findings"] += len(exc.new)
         except Exception as exc:  # noqa: BLE001
             logger.warning("[accounts-agent] event %s failed: %s", eid, type(exc).__name__)
             _fail(db, eid, exc)
@@ -188,31 +218,58 @@ def drain(db: Session, worker_id: Optional[str] = None, limit: int = BATCH_SIZE,
 
 
 SCAN_EVERY = timedelta(hours=24)
+SCAN_MAX_PARTIAL = 6          # consecutive incomplete scans before the retries are parked until the next day
+
+
+def scan_attempts(db: Session, society_id: UUID):
+    """(last complete scan time, [times of the incomplete scans since it, newest first])."""
+    from app.modules.accounts_agent.legal.compliance import SCAN_COMPLETE, SCAN_PARTIAL
+    from app.modules.accounts_agent.models.agent import AgentAuditLog
+    ok = (db.query(AgentAuditLog.created_at).filter(AgentAuditLog.society_id == society_id, AgentAuditLog.action == SCAN_COMPLETE)
+          .order_by(AgentAuditLog.created_at.desc()).first())
+    last_ok = ok[0] if ok else None
+    q = db.query(AgentAuditLog.created_at).filter(AgentAuditLog.society_id == society_id, AgentAuditLog.action == SCAN_PARTIAL)
+    if last_ok:
+        q = q.filter(AgentAuditLog.created_at > last_ok)
+    return last_ok, [r[0] for r in q.order_by(AgentAuditLog.created_at.desc()).all()]
 
 
 def scan_due(db: Session, limit: int = 20) -> int:
     """The daily society-wide compliance scan (Engine B). One society at a time, each in its own transaction, so a
-    failure in one society never affects another and no society's data is read for another."""
+    failure in one society never affects another and no society's data is read for another.
+
+    A scan in which a check failed is PARTIAL: it keeps every existing finding, tells the administrators, and is retried
+    at the next pass (hourly). After SCAN_MAX_PARTIAL incomplete scans in a row it is parked until the next day (the
+    scan-level dead letter) and the administrators are told again."""
     from app.modules.accounts_agent.legal import compliance
-    from app.modules.accounts_agent.models.agent import AgentAuditLog, AgentSettings
+    from app.modules.accounts_agent.models.agent import AgentSettings
     cutoff = datetime.utcnow() - SCAN_EVERY
     done = 0
     for (sid,) in db.query(AgentSettings.society_id).filter(AgentSettings.monitoring_enabled == True).all():  # noqa: E712
         if done >= limit:
             break
-        last = (db.query(AgentAuditLog.created_at).filter(AgentAuditLog.society_id == sid, AgentAuditLog.action == "compliance_scan")
-                .order_by(AgentAuditLog.created_at.desc()).first())
-        if last and last[0] > cutoff:
+        last_ok, partials = scan_attempts(db, sid)
+        if last_ok and last_ok > cutoff:
             continue
+        if len(partials) >= SCAN_MAX_PARTIAL and partials[0] > cutoff:
+            continue                                      # parked: failed repeatedly; try again tomorrow
         try:
             out = compliance.run_scan(db, sid)
             created = out.pop("_created")
             db.commit()
             done += 1
-            notify.notify_findings(db, sid, created)
         except Exception:  # noqa: BLE001
             db.rollback()
             logger.exception("[accounts-agent] compliance scan failed society=%s", sid)
+            continue
+        # The scan is committed. A notification problem is not a failed scan (P1-12): log it as what it is.
+        try:
+            if out["status"] == "partial":
+                notify.notify_scan_incomplete(db, sid, out["failed_checks"], parked=len(partials) + 1 >= SCAN_MAX_PARTIAL)
+            notify.notify_findings(db, sid, created)
+        except Exception:  # noqa: BLE001
+            db.rollback()
+            logger.exception("[accounts-agent] compliance scan completed but notifying failed society=%s", sid)
     return done
 
 
@@ -256,6 +313,7 @@ def main(argv=None) -> int:
     while not stop["flag"]:
         db = get_session_factory()()
         try:
+            beat(db, worker_id)
             if args.once:
                 counts = drain(db, worker_id)
                 logger.info("[accounts-agent] drained: %s", counts)

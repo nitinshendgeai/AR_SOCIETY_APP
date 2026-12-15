@@ -10,7 +10,10 @@ from tests.billing.test_maintenance_billing import _rig
 from tests.conftest import make_user
 
 A = "/api/v1/accounts"
-TODAY = local_today(zone(None))     # the society's own date (the report ages dues against it), not the server's
+def _today():
+    """The society's own date (the report ages dues against it), not the server's. Read when a test runs, NOT when the module
+    is imported: a suite that is collected before midnight and runs after it must not compare against yesterday."""
+    return local_today(zone(None))
 
 
 def test_buckets_are_days_past_the_due_date():
@@ -22,7 +25,7 @@ def test_receivable_ages_each_flats_dues_with_the_bills_behind(client, db):
     society, flat1, flat2, manager, _res = _two_cycles(client, db, "os1")
     h, sid = manager["headers"], str(society.id)
     rep = client.get(f"{A}/outstanding/{sid}", params={"kind": "receivable"}, headers=h).json()
-    assert rep["kind"] == "receivable" and rep["as_of"] == TODAY.isoformat()
+    assert rep["kind"] == "receivable" and rep["as_of"] == _today().isoformat()
     t = rep["totals"]
     assert t["parties"] == 2 and t["bills"] == 4 and t["outstanding"] == "10000.00" and t["overdue"] == "5000.00"
     assert t["buckets"] == {"not_due": "5000.00", "d1_30": "0.00", "d31_60": "2500.00", "d61_90": "0.00",
@@ -32,7 +35,7 @@ def test_receivable_ages_each_flats_dues_with_the_bills_behind(client, db):
     assert p1["sub"] == "Asha Rao" and p1["total"] == "5000.00" and p1["bill_count"] == 2
     assert p1["buckets"]["over_90"] == "2500.00" and p1["buckets"]["not_due"] == "2500.00"
     assert p1["days_overdue"] == 200
-    assert p1["oldest_due_date"] == (TODAY - timedelta(days=200)).isoformat()
+    assert p1["oldest_due_date"] == (_today() - timedelta(days=200)).isoformat()
     oldest = p1["bills"][0]
     assert oldest["bucket"] == "over_90" and oldest["days_overdue"] == 200 and oldest["outstanding"] == "2500.00"
     p2 = next(p for p in rep["parties"] if p["key"] == str(flat2.id))
@@ -67,16 +70,16 @@ def test_payable_ages_unpaid_vendor_bills_by_due_date(client, db):
     admin = make_user(db, "admin@os3.com", role="Society Admin")
     shield = _vendor(client, admin, sid, "Shield Security")
     lift = _vendor(client, admin, sid, "Lift Care")
-    _bill(client, h, sid, shield, "SS/1", "10000", TODAY - timedelta(days=120), TODAY - timedelta(days=100))
-    part = _bill(client, h, sid, shield, "SS/2", "8000", TODAY - timedelta(days=50), TODAY - timedelta(days=45))
+    _bill(client, h, sid, shield, "SS/1", "10000", _today() - timedelta(days=120), _today() - timedelta(days=100))
+    part = _bill(client, h, sid, shield, "SS/2", "8000", _today() - timedelta(days=50), _today() - timedelta(days=45))
     assert client.post(f"/api/v1/vendors/invoices/{part['id']}/payments", json={
-        "amount": "3000", "paid_date": (TODAY - timedelta(days=10)).isoformat(), "payment_mode": "neft",
+        "amount": "3000", "paid_date": (_today() - timedelta(days=10)).isoformat(), "payment_mode": "neft",
         "payment_ref": "U1"}, headers=h).status_code == 200
-    _bill(client, h, sid, lift, "LC/1", "5000", TODAY - timedelta(days=5), TODAY + timedelta(days=25))
-    _bill(client, h, sid, lift, "LC/2", "700", TODAY - timedelta(days=20))                 # no credit period given
-    paid = _bill(client, h, sid, lift, "LC/3", "900", TODAY - timedelta(days=60), TODAY - timedelta(days=50))
+    _bill(client, h, sid, lift, "LC/1", "5000", _today() - timedelta(days=5), _today() + timedelta(days=25))
+    _bill(client, h, sid, lift, "LC/2", "700", _today() - timedelta(days=20))                 # no credit period given
+    paid = _bill(client, h, sid, lift, "LC/3", "900", _today() - timedelta(days=60), _today() - timedelta(days=50))
     assert client.post(f"/api/v1/vendors/invoices/{paid['id']}/payments", json={
-        "amount": "900", "paid_date": (TODAY - timedelta(days=40)).isoformat(), "payment_mode": "neft",
+        "amount": "900", "paid_date": (_today() - timedelta(days=40)).isoformat(), "payment_mode": "neft",
         "payment_ref": "U2"}, headers=h).status_code == 200
 
     rep = client.get(f"{A}/outstanding/{sid}", params={"kind": "payable"}, headers=h).json()
@@ -91,7 +94,7 @@ def test_payable_ages_unpaid_vendor_bills_by_due_date(client, db):
     assert sh["total"] == "15000.00" and sh["days_overdue"] == 100 and sh["bill_count"] == 2
     assert {b["ref"]: b["outstanding"] for b in sh["bills"]} == {"SS/1": "10000.00", "SS/2": "5000.00"}
     lc2 = next(b for p in rep["parties"] for b in p["bills"] if b["ref"] == "LC/2")
-    assert lc2["no_due_date"] and lc2["due_date"] == (TODAY - timedelta(days=20)).isoformat()
+    assert lc2["no_due_date"] and lc2["due_date"] == (_today() - timedelta(days=20)).isoformat()
     assert lc2["bucket"] == "d1_30"
 
 

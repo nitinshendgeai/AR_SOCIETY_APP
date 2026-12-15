@@ -18,6 +18,7 @@ from uuid import UUID
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.models.audit_log import AuditAction
 from app.models.user import User
 from app.modules.accounts.models.accounts import Voucher
 from app.modules.accounts.services.accounts_service import AccountsService
@@ -26,6 +27,7 @@ from app.modules.accounts_agent.services import audit, engine
 from app.modules.accounts_agent.services.context import money, state_fingerprint
 
 logger = logging.getLogger(__name__)
+DUPLICATE_ACTIONS = ("cancel_voucher", "reverse_voucher")
 DUPLICATE_RULES = ("R-DUP-01", "R-DUP-02", "R-DUP-03", "R-DUP-04")
 MAPPING_RULES = ("S-MAP-01",)
 
@@ -138,6 +140,19 @@ def create_proposal(db: Session, society_id: UUID, finding_id: UUID, user: Optio
         text = (f"{v.voucher_number} was posted automatically from '{v.source_type}'. Editing a generated voucher would only be "
                 f"overwritten or lose the link to its source. The underlying {v.source_type} (or the posting/ledger mapping that "
                 "produced it) should be corrected, then re-posted. Approving records that the review is done; it changes no books.")
+    elif f.rule_code in DUPLICATE_RULES and svc.is_closed(v.society_id, v.voucher_date):
+        # P1-09: a closed year is never edited. The way out the books already have (AccountsService.reverse) is a mirror
+        # voucher in the open year; the original stays in its year. Approved like any other correction.
+        svc._assert_manual(v, "reverse")
+        if v.reversed_at:
+            raise HTTPException(409, "This voucher has already been reversed; nothing to correct")
+        action, executable = "reverse_voucher", True
+        after = {**before, "reversed_in_open_year": True}
+        impact = _impact(before_lines, [])
+        title = f"Reverse duplicate {v.voucher_number} (closed year)"
+        text = (f"{v.voucher_number} duplicates another voucher but its financial year ({v.fiscal_year}) is closed, so it cannot be "
+                "cancelled. Approving posts its exact mirror image as a journal in the open year; the original stays in "
+                "the closed year's books.")
     elif f.rule_code in DUPLICATE_RULES:
         svc._assert_manual(v, "cancel")
         action, executable = "cancel_voucher", True
@@ -272,7 +287,7 @@ def reject_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: User
     return p
 
 
-EXECUTABLE_ACTIONS = ("cancel_voucher", "edit_voucher")
+EXECUTABLE_ACTIONS = ("cancel_voucher", "reverse_voucher", "edit_voucher")
 
 
 def other_approvers(db: Session, society_id: UUID, proposer_id) -> List[UUID]:
@@ -281,11 +296,37 @@ def other_approvers(db: Session, society_id: UUID, proposer_id) -> List[UUID]:
     return [u for u in notify.recipients(db, society_id) if u != proposer_id]
 
 
+def _assert_not_voucher_maker(db: Session, society_id: UUID, p: AgentProposal, user: User) -> None:
+    """AA-09 / P1-10: for a correction the agent prepared (no human proposer), or one another person proposed, the person who made, submitted, approved or last
+    edited the voucher must not be the one who approves its correction. Refused and audited; nothing is changed."""
+    v = engine.load_voucher(db, society_id, p.voucher_id) if p.voucher_id else None
+    if v is None:
+        return
+    if user.id not in {v.created_by, v.submitted_by, v.approved_by, v.edited_by}:
+        return
+    others = [u for u in other_approvers(db, society_id, user.id)]
+    audit.record(db, society_id, "proposal_self_approval_refused", "proposal", p.id, user.id,
+                 {"action": p.action_type, "reason": "approver_is_voucher_maker", "other_approvers": len(others)})
+    db.commit()
+    if not others:
+        raise HTTPException(403, "Maker–checker: you made or approved this voucher, so someone else must approve its "
+                                 "correction, and this society has no other active administrator or committee member who "
+                                 "can. Add one (Administration › Users & roles). Nothing was changed.")
+    raise HTTPException(403, "Maker–checker: you made or approved this voucher, so another administrator or committee "
+                             "member must approve its correction. Nothing was changed.")
+
+
 def assert_maker_checker(db: Session, society_id: UUID, p: AgentProposal, user: User) -> None:
     """Maker–checker (D-09 of the functional audit): a correction that changes the books must be approved by a
     different authorised person than the one who proposed it. There is no single-user bypass; a society with no
     second authorised person is told so plainly. The refusal is audited and nothing is changed."""
-    if p.action_type not in EXECUTABLE_ACTIONS or p.created_by is None or p.created_by != user.id:
+    if p.action_type not in EXECUTABLE_ACTIONS:
+        return
+    if p.created_by is None:
+        _assert_not_voucher_maker(db, society_id, p, user)      # agent-prepared: the voucher's own maker cannot approve
+        return
+    if p.created_by != user.id:
+        _assert_not_voucher_maker(db, society_id, p, user)      # P1-10: a human-proposed correction is checked the same way
         return
     others = other_approvers(db, society_id, p.created_by)
     audit.record(db, society_id, "proposal_self_approval_refused", "proposal", p.id, user.id,
@@ -322,7 +363,11 @@ def approve_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: Use
         db.commit()
         raise HTTPException(409, "The voucher has changed since this proposal was made. Nothing was applied — ask the "
                                  "agent to re-check it.")
-    if p.action_type == "cancel_voucher" and finding is not None and not _duplicate_still_holds(db, v, finding):
+    if p.action_type in DUPLICATE_ACTIONS and finding is not None:
+        holds = _duplicate_still_holds(db, v, finding)
+        if holds is None:                          # the re-check could not run: decide NOTHING (P1-02)
+            _refuse_unverified(db, society_id, p, finding, user)
+    if p.action_type in DUPLICATE_ACTIONS and finding is not None and holds is False:
         p.status, p.decided_by, p.decided_at = "STALE", user.id, datetime.utcnow()
         p.decision_note = "The other copy is no longer live (already cancelled), so this voucher is not a duplicate; it was not cancelled."
         finding.status, finding.resolved_at = "RESOLVED", datetime.utcnow()
@@ -349,6 +394,16 @@ def approve_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: Use
                       "voucher": v.voucher_number})
         if p.action_type == "cancel_voucher":
             svc.cancel_manual_voucher(v.id, reason, user)
+        elif p.action_type == "reverse_voucher":
+            svc._assert_manual(v, "reverse")
+            if v.reversed_at or not svc.is_closed(v.society_id, v.voucher_date):
+                raise HTTPException(409, "The voucher is no longer in a closed year, or was already reversed. Ask the agent to "
+                                         "re-check it.")
+            reversal = svc.reverse(v, reason, user)
+            svc._audit(AuditAction.UPDATE, v, user, None,
+                       new_values={"reversed": True, "reason": reason, "number": v.voucher_number,
+                                   "reversal": reversal.voucher_number})
+            db.commit()
         elif p.action_type == "edit_voucher":
             lines = p.after_values["lines"]
             svc.update_manual_voucher(v.id, {
@@ -375,11 +430,25 @@ def approve_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: Use
     return p
 
 
-def _duplicate_still_holds(db: Session, v: Voucher, finding: AgentFinding) -> bool:
+def _duplicate_still_holds(db: Session, v: Voucher, finding: AgentFinding) -> Optional[bool]:
     """Re-run the checks on the voucher now: is the duplicate this proposal would remove still detected? Guards against
-    the worker not yet having processed the twin's cancellation."""
-    live = {d.dedupe_key(v.id) for d in engine.analyse(db, v, "voucher.edited")}
-    return finding.dedupe_key in live
+    the worker not yet having processed the twin's cancellation. True / False when the check ran completely; **None**
+    when a rule could not run — "unknown" is never turned into "no longer a duplicate" (P1-02)."""
+    result = engine.analyse(db, v, "voucher.edited")
+    if not result.complete:
+        return None
+    return finding.dedupe_key in {d.dedupe_key(v.id) for d in result}
+
+
+def _refuse_unverified(db: Session, society_id: UUID, p: AgentProposal, finding: AgentFinding, user: User) -> None:
+    """The agent could not re-verify before a correction. The proposal stays PENDING and the finding stays open; the
+    attempt is audited; nothing is applied. The approver is told to try again."""
+    audit.record(db, society_id, "verification_failed", "proposal", p.id, user.id,
+                 {"stage": "before_approval", "finding": str(finding.id), "action": p.action_type})
+    db.commit()
+    raise HTTPException(503, "The agent could not re-check this voucher just now (one of its checks failed), so nothing was "
+                             "applied and the proposal is still waiting. Please try again in a few minutes; if it keeps "
+                             "happening, ask an administrator to check the monitoring status.")
 
 
 def _verify(db: Session, society_id: UUID, p: AgentProposal, finding: Optional[AgentFinding], user: User) -> None:
@@ -389,13 +458,22 @@ def _verify(db: Session, society_id: UUID, p: AgentProposal, finding: Optional[A
         v = engine.load_voucher(db, society_id, p.voucher_id)
         if v is None:
             return
-        drafts = [] if v.is_cancelled else engine.analyse(db, v, "voucher.edited")
+        result = [] if (v.is_cancelled or v.reversed_at) else engine.analyse(db, v, "voucher.edited")
+        incomplete = not getattr(result, "complete", True)            # a rule could not run: no verdict (P1-02)
+        drafts = result
         remaining = sorted({d.rule_code for d in drafts})
-        fixed = finding is not None and finding.dedupe_key not in {d.dedupe_key(v.id) for d in drafts}
-        p.result = {"executed": True, "voucher_cancelled": bool(v.is_cancelled), "approval_status": v.approval_status,
-                    "verification": {"finding_cleared": fixed, "remaining_rules": remaining,
-                                     "note": ("Re-checked: the issue is no longer detected." if fixed
-                                              else "Re-checked: the issue is still detected; review it.")}}
+        fixed = (finding is not None and not incomplete
+                 and finding.dedupe_key not in {d.dedupe_key(v.id) for d in drafts})
+        verification = {"finding_cleared": fixed, "remaining_rules": remaining,
+                        "note": ("Re-checked: the issue is no longer detected." if fixed
+                                 else "Re-checked: the issue is still detected; review it.")}
+        if incomplete:
+            verification = {"finding_cleared": None, "verification_incomplete": True, "failed_checks": list(result.failed),
+                            "remaining_rules": remaining,
+                            "note": "The correction was applied, but the agent could not complete its re-check; the finding "
+                                    "is left open for review."}
+        p.result = {"executed": True, "voucher_cancelled": bool(v.is_cancelled), "voucher_reversed": bool(v.reversed_at), "approval_status": v.approval_status,
+                    "verification": verification}
         if finding is not None:
             f = db.get(AgentFinding, finding.id)
             if fixed:
@@ -403,7 +481,8 @@ def _verify(db: Session, society_id: UUID, p: AgentProposal, finding: Optional[A
                 f.resolution_note = f"Corrected through approved proposal: {p.title}"
             else:
                 f.status = "APPROVED"
-        audit.record(db, society_id, "proposal_verified", "proposal", p.id, None, p.result["verification"])
+        audit.record(db, society_id, "proposal_verification_incomplete" if incomplete else "proposal_verified", "proposal", p.id,
+                     None, p.result["verification"])
         db.commit()
         from app.modules.accounts_agent.services import notify
         notify.notify_proposal_decided(db, society_id, p, "approved", user.id)

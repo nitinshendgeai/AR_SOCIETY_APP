@@ -25,7 +25,40 @@ SOURCE_MODELS = {
     "online_payment": ("app.modules.billing.models.billing", "OnlinePaymentSubmission"),
     "vendor_invoice": ("app.modules.vendor.models.vendor", "VendorInvoice"),
     "vendor_payment": ("app.modules.vendor.models.vendor", "VendorPaymentTransaction"),
+    "share_issue": ("app.modules.shares.models.shares", "ShareCertificate"),
+    "share_refund": ("app.modules.shares.models.shares", "ShareCertificate"),
+    "payroll_run": ("app.modules.payroll.models.payroll", "PayrollRun"),
+    "staff_advance": ("app.modules.payroll.models.payroll", "StaffAdvance"),
+    "staff_advance_waiver": ("app.modules.payroll.models.payroll", "StaffAdvance"),
+    "fd_principal": ("app.modules.fd_register.models.fd", "FixedDeposit"),
+    "fd_interest": ("app.modules.fd_register.models.fd", "FdInterest"),
+    "fd_close": ("app.modules.fd_register.models.fd", "FixedDeposit"),
+    # Phase 3 (P1-05): the other types the app posts that carry a source id. Each source row has its own society_id.
+    "payroll_payment": ("app.modules.payroll.models.payroll", "Payslip"),    # Phase 5: new vouchers carry a payslip id
+    "advance_allocation": ("app.modules.billing.models.billing", "PaymentAllocation"),
+    "amenity_deposit": ("app.modules.amenity.models.amenity", "AmenityBooking"),
+    "amenity_deposit_refund": ("app.modules.amenity.models.amenity", "AmenityBooking"),
+    "developer_advance_opening": ("app.modules.developer_advance.models.developer_advance", "DeveloperAdvanceBatch"),
+    "developer_advance_adjustment": ("app.modules.developer_advance.models.developer_advance", "DeveloperAdvanceAdjustment"),
+    "developer_recovery": ("app.modules.developer_advance.models.developer_advance", "DeveloperRecovery"),
+    "developer_recovery_allocation": ("app.modules.developer_advance.models.developer_advance", "DeveloperRecovery"),
+    "developer_settlement": ("app.modules.developer_advance.models.developer_advance", "DeveloperRecovery"),
 }
+
+# Source types deliberately NOT looked up, and why (documented in docs/audits/ACCOUNTS_AGENT_PHASE3_*.md):
+#  - payroll_payment: vouchers posted before Phase 5 have a uuid5 of the paid payslips, not a row id (see LEGACY_ID_SOURCES).
+#  - developer_advance_reversal: reuses the original voucher's source id, whatever its type (R-REV-* covers it).
+#  - amenity_booking / amenity_booking_extra / parking_violation: reach the books through a maintenance bill, never as a
+#    voucher of their own (MEMBER_VOUCHER_SOURCES lists them for the member filter only).
+UNVERIFIABLE_SOURCES = ("payroll_payment", "developer_advance_reversal")
+# Types whose OLDER vouchers carry a non-row id (payroll_payment: uuid5 of the batch, before Phase 5). A source that is not
+# found is not reported for them (it may be such an id); a source that IS found is still checked for its society.
+LEGACY_ID_SOURCES = ("payroll_payment",)
+
+# Control ledgers that legitimately carry a flat tag (sub-ledger per flat). Members' Dues is the one that REQUIRES it.
+# Advance Maintenance: an unapplied online payment and its later set-off (billing/allocations). Developer advance: the
+# recoverable and resident-liability controls (developer_advance/services/ledger.py). Phase 3 (P1-04).
+FLAT_TAGGED_KEYS = ("members_dues", "advance_maintenance", "developer_advance_recoverable", "resident_advance_liability")
 
 
 def check_balance(c: Ctx) -> List[Draft]:
@@ -134,11 +167,11 @@ def check_subledgers(c: Ctx) -> List[Draft]:
                              f"Line {e.line_no} of {v.voucher_number} is on Members' Dues but names no flat, so the member "
                              "sub-ledger cannot be updated.", "Every Members' Dues line carries a flat", "No flat",
                              "Tag the line with the correct flat.", {"line_no": e.line_no}, subject=f"line{e.line_no}"))
-        if e.flat_id and key != "members_dues":
+        if e.flat_id and key not in FLAT_TAGGED_KEYS:
             out.append(Draft("R-SUB-02", "sub_ledger", CONFIRMED, "MEDIUM", 0.95, "Flat tagged on the wrong ledger",
                              f"Line {e.line_no} of {v.voucher_number} carries a flat but is on '{m.get('name')}', not Members' Dues.",
-                             "Flats are tagged only on Members' Dues", f"Flat on '{m.get('name')}'",
-                             "Remove the flat or move the line to Members' Dues.", {"line_no": e.line_no},
+                             "Flats are tagged only on the member ledgers (Members' Dues, Advance Maintenance, developer advance)", f"Flat on '{m.get('name')}'",
+                             "Remove the flat or move the line to a member ledger.", {"line_no": e.line_no},
                              subject=f"line{e.line_no}"))
         if e.flat_id and e.flat_id not in good_flats:
             out.append(Draft("R-SUB-03", "sub_ledger", CONFIRMED, "CRITICAL", 1.0, "Flat belongs to another society",
@@ -151,6 +184,16 @@ def check_subledgers(c: Ctx) -> List[Draft]:
                              "Vendors are tagged only on Sundry Creditors", f"Vendor on '{m.get('name')}'",
                              "Remove the vendor tag or move the line to Sundry Creditors.", {"line_no": e.line_no},
                              subject=f"vendor{e.line_no}"))
+    if not v.reversal_of_id:        # a reversal mirrors its original; R-REV-03 judges it
+        for e in c.entries:
+            if (c.meta.get(e.account_id, {}).get("system_key") == "sundry_creditors" and not e.vendor_id
+                    and not v.vendor_id and (money(e.debit) or money(e.credit))):
+                out.append(Draft("R-SUB-05", "vendor_mapping", SUSPECTED, "MEDIUM", 0.8, "Sundry Creditors line without a vendor",
+                                 f"Line {e.line_no} of {v.voucher_number} is on Sundry Creditors but names no vendor, so the "
+                                 "vendor sub-ledger and the payables ageing cannot include it.",
+                                 "Every Sundry Creditors line names a vendor", "No vendor",
+                                 "Tag the line with the vendor it belongs to.", {"line_no": e.line_no},
+                                 subject=f"creditor{e.line_no}"))
     for vid in vendor_ids:
         vendor = vendors.get(vid)
         if vendor is None or vendor.society_id != v.society_id:
@@ -201,7 +244,9 @@ def check_integrity(c: Ctx) -> List[Draft]:
         mod, cls = SOURCE_MODELS[v.source_type]
         model = getattr(importlib.import_module(mod), cls)
         src = c.db.query(model).filter(model.id == v.source_id).first()
-        if src is None:
+        if src is None and v.source_type in LEGACY_ID_SOURCES:
+            pass
+        elif src is None:
             out.append(Draft("R-SRC-02", "integrity", CONFIRMED, "MEDIUM", 0.9, "Source document not found",
                              f"{v.voucher_number} was posted from {v.source_type} {v.source_id}, which no longer exists.",
                              "An existing source document", "Missing source", "Check whether the source was removed in error.",
@@ -424,6 +469,9 @@ def check_large_expense_limited_history(c: Ctx) -> List[Draft]:
 
 from app.modules.accounts_agent.services.bill_checks import check_bill_consistency, check_bill_posting  # noqa: E402
 
+from app.modules.accounts_agent.services.byelaw_checks import CHECKS as _BYELAW_CHECKS  # noqa: E402
+from app.modules.accounts_agent.services.phase2_checks import CHECKS as _PHASE2_CHECKS  # noqa: E402
+
 DETERMINISTIC = (check_balance, check_accounts, check_type_rules, check_subledgers, check_integrity, check_reversal,
                  check_journal, check_duplicates, check_bill_posting, check_bill_consistency,
-                 check_large_expense_limited_history)
+                 check_large_expense_limited_history) + tuple(_PHASE2_CHECKS) + tuple(_BYELAW_CHECKS)
