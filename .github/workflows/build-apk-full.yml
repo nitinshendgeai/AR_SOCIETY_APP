@@ -1,11 +1,8 @@
 name: Build Android APK (full edition)
 
-# Manual only (plus pushes to the branch that introduced it). The field-edition APK is still built on every push to main
-# by build-apk.yml; this one is for managers, accountants and committee, and carries every screen.
+# Manual only (Actions -> Run workflow). The field-edition APK is still built on every push to main by build-apk.yml;
+# this one is for managers, accountants and committee, and carries every screen.
 on:
-  push:
-    branches:
-      - claude/full-edition-apk-17973593947824
   workflow_dispatch:
 
 # Least privilege: this job only reads the repository. (It was missing, so the token took the repository default.)
