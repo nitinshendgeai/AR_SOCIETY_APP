@@ -73,6 +73,48 @@ def set_sqlite_pragma(dbapi_connection, connection_record):
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
+# Test modules keep `TODAY = date.today()` as a constant, evaluated when pytest imports them. A run that starts before UTC
+# midnight and is still going after it would then compare against yesterday. Before each test, move every such constant
+# (a date, or an ISO date string) by however many days the clock has advanced since collection, and do the same for the
+# modules that imported it with `from … import TODAY`. A no-op on every run that does not cross midnight.
+from datetime import date as _date, timedelta as _timedelta
+
+_COLLECTED_ON = _date.today()
+_TODAY_AT_COLLECTION: dict = {}      # (module name, "TODAY") -> the value it had when first seen
+
+
+def _shift_today_constants(days: int) -> None:
+    for name, mod in list(sys.modules.items()):
+        if not name.startswith("tests.") or mod is None:
+            continue
+        cur = getattr(mod, "TODAY", None)
+        key = (name, "TODAY")
+        if key not in _TODAY_AT_COLLECTION:
+            if isinstance(cur, _date):
+                _TODAY_AT_COLLECTION[key] = cur
+            elif isinstance(cur, str) and len(cur) == 10 and cur[4] == "-":
+                try:
+                    _TODAY_AT_COLLECTION[key] = _date.fromisoformat(cur)
+                except ValueError:
+                    continue
+            else:
+                continue
+        base = _TODAY_AT_COLLECTION[key]
+        moved = base + _timedelta(days=days)
+        mod.TODAY = moved.isoformat() if isinstance(cur, str) else moved
+
+
+def pytest_collection_finish(session):
+    """Every test module is imported by now: remember the TODAY each one was collected with."""
+    _shift_today_constants(0)
+
+
+@pytest.fixture(autouse=True)
+def _keep_today_constants_current():
+    _shift_today_constants((_date.today() - _COLLECTED_ON).days)
+    yield
+
+
 @pytest.fixture(scope="session", autouse=True)
 def create_tables():
     import app.models  # noqa — register all models

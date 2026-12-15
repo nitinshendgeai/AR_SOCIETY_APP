@@ -7,12 +7,14 @@ from tests.billing.test_budget_suggestions import _rig
 from tests.conftest import make_society, make_user
 
 A = "/api/v1/accounts"
-TODAY = local_today(zone(None))     # the society's own date, not the server's
+def _today():
+    """The society's own date, read when a test runs, not when the file is imported (a run that crosses midnight IST)."""
+    return local_today(zone(None))
 
 
 def _month(back: int) -> date:
-    m = TODAY.month - 1 - back
-    return date(TODAY.year + m // 12, m % 12 + 1, 1)
+    m = _today().month - 1 - back
+    return date(_today().year + m // 12, m % 12 + 1, 1)
 
 
 def _member(db, email, role, society):
@@ -143,8 +145,8 @@ def test_the_day_falls_due_only_once_it_has_come(client, db):
     due = [d for d in _due(client, admin, society.id) if d["recurring_id"] == late_in_month["id"]]
     # day 31 is capped to the month's last day, so it is due only from then
     import calendar
-    last = calendar.monthrange(TODAY.year, TODAY.month)[1]
-    assert bool(due) == (TODAY.day >= last)
+    last = calendar.monthrange(_today().year, _today().month)[1]
+    assert bool(due) == (_today().day >= last)
 
 
 def test_paused_expenses_are_not_due_and_resume(client, db):
