@@ -1,0 +1,70 @@
+name: Build Android APK (full edition)
+
+# Manual only (Actions -> Run workflow). The field-edition APK is still built on every push to main by build-apk.yml;
+# this one is for managers, accountants and committee, and carries every screen.
+on:
+  workflow_dispatch:
+
+# Least privilege: this job only reads the repository. (It was missing, so the token took the repository default.)
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: "Build release APK (every screen - managers, accounts, committee and field roles)"
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: '17'
+          # Keep Gradle's downloads (Kotlin and Android plugins, libraries) between runs: without it every build
+          # fetched them all from Maven Central again, which answered 429 Too Many Requests and failed the build
+          # (bce8b372, 9 Dec). The key is the Gradle files under mobile/android.
+          cache: 'gradle'
+
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          channel: 'stable'
+          # Pinned: Flutter 3.50 needs Gradle 9.3.1+, this project is on 8.14.3, so an unpinned `stable` broke the
+          # Android build on 12 Nov. 3.47.9 is the version that last built it. Raise it together with the Gradle upgrade.
+          # (flutter-ci.yml analyzes and tests on 3.47.5, the same 3.47 line.)
+          flutter-version: '3.47.9'
+          cache: true
+
+      - name: Create .env from example
+        working-directory: mobile
+        run: cp .env.example .env
+
+      - name: Install dependencies
+        working-directory: mobile
+        run: flutter pub get
+
+      # The FULL edition: no APP_EDITION flag, so every screen and every role works, as on the web app (see
+      # mobile/lib/core/config/edition.dart). It has the same package id as the field APK, so install one or the other
+      # on a phone, not both (uninstall the other first). Debug-signed like the field APK; not for Play.
+      - name: Build release APK
+        working-directory: mobile
+        env:
+          # Passed through the environment rather than interpolated into the script text.
+          API_BASE_URL: ${{ vars.API_BASE_URL || 'https://arsocietyapp-production.up.railway.app/api/v1' }}
+        run: |
+          flutter build apk --release \
+            --dart-define=API_BASE_URL="$API_BASE_URL" \
+            --dart-define=APP_ENV=production
+
+      - name: Rename APK
+        working-directory: mobile
+        run: cp build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/DUXOS Society Full.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: DUXOS Society Full
+          path: mobile/build/app/outputs/flutter-apk/DUXOS Society Full.apk
+          retention-days: 14
