@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ar_society_app/core/config/edition.dart';
 import 'package:ar_society_app/core/navigation/app_menu.dart';
 import 'package:ar_society_app/core/navigation/route_access.dart';
+import 'package:ar_society_app/core/router/app_router.dart' show AppRoutes, userRoleHome;
 import 'package:ar_society_app/features/auth/domain/entities/user_entity.dart';
 
 UserEntity _user(List<String> roles) => UserEntity(
@@ -117,6 +118,44 @@ void main() {
 
     test('without the officer flag the guard is as before', () {
       expect(deny('/accounts/day-book', officer: false)?.location, '/office');
+    });
+  });
+
+  group('the web app and the full build are not touched by the officer rule', () {
+    const granted = {'accounts', 'defaulters', 'notices', 'complaints', 'visitors', 'users_roles', 'maintenance_billing'};
+
+    test('the menu is the same for every committee role and admin in the full build', () {
+      for (final role in ['Committee Treasurer', 'Committee Chairman', 'Committee Member', 'Society Admin', 'Manager']) {
+        expect(_codes(granted, _user([role]), field: false), granted, reason: role);
+      }
+    });
+
+    test('the route guard in the full build follows the grants only, officer or not', () {
+      for (final officer in [true, false]) {
+        for (final path in ['/accounts', '/accounts/vouchers/new', '/accounts/approvals', '/users', '/billing/maintenance']) {
+          expect(
+              routeDenial(path: path, home: '/admin', platformAdmin: false, granted: granted, fieldEdition: false, officerReports: officer),
+              isNull,
+              reason: path);
+        }
+        expect(
+            routeDenial(path: '/vendors/master', home: '/admin', platformAdmin: false, granted: granted, fieldEdition: false, officerReports: officer)
+                ?.location,
+            '/admin',
+            reason: 'not granted');
+      }
+    });
+
+    test('admins and officers keep their own dashboards', () {
+      expect(userRoleHome(_user(['Society Admin'])), AppRoutes.adminHome);
+      expect(userRoleHome(_user(['Committee Treasurer'])), AppRoutes.committeeHome);
+      expect(userRoleHome(_user(['Committee Treasurer', 'Resident'])), AppRoutes.committeeHome);
+    });
+
+    test('an admin gets no report screens from the officer rule in the field build either', () {
+      final admin = _user(['Society Admin']);
+      expect(_codes(granted, admin, field: true).contains('accounts'), isFalse);
+      expect(AppEdition.allowsUser(admin), isFalse);
     });
   });
 
