@@ -410,3 +410,17 @@ and 6 was added (an addition, not an assertion change).
 - Approved by: user, 2026-12-15 ("Yes, add the Download Excel button in this PR").
 - Hindi and Marathi texts are drafts needing native-speaker review (DD-008).
 - Affects: `registers_hub_screen.dart`, `maintenance_report_sheet.dart`, `registers_api.dart`, `translations.dart`, `more_registers_test.dart`
+
+## DD-034 — Committee officers get the society's reports in the Android (field) app (APPROVED 2026-12-16; implemented, awaiting CI)
+- Date: 2026-12-16
+- Phase: outside the numbered UI phases — an access change to the field edition, on a feature branch.
+- Decision: people whose role is Committee Chairman, Secretary or Treasurer may sign in to the field APK and, besides their usual field screens, open the report screens:
+  Financial Statements, Day Book, Cash & Bank Book, Members' Ledger, Registers (with the Maintenance & Financial Report), spend by maintenance element, Depreciation,
+  Defaulters and Advance Report (`AppEdition.officerReportPaths`). Voucher entry, approvals, the chart of accounts and every other web screen stay on the web app and bounce as before.
+  Committee Member, Society Admin and Manager stay web-only; an Admin or Manager role held on top of an officer role keeps the person on the web app.
+  An officer lands on the plain Home (the list of their screens), or on their flat's dashboard if they live in a flat, instead of the committee dashboard whose shortcuts are web screens.
+- Why: officers asked for reports on the phone; the server already grants these roles the Accounts forms, so only the field build's own limits stood in the way.
+- Alternatives considered: the full-edition APK for them (a second APK to hand out, every web screen); opening the whole `accounts` form code (also exposes entry screens); all four committee roles (not asked for).
+- Approved by: user, 2026-12-16 ("correct", to the written proposal).
+- Access is unchanged on the server: every request is still checked there. The app only decides what to show.
+- Affects: `edition.dart`, `route_access.dart`, `app_menu.dart`, `app_router.dart` (`userRoleHome`, redirect), `field_edition_test.dart`

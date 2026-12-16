@@ -137,6 +137,8 @@ const residentPaymentsLabel = 'Payments';
 List<AppMenuCategory> visibleMenuCategories(Set<String> grantedFormCodes, {UserEntity? user, bool? fieldEdition}) {
   final field = fieldEdition ?? AppEdition.isField;
   final allowed = field ? grantedFormCodes.intersection(AppEdition.fieldFormCodes) : grantedFormCodes;
+  // In the field build a committee officer (Chairman, Secretary, Treasurer) also keeps the report screens they are granted.
+  final officerReports = field && user != null && AppEdition.isOfficer(user);
   final visible = appMenuCategories
       // The society screens need a society; a platform admin has none, so they see only the console.
       .where((category) => user?.isPlatformAdmin != true || category.label == 'Platform')
@@ -144,7 +146,12 @@ List<AppMenuCategory> visibleMenuCategories(Set<String> grantedFormCodes, {UserE
             category.label,
             category.icon,
             category.items
-                .where((item) => allowed.contains(item.formCode))
+                .where((item) =>
+                    allowed.contains(item.formCode) ||
+                    (officerReports &&
+                        grantedFormCodes.contains(item.formCode) &&
+                        item.route != null &&
+                        AppEdition.isOfficerReportPath(item.route!)))
                 // A flat's own screens are for people who live in a flat, whatever the grants say.
                 .where((item) => user == null || user.hasFlat || !flatOnlyFormCodes.contains(item.formCode))
                 .map((item) => _resolveFor(item, user))
