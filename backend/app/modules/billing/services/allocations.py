@@ -29,6 +29,7 @@ from uuid import UUID
 from sqlalchemy.orm import Session
 
 from app.models.user import User
+from app.modules.billing.services.bill_locks import lock_bills
 from app.modules.billing.models.billing import (
     BillStatus, DueTracker, MaintenanceBill, OnlinePaymentSubmission, PaymentAllocation, ReconciliationStatus,
 )
@@ -74,6 +75,15 @@ class PaymentAllocator:
                 .order_by(MaintenanceBill.due_date, MaintenanceBill.bill_date, MaintenanceBill.created_at)
                 .all())
 
+    def _locked_open_bills(self, flat_id: UUID) -> List[MaintenanceBill]:
+        """The flat's open bills with their rows locked and read as committed. Which bills are open can change while
+        waiting for the locks (one is paid, one is cancelled), so the list is made again once they are held; a bill that
+        has become open in the meantime is locked too before it is used."""
+        lock_bills(self.db, [b.id for b in self.open_bills(flat_id)])
+        bills = self.open_bills(flat_id)
+        lock_bills(self.db, [b.id for b in bills])
+        return self.open_bills(flat_id)
+
     def credits(self, flat_id: UUID) -> List[OnlinePaymentSubmission]:
         """The flat's payments with money not yet set off, oldest first."""
         subs = (self.db.query(OnlinePaymentSubmission)
@@ -105,7 +115,9 @@ class PaymentAllocator:
 
     def allocate(self, sub: OnlinePaymentSubmission, bill: MaintenanceBill, amount: Decimal,
                  user: Optional[User]) -> PaymentAllocation:
-        """Set `amount` of `sub` off against `bill` (validated by the caller)."""
+        """Set `amount` of `sub` off against `bill` (validated by the caller, who has locked the bill; locking it again
+        here is free and makes sure no caller changes a bill's paid state on values another request has since replaced)."""
+        bill = lock_bills(self.db, [bill.id]).get(bill.id, bill)
         # Both sides are set as objects, not only as ids: the accounting posting that follows reads alloc.bill, and
         # an allocation that has not been loaded back has no bill (the transfer from the member's advance was then
         # silently skipped).
@@ -121,7 +133,7 @@ class PaymentAllocator:
         """Set the flat's unapplied payments off against its open bills,
         oldest payment against oldest bill. Flushed, not committed."""
         made: List[PaymentAllocation] = []
-        bills = self.open_bills(flat_id)
+        bills = self._locked_open_bills(flat_id)
         if bills:
             for sub in self.credits(flat_id):
                 left = unapplied(sub)
@@ -161,6 +173,11 @@ class PaymentAllocator:
 
     def _release(self, allocations: Iterable[PaymentAllocation], reason: str, user: Optional[User]) -> List[UUID]:
         flats = []
+        allocations = list(allocations)
+        lock_bills(self.db, [a.bill_id for a in allocations])       # before anything is read or changed
+        if allocations:                                             # and read again: another request may have released one
+            self.db.query(PaymentAllocation).filter(PaymentAllocation.id.in_([a.id for a in allocations])) \
+                .populate_existing().all()
         for a in allocations:
             if not a.is_live:
                 continue
