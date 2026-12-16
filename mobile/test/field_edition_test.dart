@@ -34,6 +34,16 @@ void main() {
       }
     });
 
+    test('the committee officers (Chairman, Secretary, Treasurer) may sign in, with or without a flat', () {
+      for (final role in ['Committee Chairman', 'Committee Secretary', 'Committee Treasurer']) {
+        expect(AppEdition.allowsUser(_user([role])), isTrue, reason: role);
+        expect(AppEdition.allowsUser(_user([role, 'Resident'])), isTrue, reason: '$role + Resident');
+        // an Admin or Manager role on top still keeps them on the web app
+        expect(AppEdition.allowsUser(_user([role, 'Society Admin'])), isFalse, reason: '$role + Society Admin');
+        expect(AppEdition.allowsUser(_user([role, 'Manager'])), isFalse, reason: '$role + Manager');
+      }
+    });
+
     test('web-only roles are turned away, even when they also hold a field role', () {
       for (final role in ['Society Admin', 'Committee Member', 'Manager', 'Platform Admin']) {
         expect(AppEdition.allowsUser(_user([role])), isFalse, reason: role);
@@ -58,6 +68,55 @@ void main() {
 
     test('the full build is unchanged', () {
       expect(_codes(_everything, u, field: false), _everything.difference(_noMenuEntry));
+    });
+  });
+
+  group('committee officers in the field build', () {
+    final officer = _user(['Committee Treasurer']);
+    const granted = {'accounts', 'defaulters', 'notices', 'complaints', 'visitors'};
+
+    test('the menu adds the report screens, and only those', () {
+      final routes = {
+        for (final c in visibleMenuCategories(granted, user: officer, fieldEdition: true))
+          for (final i in c.items) i.label: i.route,
+      };
+      for (final report in ['Day Book', 'Cash & Bank Book', "Members' Ledger", 'Financial Statements', 'Registers', 'Defaulters', 'Advance Report']) {
+        expect(routes.containsKey(report), isTrue, reason: report);
+      }
+      for (final entry in ['Accounts', 'Chart of Accounts', 'Approvals']) {
+        expect(routes.containsKey(entry), isFalse, reason: entry);
+      }
+    });
+
+    test('a person with no accounts grant gets no report screens', () {
+      final codes = _codes({'notices'}, officer, field: true);
+      expect(codes.contains('accounts'), isFalse);
+    });
+
+    test('other people in the field build still get no report screens', () {
+      final resident = _user(['Resident']);
+      final codes = _codes(granted, resident, field: true);
+      expect(codes.contains('accounts'), isFalse);
+      expect(codes.contains('defaulters'), isFalse);
+    });
+
+    RouteDenial? deny(String path, {bool officer = true}) => routeDenial(
+        path: path, home: '/office', platformAdmin: false, granted: _everything, fieldEdition: true, officerReports: officer);
+
+    test('the guard opens the reports but bounces entry screens', () {
+      for (final path in ['/accounts/statements', '/accounts/statements/balance-sheet', '/accounts/day-book', '/accounts/members',
+        '/accounts/registers', '/accounts/registers/cash-bank', '/accounts/depreciation', '/accounts/expenses/monthly',
+        '/billing/defaulters', '/billing/advance-report']) {
+        expect(deny(path), isNull, reason: path);
+      }
+      for (final path in ['/accounts', '/accounts/vouchers/new', '/accounts/chart', '/accounts/approvals', '/accounts/expense/new',
+        '/billing/maintenance', '/users', '/society-settings']) {
+        expect(deny(path)?.location, '/office', reason: path);
+      }
+    });
+
+    test('without the officer flag the guard is as before', () {
+      expect(deny('/accounts/day-book', officer: false)?.location, '/office');
     });
   });
 

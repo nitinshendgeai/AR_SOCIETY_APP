@@ -2,6 +2,13 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-16 (Committee officers in the Android app)
+
+### feat: Chairman, Secretary and Treasurer can sign in to the Android (field) app and open the society's reports
+- Reports only: Financial Statements, Day Book, Cash & Bank Book, Members' Ledger, Registers (incl. the Maintenance & Financial Report), spend by
+  element, Depreciation, Defaulters and Advance Report. Entry screens and the other web screens stay on the web app. Committee Member, Society Admin and
+  Manager are unchanged (web only). No backend change. (Flutter checks run in CI only; Flutter is not installed where this was written.)
+
 ## 2026-12-15 (Maintenance & Financial Report)
 
 ### feat: `GET /accounts/maintenance-financial-report/{society_id}` — the committee's Maintenance & Financial Report as Excel

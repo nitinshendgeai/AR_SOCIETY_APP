@@ -105,6 +105,7 @@ RouteDenial? routeDenial({
   required bool platformAdmin,
   required Set<String>? granted,
   bool? fieldEdition,
+  bool officerReports = false,
 }) {
   final p = _normalize(path);
   if (platformAdmin) return null;                          // the platform console has its own guards
@@ -113,7 +114,9 @@ RouteDenial? routeDenial({
   }
   final code = formCodeForPath(p);
   // The field (APK) build leaves management screens to the web app, whatever the person is granted.
-  if (code != null && (fieldEdition ?? AppEdition.isField) && !AppEdition.fieldFormCodes.contains(code)) {
+  // A committee officer ([officerReports]) also keeps the report screens.
+  if (code != null && (fieldEdition ?? AppEdition.isField) && !AppEdition.fieldFormCodes.contains(code) &&
+      !(officerReports && AppEdition.isOfficerReportPath(p))) {
     if (_normalize(home) == p || formCodeForPath(home) != null) return null;
     return RouteDenial(home, notify: true);
   }

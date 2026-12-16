@@ -1,3 +1,4 @@
+import 'package:ar_society_app/core/config/edition.dart';
 import 'package:ar_society_app/core/navigation/menu_hub_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/router/route_error_screen.dart';
@@ -522,6 +523,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             home: userRoleHome(user),
             platformAdmin: user.isPlatformAdmin,
             granted: grantsUserId == user.id ? grantedForms : null,
+            officerReports: AppEdition.isOfficer(user),
           );
           if (denial != null) {
             debugPrint('[ROUTE_REDIRECT] → no grant for $path, → ${denial.location}');
@@ -1340,6 +1342,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 String userRoleHome(UserEntity user) {
   if (user.isPlatformAdmin) return AppRoutes.platformHome;
   if (user.isAdmin) return AppRoutes.adminHome;
+  // In the field build the committee dashboard's shortcuts are web screens; an officer there gets the plain Home that
+  // lists exactly the screens the build gives them (their own flat's dashboard if they live in one).
+  if (user.isCommittee && AppEdition.isField && AppEdition.isOfficer(user)) {
+    return user.hasFlat ? AppRoutes.residentHome : AppRoutes.officeHome;
+  }
   if (user.isCommittee) return AppRoutes.committeeHome;
   final roles = user.roles;
   // Specific staff hierarchy roles — checked before generic contains() guards
