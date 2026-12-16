@@ -29,12 +29,21 @@ from app.modules.billing.models.billing import ChargeType, InvoiceLineItem, Main
 CONFIRMED = "confirmed_validation_failure"
 
 
-def expected_posting(db, bill: MaintenanceBill) -> tuple:
-    """(total debited to Members' Dues, {ledger key: net credit}) exactly as post_bill builds them."""
+def _line_key(posting: AccountPostings, society_id, li) -> str:
+    """The ledger a bill line is credited to: the one fixed on it, else what its type and element say today."""
+    stored = posting.stored_ledger(society_id, li)
+    if stored is not None:
+        return stored.system_key or f"ledger:{stored.id}"
+    return bill_line_ledger_key(li, posting._element_code(society_id, li.description))
+
+
+def expected_posting(db, bill: MaintenanceBill, as_now: Dict[str, object] = None) -> tuple:
+    """(total debited to Members' Dues, {ledger key: net credit}) exactly as post_bill builds them. With `as_now`
+    ({element name: line of a later bill}) each element is credited where that later line is."""
     posting = AccountPostings(db)
     credits: Dict[str, Decimal] = {}
     for li in bill.line_items:
-        key = bill_line_ledger_key(li, posting._element_code(bill.society_id, li.description))
+        key = _line_key(posting, bill.society_id, (as_now or {}).get(li.description, li))
         credits[key] = credits.get(key, ZERO) + money(li.amount)
         if money(li.tax_amount):
             credits["gst_payable"] = credits.get("gst_payable", ZERO) + money(li.tax_amount)
@@ -338,9 +347,8 @@ def _ledger_name(c: Ctx, key: str) -> str:
 def ledger_changes(c: Ctx, prev: MaintenanceBill, prev_voucher: Voucher, now_elements: Dict[str, object]) -> List[dict]:
     """[{element, old, new}] for elements of both bills whose ledger is not the one they were posted to last time.
     `old` is None when the books show the element moved but not unambiguously from which ledger."""
-    from app.modules.accounts.services.chart_of_accounts import bill_line_ledger_key
     posting = AccountPostings(c.db)
-    _, derived = expected_posting(c.db, prev)                 # previous bill under TODAY's mapping
+    _, derived = expected_posting(c.db, prev, now_elements)   # previous bill under TODAY's mapping
     actual = _posted_credits(c, prev_voucher)                 # what was really posted for it
     if derived == actual:
         return []
@@ -351,7 +359,7 @@ def ledger_changes(c: Ctx, prev: MaintenanceBill, prev_voucher: Voucher, now_ele
     for name, li in _elements(prev).items():
         if name not in now_elements:
             continue                                          # element itself gone: reported by S-BILLMOM-02
-        new = bill_line_ledger_key(li, posting._element_code(prev.society_id, li.description))
+        new = _line_key(posting, prev.society_id, now_elements[name])
         if new not in new_ledgers:
             continue
         exact = [k for k, x in old_ledgers.items() if x == money(li.amount)]

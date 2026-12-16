@@ -39,6 +39,12 @@ class _EstimateCalculator(MaintenanceCalculator):
         self._rates = rates                       # element -> rate per sq ft per month: billed by the flat's area
         self._rated: set = set()                  # (flat, element) already given its amount
 
+    def _head_credit(self, charge):
+        return None                                   # an estimate posts nothing
+
+    def _flat_charge_credit(self, fc):
+        return None
+
     def _open_bills_by_flat(self, exclude_cycle_id, today=None):
         return {}
 

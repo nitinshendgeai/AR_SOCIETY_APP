@@ -15,7 +15,7 @@ from uuid import UUID
 from fastapi import HTTPException, Request
 from app.utils.local_time import society_today
 from app.utils.date_sanity import check_payment_date
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from app.modules.billing.models.billing import (
@@ -32,6 +32,7 @@ from app.modules.billing.repositories.billing_repo import (
     OnlinePaymentSubmissionRepo, BankStatementEntryRepo,
 )
 from app.models.flat import Flat
+from app.models.society import Society
 from app.models.wing import Wing
 from app.models.resident import Resident
 from app.modules.billing.services.bill_pdf import generate_bills_pdf, generate_maintenance_bill_pdf
@@ -41,6 +42,9 @@ from app.modules.billing.services.period_expenses import (
     EXPENSE_MODES, MODE_PERIOD, PERIOD_BASES, is_period_head, overlapping_allocations,
 )
 from app.modules.billing.services.standard_elements import seed_standard_elements
+from app.modules.billing.services.credit_ledger import (
+    FUND, FUND_CHARGE_TYPES, check_ledger, ledger_kind, unissued_problems,
+)
 from app.models.user import User
 from app.core.tenant_scope import assert_society_access, resolve_create_society_id
 from app.models.audit_log import AuditAction
@@ -145,17 +149,34 @@ class BillingService:
         if not data.get("charge_type") or not data.get("name"):
             raise HTTPException(422, "Pick an element, or give the charge head a type and name")
         data = self._sync_basis(data)
+        self._check_dates(data.get("effective_from"), data.get("effective_to"))
         self._check_auto_budget(data.get("auto_from_expenses"), data.get("element_id"), data.get("basis"),
                                 data.get("expense_mode"))
         self._check_one_auto_head(data["society_id"], data.get("auto_from_expenses"), data.get("element_id"))
         self._check_two_wheeler(data.get("two_wheeler_rate"), data.get("basis"))
         self._check_parking_zone(data["society_id"], data.get("parking_zone_id"), data.get("basis"))
+        self._check_head_ledger(data["society_id"], data.get("element_id"), data.get("charge_type"),
+                                data.get("credit_ledger_id"))
         config = MaintenanceChargeConfig(**data)
         self.charge_repo.create(config)
         self._audit(AuditAction.CREATE, config, "ChargeConfig", user,
                     new_values={"name": data.get("name"), "amount": str(data.get("default_amount"))})
         self.db.refresh(config)
         return config
+
+    @staticmethod
+    def _check_dates(start, end):
+        if start and end and end < start:
+            raise HTTPException(422, "A charge head can't end before it starts")
+
+    def _check_head_ledger(self, society_id, element_id, charge_type, ledger_id):
+        """Only a head typed by hand carries its own ledger; one made from an element follows the element."""
+        if not ledger_id:
+            return
+        if element_id:
+            raise HTTPException(422, "Set the ledger on the maintenance element this charge head is made from")
+        if ledger_kind(check_ledger(self.db, society_id, ledger_id)) != FUND and charge_type in FUND_CHARGE_TYPES:
+            raise HTTPException(422, "A fund contribution must be credited to a ledger under Reserve Fund & Other Funds")
 
     def _check_parking_zone(self, society_id, zone_id, basis):
         """A zone-only head (Tower Parking AMC...) bills the holders of slots in one zone of this society, per slot held:
@@ -288,15 +309,23 @@ class BillingService:
     def list_charge_configs(self, society_id: UUID) -> List[MaintenanceChargeConfig]:
         return self.charge_repo.get_by_society(society_id)
 
+    def get_charge_config(self, config_id: UUID) -> MaintenanceChargeConfig:
+        config = self.db.query(MaintenanceChargeConfig).filter(MaintenanceChargeConfig.id == config_id).first()
+        if not config: raise HTTPException(404, "Charge head not found")
+        return config
+
     def update_charge_config(self, config_id: UUID, data: dict, user: User) -> MaintenanceChargeConfig:
         # Only affects bills generated afterwards — existing bills keep their
         # own InvoiceLineItem copies of the rate/tax at generation time.
-        config = self.db.query(MaintenanceChargeConfig).filter(
-            MaintenanceChargeConfig.id == config_id).first()
-        if not config: raise HTTPException(404, "Charge head not found")
+        config = self.get_charge_config(config_id)
         assert_society_access(user, config.society_id)
         old = {"name": config.name, "amount": str(config.default_amount), "active": config.is_active}
         data = self._sync_basis(dict(data))
+        self._check_dates(data.get("effective_from", config.effective_from),
+                          data.get("effective_to", config.effective_to))
+        if "credit_ledger_id" in data or "charge_type" in data:
+            self._check_head_ledger(config.society_id, config.element_id, data.get("charge_type", config.charge_type),
+                                    data.get("credit_ledger_id", config.credit_ledger_id))
         auto_after = data.get("auto_from_expenses", config.auto_from_expenses)
         self._check_auto_budget(auto_after, config.element_id, data.get("basis", config.basis),
                                 data.get("expense_mode", config.expense_mode))
@@ -370,6 +399,16 @@ class BillingService:
                          new_values={"event": "standard_links_applied", "linked": len(made)})
         return {"linked": made, "already_linked": already}
 
+    def _check_element_ledger(self, society_id, is_fund, ledger_id):
+        """The ledger must be the society's own, and of the kind the element says it is."""
+        if not ledger_id:
+            return
+        kind = ledger_kind(check_ledger(self.db, society_id, ledger_id))
+        if is_fund is True and kind != FUND:
+            raise HTTPException(422, "A fund contribution must be credited to a ledger under Reserve Fund & Other Funds")
+        if is_fund is False and kind == FUND:
+            raise HTTPException(422, "A fund ledger can only be used for a fund contribution")
+
     def get_element(self, element_id: UUID) -> MaintenanceElement:
         el = self.db.query(MaintenanceElement).filter(MaintenanceElement.id == element_id).first()
         if not el: raise HTTPException(404, "Maintenance element not found")
@@ -386,6 +425,7 @@ class BillingService:
         while code in codes:
             code, n = f"{base}_{n}", n + 1
         data = {k: v for k, v in data.items() if v is not None}
+        self._check_element_ledger(society_id, data.get("is_fund_contribution"), data.get("credit_ledger_id"))
         data.setdefault("sort_order", max((e.sort_order for e in existing), default=0) + 10)
         el = MaintenanceElement(**data, code=code, is_system=False)
         self.db.add(el)
@@ -397,6 +437,9 @@ class BillingService:
     def update_element(self, element_id: UUID, data: dict, user: User) -> MaintenanceElement:
         el = self.get_element(element_id)
         assert_society_access(user, el.society_id)
+        if "is_fund_contribution" in data or "credit_ledger_id" in data:
+            self._check_element_ledger(el.society_id, data.get("is_fund_contribution", el.is_fund_contribution),
+                                       data.get("credit_ledger_id", el.credit_ledger_id))
         for field, value in data.items():
             setattr(el, field, value)
         self._audit(AuditAction.UPDATE, el, "MaintenanceElement", user,
@@ -539,6 +582,47 @@ class BillingService:
                     f"were already billed in “{prior_cycle.name if prior_cycle else 'another cycle'}”.")
         return out
 
+    def _already_billed(self, cycle: BillingCycle, drafts) -> List[str]:
+        """Charge heads and recurring charges that another cycle's live bill has already billed to the same flat for
+        days this one covers. A bill made before lines recorded their head is matched by the line's wording and type."""
+        if not drafts:
+            return []
+        start = min(d.period_start or cycle.cycle_start for d in drafts)
+        end = max(d.period_end or cycle.cycle_end for d in drafts)
+        rows = (self.db.query(MaintenanceBill, InvoiceLineItem)
+                .join(InvoiceLineItem, InvoiceLineItem.bill_id == MaintenanceBill.id)
+                .filter(MaintenanceBill.society_id == cycle.society_id,
+                        MaintenanceBill.is_active == True,                                      # noqa: E712
+                        MaintenanceBill.bill_status != BillStatus.CANCELLED,
+                        or_(MaintenanceBill.cycle_id.is_(None), MaintenanceBill.cycle_id != cycle.id),
+                        MaintenanceBill.period_start <= end, MaintenanceBill.period_end >= start)
+                .all())
+        billed: Dict[UUID, list] = {}
+        for bill, line in rows:
+            billed.setdefault(bill.flat_id, []).append((bill, line))
+        found: Dict[tuple, set] = {}
+        for draft in drafts:
+            first, last = draft.period_start or cycle.cycle_start, draft.period_end or cycle.cycle_end
+            for new in draft.lines:
+                if not (new.charge_config_id or (new.flat_charge_id and new.recurring)):
+                    continue
+                for bill, old in billed.get(draft.flat.id, []):
+                    if bill.period_start > last or bill.period_end < first:
+                        continue
+                    same_wording = old.description == new.description and old.charge_type == new.charge_type
+                    if new.charge_config_id:
+                        same = old.charge_config_id == new.charge_config_id or (old.flat_charge_id is None
+                                                                               and same_wording)
+                    else:
+                        same = old.flat_charge_id == new.flat_charge_id or (
+                            old.flat_charge_id is None and old.charge_config_id is None and same_wording)
+                    if same:
+                        key = (new.description, bill.period_start, bill.period_end)
+                        found.setdefault(key, set()).add(draft.flat.id)
+                        break
+        return [f"'{name}' was already billed for {a:%d %b %Y} – {b:%d %b %Y} ({len(flats)} flat(s))."
+                for (name, a, b), flats in sorted(found.items(), key=lambda item: (item[0][1], item[0][0]))]
+
     def generate_bills_for_cycle(self, cycle_id: UUID, user: User,
                                   request=None, charge_interest: bool = True) -> List[MaintenanceBill]:
         """
@@ -553,9 +637,14 @@ class BillingService:
         return bills
 
     def _lock_cycle(self, cycle_id: UUID) -> None:
-        """Take the cycle's row for this transaction. Making or replacing every bill takes a while, and an app that
-        timed out waiting often asks again: the second run waits here until the first has committed, then sees what
-        it did, instead of both running at once and leaving two sets of bills."""
+        """Take the society's and then the cycle's row for this transaction. Making or replacing every bill takes a
+        while, and an app that timed out waiting often asks again: the second run waits here until the first has
+        committed, then sees what it did, instead of both running at once and leaving two sets of bills. The society's
+        row is what stops two cycles for the same dates, run together, from each billing the same charge. It is always
+        taken first, so two runs cannot wait on each other."""
+        society_id = self.db.query(BillingCycle.society_id).filter(BillingCycle.id == cycle_id).scalar()
+        if society_id is not None:
+            self.db.query(Society.id).filter(Society.id == society_id).with_for_update(key_share=True).first()
         self.db.query(BillingCycle).filter(BillingCycle.id == cycle_id).with_for_update() \
             .populate_existing().first()
 
@@ -599,6 +688,11 @@ class BillingService:
         overlaps = self._period_overlaps(calc, cycle)
         if overlaps:
             raise HTTPException(409, "These expenses are already billed - " + " ".join(overlaps))
+        if calc.ledger_problems:
+            raise HTTPException(422, "Bills not made - " + " ".join(calc.ledger_problems))
+        duplicates = self._already_billed(cycle, drafts)
+        if duplicates:
+            raise HTTPException(409, "Already billed for this period - " + " ".join(duplicates))
         if not drafts:
             raise HTTPException(422, "Nothing to bill: " + " ".join(calc.warnings))
 
@@ -644,6 +738,8 @@ class BillingService:
                     quantity=1.0, unit_rate=l.amount, amount=l.amount,
                     tax_percent=l.tax_percent, tax_amount=l.tax_amount, total=l.total,
                     allocation_id=alloc_row.id if alloc_row is not None else None,
+                    credit_ledger_id=l.credit_ledger_id, charge_config_id=l.charge_config_id,
+                    flat_charge_id=l.flat_charge_id,
                 ))
             for earlier in draft.interest_bills:
                 earlier.arrears_interest_upto = today
@@ -932,7 +1028,60 @@ class BillingService:
             self.db.flush()
         return rows
 
+    # ── Issuing ───────────────────────────────────────────────────────────────
+    # A bill is issued once. The row is locked (FOR UPDATE) and its status read again under the lock, because a second
+    # request, or a second "Issue All", can reach a bill after the first has issued it and a payment or advance has
+    # settled it: writing "issued" over "paid" would lose the status the books and the member already rely on.
+    # Nothing that runs while the lock is held may commit (notifications and audit entries are added with
+    # `commit=False`); the one commit per bill comes after its voucher, settlement, notices and audit entry are in.
+
+    def _lock_bill(self, bill_id: UUID) -> Optional[MaintenanceBill]:
+        """The bill with its row locked and its columns read afresh, so the status is the committed one."""
+        return (self.db.query(MaintenanceBill).filter(MaintenanceBill.id == bill_id)
+                .with_for_update().populate_existing().one_or_none())
+
+    @staticmethod
+    def _issue_outcome(bill: MaintenanceBill) -> str:
+        """What an issue attempt on this bill is, by its status: issued, already_issued, already_paid or skipped."""
+        status = bill.bill_status
+        if status == BillStatus.GENERATED:
+            return "issued"
+        if status in (BillStatus.ISSUED, BillStatus.OVERDUE):
+            return "already_issued"
+        if status in (BillStatus.PAID, BillStatus.PARTIALLY_PAID):
+            return "already_paid"
+        return "skipped"
+
+    @classmethod
+    def _not_issuable(cls, bill: MaintenanceBill) -> str:
+        return {
+            "already_issued": f"Bill {bill.invoice_number} is already issued",
+            "already_paid": f"Bill {bill.invoice_number} is already {'paid' if bill.bill_status == BillStatus.PAID else 'part paid'}"
+                            f" and has been issued",
+        }.get(cls._issue_outcome(bill), f"Bill {bill.invoice_number} cannot be issued (status: {bill.bill_status.value})")
+
+    def issue_blockers(self, bill: MaintenanceBill) -> List[str]:
+        """Everything that stops this bill being issued, each as a sentence naming the bill; empty when it can be.
+        Looks only (no changes): the lines must say where their money goes, that ledger must be open, and a bill with
+        an amount must have lines."""
+        problems = []
+        unclassified = unissued_problems(self.db, bill)
+        if unclassified:
+            problems.append(f"Bill {bill.invoice_number} was made before fund and income ledgers had to be chosen "
+                            f"({', '.join(sorted(set(unclassified)))}). Choose the ledgers, then regenerate the cycle's bills.")
+        problems += [f"Bill {bill.invoice_number}: {p}" for p in self.postings.bill_ledger_problems(bill)]
+        if not bill.line_items and (bill.total_amount or 0) > 0:
+            problems.append(f"Bill {bill.invoice_number} has an amount but no charge lines. Regenerate the cycle's bills.")
+        return problems
+
     def _issue(self, bill: MaintenanceBill, user: User, request=None) -> None:
+        """Issue a bill the caller has locked and found GENERATED. Adds everything to the caller's transaction and
+        commits nothing."""
+        if bill.bill_status != BillStatus.GENERATED:
+            raise HTTPException(409, self._not_issuable(bill))
+        problems = self.issue_blockers(bill)
+        if problems:
+            raise HTTPException(422, " ".join(problems))
         bill.bill_status = BillStatus.ISSUED
         bill.issued_at   = datetime.utcnow()
         self._post("post_bill", bill, user)
@@ -955,11 +1104,12 @@ class BillingService:
                 title=f"Maintenance Bill Issued — {bill.invoice_number}",
                 body=f"Bill of ₹{bill.total_amount} due by {bill.due_date}. Please pay on time.",
                 type=NotificationType.INFO, channel=NotificationChannel.IN_APP,
-                module="billing", entity_id=str(bill.id),
+                module="billing", entity_id=str(bill.id), commit=False,
             )
 
-        self._audit(AuditAction.UPDATE, bill, "MaintenanceBill", user, request,
-                    new_values={"status": "issued", "amount": str(bill.total_amount)})
+        AuditService.log(db=self.db, action=AuditAction.UPDATE, module="billing", entity_id=str(bill.id),
+                         entity_type="MaintenanceBill", user=user, request=request, commit=False,
+                         new_values={"status": "issued", "amount": str(bill.total_amount)})
 
     def _adjust_developer_advance(self, bill: MaintenanceBill, user: Optional[User]) -> None:
         """Settle the bill from the flat's developer advances. Like the other postings it never fails the billing action:
@@ -981,25 +1131,77 @@ class BillingService:
         bill = self.bill_repo.get(bill_id)
         if not bill: raise HTTPException(404, "Bill not found")
         assert_society_access(user, bill.society_id)
-        if bill.bill_status != BillStatus.GENERATED:
-            raise HTTPException(409, f"Bill cannot be issued (status: {bill.bill_status.value})")
-        self._issue(bill, user, request)
+        with self.db.begin_nested():                  # a failure undoes this bill only, and its lock goes with it
+            bill = self._lock_bill(bill_id)
+            if bill.bill_status != BillStatus.GENERATED:
+                raise HTTPException(409, self._not_issuable(bill))
+            self._issue(bill, user, request)
         self.db.commit()
         self.db.refresh(bill)
         return bill
 
-    def issue_all_bills(self, cycle_id: UUID, user: User, request=None) -> int:
+    def issue_all_bills(self, cycle_id: UUID, user: User, request=None) -> dict:
+        """Issue the cycle's generated bills, each in its own transaction under its own lock.
+
+        Nothing is changed unless every bill passes `issue_blockers` (422 names each one that does not). Requests can
+        still overlap after that, so each bill is locked and its status read again before it is touched: one already
+        issued, or since paid, is reported and left as it is. If something unexpected fails part-way, the bills
+        already issued stay issued, the failure and the bills not tried are reported, and `complete` is False.
+
+        Returns {issued, already_issued, already_paid, skipped, failed, not_attempted, complete, results}; `results`
+        has one {bill_id, invoice_number, outcome, reason} per bill that was generated when the run began."""
         cycle = self.cycle_repo.get(cycle_id)
         if not cycle: raise HTTPException(404, "Billing cycle not found")
         assert_society_access(user, cycle.society_id)
-        pending = [b for b in self.bill_repo.get_by_cycle(cycle_id)
-                   if b.bill_status == BillStatus.GENERATED]
+        pending = sorted((b for b in self.bill_repo.get_by_cycle(cycle_id) if b.bill_status == BillStatus.GENERATED),
+                         key=lambda b: str(b.id))
         if not pending:
             raise HTTPException(409, "No generated bills left to issue in this cycle")
-        for bill in pending:
-            self._issue(bill, user, request)
-        self.db.commit()
-        return len(pending)
+        invalid = [(b.invoice_number, why) for b in pending for why in [" ".join(self.issue_blockers(b))] if why]
+        if invalid:
+            raise HTTPException(422, f"Nothing was issued: {len(invalid)} of {len(pending)} bills cannot be issued yet. "
+                                     + " | ".join(f"{number}: {why}" for number, why in invalid))
+        targets = [(b.id, b.invoice_number) for b in pending]
+
+        results, failed_at = [], None
+        for index, (bill_id, number) in enumerate(targets):
+            row = {"bill_id": str(bill_id), "invoice_number": number, "outcome": None, "reason": None}
+            results.append(row)
+            try:
+                with self.db.begin_nested():          # a failure undoes this bill only, and its lock goes with it
+                    bill = self._lock_bill(bill_id)
+                    if bill is None or bill.bill_status != BillStatus.GENERATED:
+                        row["outcome"] = self._issue_outcome(bill) if bill is not None else "skipped"
+                        row["reason"] = self._not_issuable(bill) if bill is not None else "The bill no longer exists"
+                    else:
+                        problems = self.issue_blockers(bill)
+                        if problems:
+                            row["outcome"], row["reason"] = "failed", " ".join(problems)
+                        else:
+                            self._issue(bill, user, request)
+                            row["outcome"] = "issued"
+                self.db.commit()                      # one commit per bill, after everything of it is in
+            except HTTPException as exc:
+                row["outcome"], row["reason"] = "failed", str(exc.detail)
+            except Exception as exc:  # noqa: BLE001 — reported per bill, never hidden
+                logging.getLogger(__name__).exception("[billing] issuing %s failed", number)
+                row["outcome"] = "failed"
+                row["reason"] = str(exc) or type(exc).__name__
+                failed_at = index
+                break
+        for bill_id, number in targets[len(results):]:
+            results.append({"bill_id": str(bill_id), "invoice_number": number, "outcome": "not_attempted",
+                            "reason": "Not tried: an earlier bill failed unexpectedly"})
+        count = lambda name: sum(1 for r in results if r["outcome"] == name)      # noqa: E731
+        summary = {name: count(name) for name in
+                   ("issued", "already_issued", "already_paid", "skipped", "failed", "not_attempted")}
+        summary["complete"] = summary["failed"] == 0 and summary["not_attempted"] == 0
+        summary["results"] = results
+        if failed_at is not None or summary["failed"]:
+            summary["message"] = (f"Issue All did not finish: {summary['issued']} issued, {summary['failed']} failed, "
+                                  f"{summary['not_attempted']} not tried. Bills already issued stay issued; fix the "
+                                  f"cause and run Issue All again for the rest.")
+        return summary
 
     def list_cycle_bills(self, cycle_id: UUID) -> List[MaintenanceBill]:
         if not self.cycle_repo.get(cycle_id):
@@ -1017,7 +1219,11 @@ class BillingService:
         calc = MaintenanceCalculator(self.db, cycle.society_id)
         calc.drafts = calc.calculate(cycle, date.today())
         calc.cycle = cycle
-        calc.warnings.extend(self._period_overlaps(calc, cycle))
+        overlaps = self._period_overlaps(calc, cycle)
+        calc.warnings.extend(overlaps)
+        calc.blockers = overlaps + calc.ledger_problems
+        if not cycle.is_finalized:
+            calc.blockers += [f"Already billed: {m}" for m in self._already_billed(cycle, calc.drafts)]
         return calc
 
     # ── Maintenance rules ─────────────────────────────────────────────────────
@@ -1498,9 +1704,43 @@ class BillingService:
         return self.online_payment_repo.get_by_society(
             society_id, status=status, wing_id=wing_id, flat_id=flat_id, skip=skip, limit=limit)
 
+    def _require_open_deposit_ledger(self, sub: OnlinePaymentSubmission) -> None:
+        """A payment whose entry is cancelled and posted again (a date correction, or reinstating a rejected payment) must
+        have somewhere to post. If the cash or bank ledger it was paid into has been closed, refuse before anything is
+        cancelled: the entry that is in the books stays, and so do the payment, its allocations and its date."""
+        ledger = sub.deposit_account if sub.deposit_account_id else None
+        if ledger is not None and not ledger.is_active:
+            raise HTTPException(409, f"Payment {sub.receipt_number} was paid into '{ledger.name}', which is closed, so its "
+                                     f"entry in the books cannot be posted again. Reopen '{ledger.name}' in the Chart of "
+                                     f"Accounts, then try again. Nothing was changed.")
+
+    def _require_posted(self, sub: OnlinePaymentSubmission) -> None:
+        """After a payment's entry is posted again it must be in the books; if it is not (the posting is allowed to fail
+        quietly elsewhere), the whole operation is undone by the caller's savepoint instead of being reported as done."""
+        from app.modules.accounts.services.postings import AccountPostings
+        if not AccountPostings(self.db).active_voucher("online_payment", sub.id):
+            raise HTTPException(409, f"Payment {sub.receipt_number} could not be posted to the books again, so nothing was "
+                                     f"changed. Check the Accounts screen for the reason, then try again.")
+
     def update_online_payment_status(self, submission_id: UUID, status: ReconciliationStatus,
                                       review_notes: Optional[str], user: User) -> OnlinePaymentSubmission:
         submission = self.get_online_payment_submission(submission_id, user)
+        reinstating = submission.status == ReconciliationStatus.REJECTED and status != ReconciliationStatus.REJECTED
+        if reinstating:
+            self._require_open_deposit_ledger(submission)
+            with self.db.begin_nested():                       # all of it, or none of it
+                self._apply_payment_status(submission, status, review_notes, user)
+                self._require_posted(submission)
+        else:
+            self._apply_payment_status(submission, status, review_notes, user)
+        self._audit(AuditAction.UPDATE, submission, "OnlinePaymentSubmission", user,
+                    new_values={"status": status.value, "receipt_number": submission.receipt_number})
+        self.db.commit()
+        self.db.refresh(submission)
+        return submission
+
+    def _apply_payment_status(self, submission: OnlinePaymentSubmission, status: ReconciliationStatus,
+                              review_notes: Optional[str], user: User) -> None:
         was_rejected = submission.status == ReconciliationStatus.REJECTED
         submission.status = status
         if status == ReconciliationStatus.REJECTED and not was_rejected:
@@ -1515,11 +1755,6 @@ class BillingService:
         if review_notes is not None:
             submission.review_notes = review_notes
         self._post("online_payment_status_changed", submission, user)
-        self._audit(AuditAction.UPDATE, submission, "OnlinePaymentSubmission", user,
-                    new_values={"status": status.value, "receipt_number": submission.receipt_number})
-        self.db.commit()
-        self.db.refresh(submission)
-        return submission
 
     def change_online_payment_date(self, submission_id: UUID, new_date: date, reason: str, user: User,
                                    request=None) -> OnlinePaymentSubmission:
@@ -1536,6 +1771,18 @@ class BillingService:
         old_date = sub.payment_date
         if new_date == old_date:
             return sub
+        self._require_open_deposit_ledger(sub)
+        with self.db.begin_nested():                           # all of it, or none of it
+            self._replace_payment_on_new_date(sub, old_date, new_date, reason, user)
+        self._audit(AuditAction.UPDATE, sub, "OnlinePaymentSubmission", user, request,
+                    old_values={"payment_date": old_date.isoformat()},
+                    new_values={"payment_date": new_date.isoformat(), "reason": reason,
+                                "receipt_number": sub.receipt_number})
+        self.db.commit()
+        self.db.refresh(sub)
+        return sub
+
+    def _replace_payment_on_new_date(self, sub, old_date: date, new_date: date, reason: str, user: User) -> None:
         why = f"Payment date corrected from {old_date:%d %b %Y} to {new_date:%d %b %Y}: {reason}"
         settled = [(a.bill, Decimal(a.amount)) for a in sub.allocations if a.is_live]
         status = sub.status
@@ -1547,6 +1794,7 @@ class BillingService:
         sub.status = status
         self.db.flush()
         self._post("post_online_payment", sub, user)           # all of it as the flat's advance, until set off below
+        self._require_posted(sub)
         from app.modules.accounts.services.postings import AccountPostings
         postings = AccountPostings(self.db)
         for bill, amount in settled:
@@ -1556,13 +1804,6 @@ class BillingService:
                 if postings.active_voucher("online_payment", sub.id):
                     postings.post_advance_allocation(alloc, user)
         self.allocator._sync_advance(sub.flat_id, user)
-        self._audit(AuditAction.UPDATE, sub, "OnlinePaymentSubmission", user, request,
-                    old_values={"payment_date": old_date.isoformat()},
-                    new_values={"payment_date": new_date.isoformat(), "reason": reason,
-                                "receipt_number": sub.receipt_number})
-        self.db.commit()
-        self.db.refresh(sub)
-        return sub
 
     def export_online_payments_csv(self, society_id: UUID, status=None,
                                     wing_id=None, flat_id=None) -> str:

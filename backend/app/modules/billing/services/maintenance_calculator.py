@@ -49,6 +49,7 @@ from app.modules.billing.models.billing import (
     FlatCharge, FlatChargeKind, FlatChargeStatus, InterestWaiver,
     MaintenanceBill, MaintenanceChargeConfig, MaintenanceSettings, ReconciliationStatus,
 )
+from app.modules.billing.services.credit_ledger import flat_charge_credit, head_credit
 from app.modules.billing.services.period_expenses import (
     AREA_BASES, AllocationResult, allocate_exact, is_period_head, method_for, period_spend,
 )
@@ -159,6 +160,9 @@ class LineDraft:
     allocation_charge_id: Optional[UUID] = None   # set when the line is a flat's share of a period-expense pool
     calc: str = ""                                # how the amount was worked out, from the charge head's configuration
     source: str = ""                              # how the head bills: "actual" expenses, "average" spend, or "typed" rate
+    charge_config_id: Optional[UUID] = None       # the charge head that billed the line
+    credit_ledger_id: Optional[UUID] = None       # fixed ledger for the line; None: the standard posting rules
+    recurring: bool = False                       # a recurring additional charge (billed again each period)
 
     @property
     def total(self) -> Decimal:
@@ -243,6 +247,39 @@ class MaintenanceCalculator:
         self.pool_taken: Dict[UUID, Decimal] = {}
         self.flat_charges = self._flat_charges_by_flat()
         self.waivers = self._waivers_by_flat()
+        self._all_charges = list(self.charges)
+        # What stops these bills from being made: a fund charge with no valid ledger (see credit_ledger.py)
+        self.ledger_problems: List[str] = []
+        self.blockers: List[str] = []                  # everything that stops them, for the preview to show
+        self._head_credits: Dict[UUID, tuple] = {}
+
+    # ── Which heads apply, and where their money goes ────────────────────────
+
+    def _apply_effective_dates(self, cycle: BillingCycle) -> None:
+        """Only the heads in force during the cycle are billed. Both dates are inclusive and judged against the billing
+        cycle, as for a fine or additional charge; a head in force for any part of the cycle is billed for all of it."""
+        self.charges = []
+        for c in self._all_charges:
+            if c.effective_from and c.effective_from > cycle.cycle_end:
+                self.warnings.append(f"{c.name}: not billed - it starts on {c.effective_from:%d %b %Y}.")
+            elif c.effective_to and c.effective_to < cycle.cycle_start:
+                self.warnings.append(f"{c.name}: not billed - it ended on {c.effective_to:%d %b %Y}.")
+            else:
+                self.charges.append(c)
+
+    def _ledger_for(self, result: tuple) -> Optional[UUID]:
+        ledger_id, problem = result
+        if problem and problem not in self.ledger_problems:
+            self.ledger_problems.append(problem)
+        return ledger_id
+
+    def _head_credit(self, charge: MaintenanceChargeConfig) -> Optional[UUID]:
+        if charge.id not in self._head_credits:
+            self._head_credits[charge.id] = head_credit(self.db, self.society_id, charge)
+        return self._ledger_for(self._head_credits[charge.id])
+
+    def _flat_charge_credit(self, fc: FlatCharge) -> Optional[UUID]:
+        return self._ledger_for(flat_charge_credit(self.db, self.society_id, fc))
 
     def _flat_charges_by_flat(self) -> Dict[UUID, List[FlatCharge]]:
         rows = self.db.query(FlatCharge).filter(
@@ -678,6 +715,7 @@ class MaintenanceCalculator:
 
     def calculate(self, cycle: BillingCycle, bill_date: date) -> List[FlatBillDraft]:
         s = self.settings
+        self._apply_effective_dates(cycle)
         self._apply_expense_budgets(bill_date)
         open_bills = self._open_bills_by_flat(cycle.id, bill_date)
         through = self._billed_through(cycle.id) if s.billing_start_date else {}
@@ -722,6 +760,7 @@ class MaintenanceCalculator:
                         allocation_charge_id=charge.id if charge.id in self.allocations else None,
                         calc=self._calc_note(charge, flat, months, description, service_base),
                         source=self.source_of(charge),
+                        charge_config_id=charge.id, credit_ledger_id=self._head_credit(charge),
                     )
                     if not s.gst_enabled and charge.tax_percent:
                         line.tax_percent = charge.tax_percent
@@ -746,7 +785,8 @@ class MaintenanceCalculator:
                         charge_type=ChargeType.PENALTY if is_fine else (fc.charge_type or ChargeType.OTHER),
                         description=f"Fine — {fc.title}" if is_fine else fc.title,
                         amount=money(fc.amount), gst_applicable=bool(fc.gst_applicable) and not is_fine,
-                        flat_charge_id=fc.id,
+                        flat_charge_id=fc.id, recurring=bool(fc.recurring),
+                        credit_ledger_id=self._flat_charge_credit(fc),
                     ))
 
             if s.gst_enabled:

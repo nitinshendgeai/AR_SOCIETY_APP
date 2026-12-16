@@ -16,6 +16,10 @@ final maintenanceElementsProvider = FutureProvider.autoDispose
       .listElements(key.societyId, includeInactive: key.includeInactive),
 );
 
+final creditLedgersProvider = FutureProvider.autoDispose.family<List<CreditLedger>, String>(
+  (ref, societyId) => ref.watch(maintenanceBillingApiProvider).creditLedgers(societyId),
+);
+
 final maintenanceRulesProvider = FutureProvider.autoDispose.family<MaintenanceRules, String>(
   (ref, societyId) => ref.watch(maintenanceBillingApiProvider).getRules(societyId),
 );

@@ -31,6 +31,9 @@ from app.modules.billing.services.bill_pdf import bill_summary
 from app.modules.billing.services.budget_suggestions import suggest_budgets
 from app.modules.billing.services.period_expenses import cycle_readiness
 from app.modules.billing.services.flat_charges import FlatChargeService
+from app.modules.billing.services.credit_ledger import (
+    ledger_kind, needs_choice, selectable_ledgers, still_open_to_choice,
+)
 from app.modules.billing.services.interest_waivers import InterestWaiverService
 from app.modules.billing.services.payment_claims import PaymentClaimService
 from app.modules.billing.services.advance_import import AdvanceImportRequest, import_advances
@@ -64,6 +67,8 @@ class ChargeConfigCreate(OrmBase):
     is_service_charge: Optional[bool] = None; gst_applicable: Optional[bool] = None
     is_mandatory: bool = True; tax_percent: Decimal = Field(default=Decimal(0), ge=0, le=100, max_digits=7, decimal_places=4)
     description: Optional[str] = None; effective_from: Optional[date] = None
+    effective_to: Optional[date] = None          # both dates inclusive; see MaintenanceCalculator
+    credit_ledger_id: Optional[UUID] = None      # for a head typed by hand (no element)
     auto_from_expenses: bool = False
     expense_months: int = Field(default=12, ge=1, le=36)
     expense_mode: Literal["trailing", "period"] = "trailing"
@@ -215,6 +220,9 @@ class ChargeConfigUpdate(OrmBase):
     expense_mode: Optional[Literal["trailing", "period"]] = None
     two_wheeler_rate: Optional[Decimal] = Field(default=None, ge=0, **MONEY)     # null clears it
     parking_zone_id: Optional[UUID] = None                              # null clears it
+    effective_from: Optional[date] = None                               # null clears it
+    effective_to: Optional[date] = None                                 # null clears it
+    credit_ledger_id: Optional[UUID] = None                             # null clears it
 
 
 def _charge_out(c) -> dict:
@@ -239,13 +247,18 @@ def _charge_out(c) -> dict:
         "two_wheeler_rate": str(c.two_wheeler_rate) if c.two_wheeler_rate is not None else None,
         "parking_zone_id": str(c.parking_zone_id) if c.parking_zone_id else None,
         "parking_zone_name": c.parking_zone.name if c.parking_zone else None,
+        "effective_from": c.effective_from.isoformat() if c.effective_from else None,
+        "effective_to": c.effective_to.isoformat() if c.effective_to else None,
+        "credit_ledger_id": str(c.credit_ledger_id) if c.credit_ledger_id else None,
         "is_active": c.is_active,
     }
 
 @router.post("/charges", status_code=201, dependencies=[Depends(manager_above)])
 def create_charge(data: ChargeConfigCreate, db: Session = Depends(get_db),
                   user: User = Depends(get_current_user)):
-    return _charge_out(BillingService(db).create_charge_config(data.model_dump(), user))
+    values = data.model_dump()
+    _check_may_classify(user, values)
+    return _charge_out(BillingService(db).create_charge_config(values, user))
 
 @router.get("/charges/{society_id}", dependencies=[Depends(manager_above)])
 def list_charges(society_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
@@ -291,7 +304,9 @@ def update_charge(config_id: UUID, data: ChargeConfigUpdate, db: Session = Depen
     for key in ("auto_from_expenses", "expense_months", "expense_mode"):
         if key in changes and changes[key] is None:
             del changes[key]
-    return _charge_out(BillingService(db).update_charge_config(config_id, changes, user))
+    service = BillingService(db)
+    _check_may_classify(user, changes, service.get_charge_config(config_id))
+    return _charge_out(service.update_charge_config(config_id, changes, user))
 
 
 # ── Parking billing set up in one form ───────────────────────────────────────
@@ -338,6 +353,8 @@ class ElementCreate(OrmBase):
     gst_applicable: bool = True
     description: Optional[str] = None
     bye_law_ref: Optional[str] = Field(None, max_length=150)
+    is_fund_contribution: Optional[bool] = None
+    credit_ledger_id: Optional[UUID] = None
 
 
 class ElementUpdate(OrmBase):
@@ -351,6 +368,8 @@ class ElementUpdate(OrmBase):
     bye_law_ref: Optional[str] = Field(None, max_length=150)
     sort_order: Optional[int] = None
     is_active: Optional[bool] = None
+    is_fund_contribution: Optional[bool] = None
+    credit_ledger_id: Optional[UUID] = None                             # null clears it
 
 
 class ChargesFromElementsItem(OrmBase):
@@ -361,6 +380,15 @@ class ChargesFromElementsItem(OrmBase):
 class ChargesFromElements(OrmBase):
     society_id: UUID
     items: List[ChargesFromElementsItem] = Field(..., min_length=1)
+
+
+def _check_may_classify(user: User, values: dict, current=None) -> None:
+    """Which ledger a standing charge's money goes to is an accounting decision: admin or committee, as for the
+    Accounts Agent's element review. A manager may still edit the rest, and may send these back unchanged."""
+    changed = [k for k in ("is_fund_contribution", "credit_ledger_id")
+               if k in values and values[k] != (getattr(current, k) if current is not None else None)]
+    if changed and not _user_has_permission(user, "admin_committee"):
+        raise HTTPException(403, "Only an admin or committee member can set whether a charge is a fund and its ledger")
 
 
 def _element_out(e) -> dict:
@@ -376,6 +404,8 @@ def _element_out(e) -> dict:
         "default_amount": str(e.default_amount) if e.default_amount is not None else None,
         "is_service_charge": e.is_service_charge,
         "gst_applicable": e.gst_applicable,
+        "is_fund_contribution": e.is_fund_contribution,
+        "credit_ledger_id": str(e.credit_ledger_id) if e.credit_ledger_id else None,
         "sort_order": e.sort_order,
         "is_system": e.is_system,
         "is_active": e.is_active,
@@ -421,13 +451,18 @@ def apply_standard_links(society_id: UUID, db: Session = Depends(get_db), user: 
 @router.post("/elements", status_code=201, dependencies=[Depends(manager_above)])
 def create_element(data: ElementCreate, db: Session = Depends(get_db),
                    user: User = Depends(get_current_user)):
-    return _element_out(BillingService(db).create_element(data.model_dump(), user))
+    values = data.model_dump()
+    _check_may_classify(user, values)
+    return _element_out(BillingService(db).create_element(values, user))
 
 @router.patch("/elements/{element_id}", dependencies=[Depends(manager_above)])
 def update_element(element_id: UUID, data: ElementUpdate, db: Session = Depends(get_db),
                    user: User = Depends(get_current_user)):
     changes = data.model_dump(exclude_unset=True)
-    return _element_out(BillingService(db).update_element(element_id, changes, user))
+    service = BillingService(db)
+    element = service.get_element(element_id)
+    _check_may_classify(user, changes, element)
+    return _element_out(service.update_element(element_id, changes, user))
 
 @router.post("/charges/from-elements", status_code=201, dependencies=[Depends(manager_above)])
 def create_charges_from_elements(data: ChargesFromElements, db: Session = Depends(get_db),
@@ -790,6 +825,8 @@ def preview_cycle(cycle_id: UUID, db: Session = Depends(get_db), user: User = De
         # bills can be asked whether to charge it.
         "interest": _interest_figures(calc),
         "warnings": warnings,
+        # Why Generate would be refused: a fund charge with no valid ledger, or a charge already billed
+        "blockers": calc.blockers,
         "readiness": readiness,
         # How every active head bills, so the preview can say which follow the books (a head set to bill actual
         # expenses that found no spend in the period puts no line on any bill: billed false)
@@ -840,8 +877,8 @@ def regenerate_bills(cycle_id: UUID, request: Request, charge_interest: bool = T
 @router.post("/cycles/{cycle_id}/issue-all", dependencies=[Depends(manager_above)])
 def issue_all_bills(cycle_id: UUID, request: Request, db: Session = Depends(get_db),
                     user: User = Depends(get_current_user)):
-    issued = BillingService(db).issue_all_bills(cycle_id, user, request)
-    return {"bills_issued": issued, "cycle_id": str(cycle_id)}
+    outcome = BillingService(db).issue_all_bills(cycle_id, user, request)
+    return {"bills_issued": outcome["issued"], "cycle_id": str(cycle_id), **outcome}
 
 @router.get("/cycles/{cycle_id}/payment-check", dependencies=[Depends(manager_above)])
 def cycle_payment_check(cycle_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
@@ -1540,6 +1577,17 @@ def remind_defaulters(society_id: UUID, data: DuesReminderRequest, db: Session =
     return MemberDues(db).remind(society_id, data.flat_ids, data.min_months, user, wing=data.wing or None)
 
 
+# ── Ledgers a charge can be credited to ──────────────────────────────────────
+
+@router.get("/credit-ledgers/{society_id}", dependencies=[Depends(manager_above)])
+def list_credit_ledgers(society_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The fund and income ledgers to choose from for a levy, an additional charge or a maintenance element."""
+    assert_society_access(user, society_id)
+    out = selectable_ledgers(db, society_id)
+    db.commit()                                   # the standard chart, the first time it is opened
+    return out
+
+
 # ── Fines and additional charges on a flat ────────────────────────────────────
 
 class FlatChargeCreate(OrmBase):
@@ -1553,6 +1601,7 @@ class FlatChargeCreate(OrmBase):
     effective_date: date
     recurring: bool = False
     end_date: Optional[date] = None
+    credit_ledger_id: Optional[UUID] = None      # required for an additional charge; ignored on a fine
 
     _title = field_validator("title", mode="before")(val.line_max(150, required=True))
     _reason = field_validator("reason", mode="before")(val.note_max(1000))
@@ -1581,6 +1630,11 @@ def _flat_charge_out(c) -> dict:
         "status": c.status.value, "bill_id": str(c.bill_id) if c.bill_id else None,
         "invoice_number": c.invoice_number, "cancel_reason": c.cancel_reason,
         "charge_type": c.charge_type.value if c.charge_type else None, "source_type": c.source_type,
+        "credit_ledger_id": str(c.credit_ledger_id) if c.credit_ledger_id else None,
+        "credit_ledger_name": c.credit_ledger.name if c.credit_ledger else None,
+        "credit_kind": ledger_kind(c.credit_ledger),
+        # nothing says whether it is a fund or income, so no bill can be made with it until a ledger is chosen
+        "needs_ledger": needs_choice(c) and still_open_to_choice(c),
         "created_at": c.created_at.isoformat() if c.created_at else None,
     }
 
@@ -1609,6 +1663,7 @@ class FlatChargeBulk(OrmBase):
     recurring: bool = False
     end_date: Optional[date] = None
     dry_run: bool = False
+    credit_ledger_id: Optional[UUID] = None      # required for an additional charge; ignored on a fine
 
     _title = field_validator("title", mode="before")(val.line_max(150, required=True))
     _reason = field_validator("reason", mode="before")(val.note_max(1000))
@@ -1648,6 +1703,18 @@ def flat_flat_charges(flat_id: UUID, db: Session = Depends(get_db), user: User =
         raise HTTPException(404, "Flat not found")
     _ensure_can_view_flat(db, user, flat_id)
     return [_flat_charge_out(c) for c in FlatChargeService(db).list_for_flat(flat_id)]
+
+
+class FlatChargeLedger(OrmBase):
+    credit_ledger_id: UUID
+
+
+@router.post("/flat-charges/{charge_id}/ledger")
+def set_flat_charge_ledger(charge_id: UUID, data: FlatChargeLedger, request: Request, db: Session = Depends(get_db),
+                           user: User = Depends(manager_above)):
+    """Say which fund or income ledger an additional charge that is not yet on a bill is for. Bills already made keep
+    the ledger fixed on their lines."""
+    return _flat_charge_out(FlatChargeService(db).set_ledger(charge_id, data.credit_ledger_id, user, request))
 
 
 @router.post("/flat-charges/{charge_id}/cancel")

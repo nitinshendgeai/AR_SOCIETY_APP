@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from app.models.resident import Resident
 from app.models.notification import Notification
+from tests.billing.periods import next_period
 from tests.conftest import make_user, make_society, make_wing, make_flat, place_in
 
 
@@ -31,9 +32,10 @@ def _charge(client, headers, society_id, name="Maintenance", amount="2500.00", t
 
 def _cycle(client, headers, society_id, name="Oct 2026"):
     today = date.today()
+    start, end = next_period(client, headers, society_id)
     return client.post("/api/v1/billing/cycles", json={
         "society_id": str(society_id), "name": name,
-        "cycle_start": str(today), "cycle_end": str(today + timedelta(days=30)),
+        "cycle_start": str(start), "cycle_end": str(end),
         "due_date": str(today + timedelta(days=10)),
     }, headers=headers)
 

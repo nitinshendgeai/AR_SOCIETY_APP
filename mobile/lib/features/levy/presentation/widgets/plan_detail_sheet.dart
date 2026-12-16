@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/layout/app_sheet.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/levy/data/levy_api.dart';
@@ -42,6 +43,14 @@ class _PlanDetailSheetState extends ConsumerState<PlanDetailSheet> {
     }).catchError((Object e) {
       if (mounted) setState(() => _error = e);
     });
+  }
+
+  Future<void> _reload() async {
+    try {
+      _changed(await ref.read(levyApiProvider).get(widget.planId));
+    } catch (e) {
+      if (mounted) showErrorToast(context, e);
+    }
   }
 
   void _changed(LevyPlan p) {
@@ -206,11 +215,19 @@ class _PlanDetailSheetState extends ConsumerState<PlanDetailSheet> {
                   style: TextStyle(fontSize: 12, color: AppTheme.success))),
         if (p.cancelReason != null)
           Padding(padding: const EdgeInsets.only(top: 4), child: Text('Cancelled: ${p.cancelReason}', style: TextStyle(fontSize: 12, color: AppTheme.textSecondary))),
+        Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+                p.creditLedgerName == null
+                    ? context.tr('What the levy is for has not been chosen yet')
+                    : '${context.trf('Credit to: {ledger}', {'ledger': p.creditLedgerName!})} · '
+                        '${context.tr(p.creditKind == 'fund' ? 'Fund contribution' : 'Operating income')}',
+                style: TextStyle(fontSize: 12, color: p.creditLedgerName == null ? AppTheme.warning : AppTheme.textSecondary))),
         const SizedBox(height: 12),
         BreakdownCard(b: b),
         const SizedBox(height: 14),
         if (p.isApproved) ...[
-          PlanTrackingCard(planId: p.id),
+          PlanTrackingCard(plan: p, onPosted: _reload),
           const SizedBox(height: 14),
         ],
         const Text('Each flat\'s share', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),

@@ -8,6 +8,7 @@ import 'package:ar_society_app/features/levy/data/levy_api.dart';
 import 'package:ar_society_app/features/levy/presentation/providers/levy_providers.dart';
 import 'package:ar_society_app/features/levy/presentation/widgets/breakdown_card.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/billing_sheet_frame.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/credit_ledger_field.dart';
 import 'package:ar_society_app/features/structural_audit/presentation/providers/structural_audit_providers.dart';
 import 'package:ar_society_app/features/vendor/presentation/widgets/procurement_widgets.dart' show DateField;
 import 'package:ar_society_app/shared/widgets/app_form.dart';
@@ -37,6 +38,7 @@ class _PlanFormSheetState extends ConsumerState<PlanFormSheet> {
   late int _count = widget.plan?.instalmentCount ?? 1;
   late DateTime? _firstDue = widget.plan?.firstDueOn ?? DateTime.now().add(const Duration(days: 30));
   late String? _audit = widget.plan?.auditId;
+  late String? _ledger = widget.plan?.creditLedgerId;
   LevyPlan? _preview;
   Object? _previewError;
   Timer? _timer;
@@ -126,6 +128,7 @@ class _PlanFormSheetState extends ConsumerState<PlanFormSheet> {
         basis: _basis,
         instalmentCount: _count,
         firstDueOn: _firstDue!,
+        creditLedgerId: _ledger,
       );
       final api = ref.read(levyApiProvider);
       final saved = widget.plan == null
@@ -168,6 +171,15 @@ class _PlanFormSheetState extends ConsumerState<PlanFormSheet> {
               child: TextFormField(
                   controller: _title, maxLength: 200, validator: (v) => (v ?? '').trim().isEmpty ? 'Give the levy a title' : null)),
           FormFieldBox(label: 'Purpose', child: TextFormField(controller: _purpose, maxLines: 2, maxLength: 2000)),
+          if (societyId != null) ...[
+            CreditLedgerField(
+              societyId: societyId,
+              value: _ledger,
+              helper: 'Needed before the levy can be posted to bills',
+              onChanged: (v) => setState(() => _ledger = v),
+            ),
+            const SizedBox(height: 12),
+          ],
           if (audits != null && audits.isNotEmpty) ...[
             FormFieldBox(
                 label: 'Structural audit it follows from',

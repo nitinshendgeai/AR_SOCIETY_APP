@@ -399,6 +399,13 @@ class AccountsService:
         lines, total = self._balanced(society_id, lines)
         if voucher_type != "closing":
             self.assert_open(society_id, voucher_date)
+        if voucher_type != "closing" and reversal_of_id is None:
+            # a new posting never lands on a closed ledger (the mirror image that reverses a voucher may: the books
+            # it undoes are already there)
+            closed = sorted({l.account.name for l in lines if not l.account.is_active})
+            if closed:
+                raise HTTPException(422, f"The ledger {', '.join(repr(n) for n in closed)} is closed. Reopen it in the "
+                                         f"Chart of Accounts before posting to it.")
 
         voucher = Voucher(
             society_id=society_id, voucher_type=voucher_type,

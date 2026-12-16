@@ -3,6 +3,7 @@ import 'package:ar_society_app/features/maintenance_billing/presentation/widgets
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/providers/maintenance_billing_providers.dart';
@@ -71,7 +72,7 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                 child: ElevatedButton.icon(
-                  onPressed: _generating ? null : () => _generate(preview.flatsCount),
+                  onPressed: _generating || preview.blockers.isNotEmpty ? null : () => _generate(preview.flatsCount),
                   icon: _generating
                       ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.auto_awesome_rounded),
@@ -96,6 +97,10 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (p.blockers.isNotEmpty) ...[
+                  _BlockersCard(blockers: p.blockers),
+                  const SizedBox(height: 10),
+                ],
                 KpiGrid(cards: [
                   KpiCard(
                     icon: Icons.receipt_long_rounded,
@@ -177,6 +182,34 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
       ),
     );
   }
+}
+
+/// Why bills can't be generated yet, said before Generate is pressed.
+class _BlockersCard extends StatelessWidget {
+  final List<String> blockers;
+  const _BlockersCard({required this.blockers});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const ValueKey('preview-blockers'),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppTheme.cardBg,
+          borderRadius: BorderRadius.circular(AppTheme.radiusM),
+          border: Border.all(color: AppTheme.error),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(Icons.error_rounded, color: AppTheme.error, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(context.tr('Bills can\'t be generated yet'), style: const TextStyle(fontWeight: FontWeight.w700)),
+              for (final b in blockers)
+                Padding(padding: const EdgeInsets.only(top: 4), child: Text(b, style: const TextStyle(fontSize: 13))),
+            ]),
+          ),
+        ]),
+      );
 }
 
 /// Which charge heads bill the cycle's actual expenses and which bill a typed rate, so it is clear where each line on

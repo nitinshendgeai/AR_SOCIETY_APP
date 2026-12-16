@@ -72,6 +72,8 @@ class LevyPlan {
   final DateTime? approvedOn;
   final String? approvalReference;
   final String? cancelReason;
+  /// What the levy is collected for: a fund or income ledger (null: not chosen yet).
+  final String? creditLedgerId, creditLedgerName, creditKind;
   final Breakdown breakdown;
   final List<FlatShare> shares;
   LevyPlan.fromJson(Map<String, dynamic> j)
@@ -94,6 +96,9 @@ class LevyPlan {
         approvedOn = _date(j['approved_on']),
         approvalReference = j['approval_reference'] as String?,
         cancelReason = j['cancel_reason'] as String?,
+        creditLedgerId = j['credit_ledger_id'] as String?,
+        creditLedgerName = j['credit_ledger_name'] as String?,
+        creditKind = j['credit_kind'] as String?,
         breakdown = Breakdown.fromJson(j['breakdown'] as Map<String, dynamic>),
         shares = [for (final s in j['shares'] as List) FlatShare.fromJson(s as Map<String, dynamic>)];
   bool get isDraft => status == 'draft';
@@ -188,6 +193,7 @@ Map<String, dynamic> planBody({
   required String basis,
   required int instalmentCount,
   required DateTime firstDueOn,
+  String? creditLedgerId,
 }) =>
     {
       'title': title,
@@ -201,6 +207,7 @@ Map<String, dynamic> planBody({
       'basis': basis,
       'instalment_count': instalmentCount,
       'first_due_on': apiDate(firstDueOn),
+      if (creditLedgerId != null) 'credit_ledger_id': creditLedgerId,
     };
 
 class LevyApi {
@@ -232,7 +239,9 @@ class LevyApi {
 
   Future<LevyPlan> cancel(String id, String reason) async => _plan(await _dio.post('/levy-plans/$id/cancel', data: {'reason': reason}));
 
-  Future<PostResult> post(String id) async => PostResult.fromJson((await _dio.post('/levy-plans/$id/post')).data as Map<String, dynamic>);
+  Future<PostResult> post(String id, {String? creditLedgerId}) async => PostResult.fromJson((await _dio.post(
+          '/levy-plans/$id/post', data: {if (creditLedgerId != null) 'credit_ledger_id': creditLedgerId}))
+      .data as Map<String, dynamic>);
 
   Future<LevyTracking> tracking(String id) async =>
       LevyTracking.fromJson((await _dio.get('/levy-plans/$id/tracking')).data as Map<String, dynamic>);

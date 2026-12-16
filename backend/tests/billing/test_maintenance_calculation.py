@@ -8,6 +8,7 @@ from app.modules.billing.models.billing import MaintenanceBill
 from app.modules.parking.models.parking import (
     ParkingZone, ParkingSlot, ParkingAllocation, SlotType, AllocationStatus,
 )
+from tests.billing.periods import next_period
 from tests.conftest import make_user, make_society, make_wing, make_flat
 
 
@@ -36,9 +37,10 @@ def _charge(client, h, society_id, name, basis, amount, **extra):
 
 def _cycle(client, h, society_id, frequency="monthly", due_offset=10, name="Cycle"):
     today = date.today()
+    start, end = next_period(client, h, society_id, days=29)
     r = client.post("/api/v1/billing/cycles", json={
         "society_id": str(society_id), "name": name, "frequency": frequency,
-        "cycle_start": str(today), "cycle_end": str(today + timedelta(days=29)),
+        "cycle_start": str(start), "cycle_end": str(end),
         "due_date": str(today + timedelta(days=due_offset)),
     }, headers=h)
     assert r.status_code == 201, r.text

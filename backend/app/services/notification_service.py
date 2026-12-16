@@ -48,8 +48,27 @@ class NotificationService:
         metadata:   Optional[dict]      = None,
         push:       bool                = False,
         urgent:     bool                = False,
+        commit:     bool                = True,
     ) -> Optional[Notification]:
-        """Create and dispatch a notification. Never raises."""
+        """Create and dispatch a notification. Never raises.
+
+        `commit=False` is for a caller inside its own transaction (billing issues a bill under a row lock): the
+        notification is only added in a savepoint, so a failure of it undoes just itself, and nothing here commits or
+        rolls back the caller's work. `push` needs a committed row and is ignored then."""
+        if not commit:
+            try:
+                with db.begin_nested():
+                    notif = Notification(
+                        user_id=user_id, title=title, body=body, type=type, channel=channel, module=module,
+                        entity_id=str(entity_id) if entity_id else None, action_url=action_url, extra_data=metadata,
+                        status=NotificationStatus.PENDING)
+                    db.add(notif)
+                    db.flush()
+                    notif.status = NotificationStatus.SENT if NotificationService._dispatch(notif) else NotificationStatus.FAILED
+                return notif
+            except Exception as e:
+                logger.error(f"[notify] Failed to send notification: {e}")
+                return None
         try:
             notif = Notification(
                 user_id    = user_id,

@@ -119,6 +119,8 @@ def mapping(db: Session, sid: UUID, today: date) -> dict:
                       MaintenanceBill.bill_date >= today - timedelta(days=RECENT_DAYS))):
         for li in b.line_items:
             acc, key, src = effective(by_id, by_key, li.charge_type, li.description, _element_for(heads, li.description))
+            if li.credit_ledger_id in by_id:              # fixed on the bill when it was made
+                acc, key = by_id[li.credit_ledger_id], None
             posted[li.description][_key_of(acc, key)] += Decimal(str(li.amount))
             if src == "special":
                 special.add(li.description)
@@ -259,6 +261,7 @@ def chk_element_ledger_rules(s) -> List:
             continue
         want = _rule_account(app, by_id, by_key)
         got, _key, _src = effective(by_id, by_key, li.charge_type, li.description, h.element if h else None)
+        got = by_id.get(li.credit_ledger_id, got)           # fixed on the bill when it was made
         if want is None or got is None or want.id == got.id:
             continue
         g = groups.setdefault((code, got.id, want.id), {"app": app, "want": want, "got": got, "bills": [], "amount": Decimal("0"),
