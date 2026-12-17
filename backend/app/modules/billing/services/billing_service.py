@@ -42,6 +42,7 @@ from app.modules.billing.services.period_expenses import (
     EXPENSE_MODES, MODE_PERIOD, PERIOD_BASES, is_period_head, overlapping_allocations,
 )
 from app.modules.billing.services.standard_elements import seed_standard_elements
+from app.modules.billing.services.bill_locks import lock_bills
 from app.modules.billing.services.credit_ledger import (
     FUND, FUND_CHARGE_TYPES, check_ledger, ledger_kind, unissued_problems,
 )
@@ -1255,6 +1256,7 @@ class BillingService:
         bill = self.bill_repo.get(bill_id)
         if not bill: raise HTTPException(404, "Bill not found")
         assert_society_access(user, bill.society_id)
+        bill = lock_bills(self.db, [bill.id])[bill.id]        # a payment cannot land between the checks and the cancel
 
         # What the developer advance settled goes back to the advance (reversal vouchers); a bill settled only that way
         # can then be cancelled like any unpaid bill.
@@ -1330,6 +1332,7 @@ class BillingService:
         assert_society_access(user, bill.society_id)
         amount = Decimal(str(data["amount"]))
         check_payment_date(data["payment_date"], society_today(self.db, bill.society_id))
+        bill = lock_bills(self.db, [bill.id])[bill.id]        # lock, then check the committed status and outstanding
         self._validate_bill_for_payment(bill, amount)
 
         receipt_number = self.receipt_repo.next_receipt_number(bill.society_id)
@@ -1651,6 +1654,7 @@ class BillingService:
                 raise HTTPException(404, "Bill not found")
             if bill.flat_id != flat.id:
                 raise HTTPException(422, "Bill does not belong to this flat")
+            bill = lock_bills(self.db, [bill.id])[bill.id]    # lock, then check the committed status and outstanding
             self._validate_bill_for_payment(bill, amount)
 
         # Cash has no bank statement to reconcile against — treat it as

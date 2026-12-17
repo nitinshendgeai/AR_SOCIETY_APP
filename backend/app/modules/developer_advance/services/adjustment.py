@@ -30,6 +30,7 @@ from app.models.resident import Resident
 from app.models.user import User
 from app.modules.accounts.models.accounts import Voucher
 from app.modules.billing.models.billing import BillStatus, MaintenanceBill
+from app.modules.billing.services.bill_locks import lock_bills
 from app.modules.developer_advance.models.developer_advance import (
     ACTIVE_STATUSES, FULLY_ADJUSTED, MV_ADJUSTMENT, MV_ADJUSTMENT_REVERSAL, PARTIALLY_ADJUSTED, POSTED,
     DeveloperAdvanceAdjustment, DeveloperAdvanceRecord,
@@ -111,6 +112,7 @@ class AdjustmentEngine:
         """Settle what can be settled; returns the adjustments made (none when nothing is eligible or already done)."""
         if user is not None:
             scoped(user, bill.society_id)
+        bill = lock_bills(self.db, [bill.id]).get(bill.id, bill)      # lock, then judge the bill on committed values
         if self._bill_is_adjustable(bill) is not None:
             return []
         made: List[DeveloperAdvanceAdjustment] = []
@@ -247,9 +249,12 @@ class AdjustmentEngine:
             return adj
         if not (reason or "").strip():
             raise HTTPException(422, "Give the reason for the reversal")
+        bill = lock_bills(self.db, [adj.bill_id])[adj.bill_id]        # the bill first, then the advance, as adjusting does
+        self.db.refresh(adj)                                          # another request may have reversed it meanwhile
+        if adj.reversed_at is not None:
+            return adj
         rec = (self.db.query(DeveloperAdvanceRecord).filter(DeveloperAdvanceRecord.id == adj.advance_id)
                .with_for_update().populate_existing().first())
-        bill = self.db.get(MaintenanceBill, adj.bill_id)
         original = self.db.get(Voucher, adj.voucher_id)
         amount = money(adj.amount)
         rev = self.ledger.mirror(original, f"{bill.invoice_number} — {reason}", user)
