@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
+import 'package:ar_society_app/core/layout/app_sheet.dart';
 import 'package:ar_society_app/core/router/app_router.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/providers/accounts_agent_providers.dart';
@@ -79,7 +81,24 @@ class AttentionItem {
         months = (j['months'] as num?)?.toInt() ?? 3;
 }
 
+/// One billing cycle in the dashboard's selector.
+class CycleChoice {
+  final String id, name;
+  final String? start, end;
+  /// The cycle that is on today (what the dashboard opens on).
+  final bool isCurrent;
+  CycleChoice.fromJson(Map<String, dynamic> j)
+      : id = '${j['id']}',
+        name = '${j['name'] ?? ''}',
+        start = j['cycle_start'] as String?,
+        end = j['cycle_end'] as String?,
+        isCurrent = j['is_current'] == true;
+}
+
 class DashboardOverview {
+  /// The society's billing cycles, newest first, and the one the collection card and the map are showing.
+  final List<CycleChoice> cycles;
+  final String? selectedCycleId;
   final CollectionBlock? collection;
   /// Every flat and how its bill in the latest cycle stands (null when there is no cycle yet).
   final FlatMapBlock? map;
@@ -96,7 +115,9 @@ class DashboardOverview {
   bool failed(String block) => errors.contains(block);
 
   DashboardOverview.fromJson(Map<String, dynamic> j)
-      : collection = j['collection'] == null ? null : CollectionBlock(j['collection'] as Map<String, dynamic>),
+      : cycles = [for (final c in (j['cycles'] as List? ?? const [])) CycleChoice.fromJson(c as Map<String, dynamic>)],
+        selectedCycleId = j['selected_cycle_id'] as String?,
+        collection = j['collection'] == null ? null : CollectionBlock(j['collection'] as Map<String, dynamic>),
         map = j['map'] == null ? null : FlatMapBlock.fromJson(j['map'] as Map<String, dynamic>),
         money = j['money'] == null ? null : MoneyBlock(j['money'] as Map<String, dynamic>),
         hasOccupancy = j['occupancy'] != null,
@@ -113,8 +134,14 @@ class DashboardOverview {
         errors = {for (final e in (j['errors'] as List? ?? const [])) '$e'};
 }
 
+/// The billing cycle the admin picked for this society's overview; null means the current one. Lasts for the visit
+/// (leaving the dashboard forgets it), so the dashboard always opens on the current cycle.
+final dashboardCycleProvider = StateProvider.autoDispose.family<String?, String>((ref, societyId) => null);
+
 final dashboardOverviewProvider = FutureProvider.autoDispose.family<DashboardOverview, String>((ref, societyId) async {
-  final r = await ApiClient.instance.get('/dashboard/society/$societyId');
+  final cycleId = ref.watch(dashboardCycleProvider(societyId));
+  final r = await ApiClient.instance.get('/dashboard/society/$societyId',
+      queryParameters: cycleId == null ? null : {'cycle_id': cycleId});
   return DashboardOverview.fromJson(r.data as Map<String, dynamic>);
 });
 
@@ -179,6 +206,8 @@ class AdminOverview extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(dashboardOverviewProvider(societyId));
     return async.when(
+      // Picking another cycle keeps the last figures on screen (with a thin progress bar) instead of blanking the page.
+      skipLoadingOnReload: true,
       loading: () => const _Frame(child: SizedBox(height: 160, child: const AppLoader())),
       error: (e, _) => _Frame(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -193,10 +222,100 @@ class AdminOverview extends ConsumerWidget {
               label: const Text('Try again')),
         ]),
       ),
-      data: (o) => _Body(
-          o: o,
-          societyId: societyId,
-          onRetry: () => ref.invalidate(dashboardOverviewProvider(societyId))),
+      data: (o) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (o.cycles.isNotEmpty) ...[
+          _CycleSelector(
+              cycles: o.cycles,
+              selectedId: o.selectedCycleId,
+              loading: async.isLoading,
+              onPick: (c) => ref.read(dashboardCycleProvider(societyId).notifier).state = c.isCurrent ? null : c.id),
+          const SizedBox(height: 14),
+        ],
+        _Body(
+            o: o,
+            societyId: societyId,
+            onRetry: () => ref.invalidate(dashboardOverviewProvider(societyId))),
+      ]),
+    );
+  }
+}
+
+String _day(String? iso) {
+  final d = iso == null ? null : DateTime.tryParse(iso);
+  return d == null ? '' : DateFormat('d MMM yyyy').format(d);
+}
+
+/// "Billing cycle" picker at the top of the overview: shows the cycle the collection card and the flat map are about
+/// and opens a list of the society's cycles. Everything else on the page (money, needs attention, today) is as of today.
+class _CycleSelector extends StatelessWidget {
+  final List<CycleChoice> cycles;
+  final String? selectedId;
+  final bool loading;
+  final void Function(CycleChoice) onPick;
+  const _CycleSelector({required this.cycles, required this.selectedId, required this.loading, required this.onPick});
+
+  CycleChoice get _shown => cycles.firstWhere((c) => c.id == selectedId, orElse: () => cycles.first);
+
+  Future<void> _open(BuildContext context) => showAppSheet<void>(
+        context: context,
+        builder: (sheet) => AppSheetFrame(
+          title: sheet.tr('Billing cycle'),
+          subtitle: sheet.tr('Collection and the flat map follow the cycle you pick. Money, needs attention and today stay as of today.'),
+          scrollBody: false,
+          child: ListView(shrinkWrap: true, children: [
+            for (final c in cycles)
+              ListTile(
+                selected: c.id == _shown.id,
+                title: Text(c.name),
+                subtitle: Text('${_day(c.start)} – ${_day(c.end)}'),
+                trailing: c.isCurrent ? Text(sheet.tr('Current'), style: TextStyle(color: AppTheme.primary, fontWeight: FontWeight.w600)) : null,
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  onPick(c);
+                },
+              ),
+          ]),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _shown;
+    return Semantics(
+      button: true,
+      label: '${context.tr('Billing cycle')}: ${c.name}',
+      child: Material(
+        color: AppTheme.cardBg,
+        borderRadius: BorderRadius.circular(AppTheme.radiusL),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppTheme.radiusL),
+          onTap: () => _open(context),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+                Row(children: [
+                  Icon(Icons.event_repeat_rounded, size: 20, color: AppTheme.primary),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(context.tr('Billing cycle'), style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                      Text(c.isCurrent ? '${c.name} · ${context.tr('Current')}' : c.name,
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
+                    ]),
+                  ),
+                  Icon(Icons.expand_more_rounded, color: AppTheme.textSecondary),
+                ]),
+                if (loading) ...[
+                  const SizedBox(height: 8),
+                  const LinearProgressIndicator(minHeight: 2),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -14,6 +14,7 @@ from decimal import Decimal
 from typing import Callable, Optional
 from uuid import UUID
 
+from fastapi import HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
@@ -44,6 +45,9 @@ ZERO = Decimal(0)
 # A flat is a defaulter when part of its dues has been outstanding longer than this many months after the due date.
 # It is the Defaulters screen's own default, so the dashboard and that screen show the same flats.
 DEFAULT_MONTHS = 3
+# The selector lists this many cycles, newest first; the trend chart shows the picked cycle and the five before it.
+MAX_CYCLES = 36
+TREND_CYCLES = 6
 
 
 def _money(v) -> str:
@@ -88,18 +92,53 @@ class DashboardService:
 
     # ── Blocks ───────────────────────────────────────────────────────────────
 
-    def _collection(self, society_id: UUID, today: date) -> Optional[dict]:
-        cycles = (self.db.query(BillingCycle)
-                  .filter(BillingCycle.society_id == society_id, BillingCycle.is_active == True)
-                  .order_by(BillingCycle.cycle_start.desc()).limit(6).all())
-        if not cycles:
+    # ── Billing cycles: which one the dashboard is about ──────────────────────
+
+    def _cycle_list(self, society_id: UUID) -> list:
+        """The society's billing cycles, newest first (at most MAX_CYCLES), for the dashboard's selector."""
+        return (self.db.query(BillingCycle)
+                .filter(BillingCycle.society_id == society_id, BillingCycle.is_active == True)  # noqa: E712
+                .order_by(BillingCycle.cycle_start.desc(), BillingCycle.created_at.desc()).limit(MAX_CYCLES).all())
+
+    @staticmethod
+    def current_cycle(cycles: list, today: date):
+        """The cycle that is on today (starts on or before it and has not ended; the newest if several), else the
+        newest that has already started, else the newest. `cycles` is newest first."""
+        for c in cycles:
+            if c.cycle_start <= today <= c.cycle_end:
+                return c
+        for c in cycles:
+            if c.cycle_start <= today:
+                return c
+        return cycles[0] if cycles else None
+
+    def _find_cycle(self, society_id: UUID, cycle_id: UUID) -> BillingCycle:
+        cycle = (self.db.query(BillingCycle)
+                 .filter(BillingCycle.id == cycle_id, BillingCycle.society_id == society_id,
+                         BillingCycle.is_active == True).first())  # noqa: E712
+        if cycle is None:
+            raise HTTPException(404, "Billing cycle not found")
+        return cycle
+
+    # ── Blocks that follow the selected cycle ────────────────────────────────
+
+    def _collection(self, society_id: UUID, today: date, cycle: Optional[BillingCycle]) -> Optional[dict]:
+        if cycle is None:
             return None
-        rows = [_cycle_out(c, today) for c in cycles]     # newest first
-        latest = rows[0]
+        # The picked cycle and the five before it, oldest first for the chart.
+        earlier = (self.db.query(BillingCycle)
+                   .filter(BillingCycle.society_id == society_id, BillingCycle.is_active == True,  # noqa: E712
+                           BillingCycle.cycle_start <= cycle.cycle_start)
+                   .order_by(BillingCycle.cycle_start.desc(), BillingCycle.created_at.desc()).limit(TREND_CYCLES).all())
+        if all(c.id != cycle.id for c in earlier):
+            earlier = [cycle] + earlier[:TREND_CYCLES - 1]
+        rows = {c.id: _cycle_out(c, today) for c in earlier}
+        latest = rows[cycle.id]
         # Issued bills only: bills made but not yet sent to residents are not owed by anyone, so they are neither
         # "billed" nor "outstanding". How many are waiting to be issued is said alongside (`draft_bills`).
         billed, collected = Decimal(latest["issued_billed"]), Decimal(latest["issued_collected"])
         return {
+            "cycle_id": str(cycle.id),
             "cycle_name": latest["name"],
             "due_date": latest["due_date"],
             "billed": _money(billed),
@@ -111,17 +150,15 @@ class DashboardService:
             "draft_bills": latest["generated_count"],
             "paid_bills": latest["paid_count"],
             "overdue_bills": latest["overdue_count"],
-            "trend": [{"name": r["name"], "billed": r["issued_billed"], "collected": r["issued_collected"]}
-                      for r in reversed(rows)],           # oldest first, for a chart
+            "trend": [{"name": rows[c.id]["name"], "billed": rows[c.id]["issued_billed"],
+                       "collected": rows[c.id]["issued_collected"]} for c in reversed(earlier)],
         }
 
-    def _flat_map(self, society_id: UUID) -> Optional[dict]:
-        """Every flat, wing by wing, with how it stands: paid, part paid, owing, made but not yet issued, or no bill.
-        Owing is judged on the balance of all the flat's unpaid bills (after payments and advance adjustments); the
-        cycle shown is the latest. For the dashboard's map of the society. Tapping a flat opens its bill."""
-        cycle = (self.db.query(BillingCycle)
-                 .filter(BillingCycle.society_id == society_id, BillingCycle.is_active == True)  # noqa: E712
-                 .order_by(BillingCycle.cycle_start.desc()).first())
+    def _flat_map(self, society_id: UUID, cycle: Optional[BillingCycle]) -> Optional[dict]:
+        """Every flat, wing by wing, with how its bill in the selected cycle stands: paid, part paid, unpaid, made but
+        not yet issued, or no bill. Each flat is judged on that cycle's own bill and its balance (payments and advance
+        adjustments already taken off), as recorded now; older months a flat still owes are the Defaulters list's job
+        and the dashboard's "needs attention". Tapping a flat opens that bill."""
         if cycle is None:
             return None
         bills = {b.flat_id: b for b in self.db.query(MaintenanceBill).filter(
@@ -131,25 +168,14 @@ class DashboardService:
         def natural(text):
             return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", text or "")]
 
-        # What the flat still owes is read from every unpaid bill it has, not only the newest cycle's, using each bill's
-        # own balance - which already has payments and developer-advance adjustments taken off, exactly as the advance
-        # reports show it. A bill whose balance is nil counts as paid whatever its status says.
-        open_bills: dict = {}
-        for b in (self.db.query(MaintenanceBill)
-                  .filter(MaintenanceBill.society_id == society_id, MaintenanceBill.is_active == True,  # noqa: E712
-                          MaintenanceBill.bill_status.in_((BillStatus.ISSUED, BillStatus.PARTIALLY_PAID, BillStatus.OVERDUE)))
-                  .order_by(MaintenanceBill.bill_date, MaintenanceBill.created_at)):
-            if (b.outstanding or 0) > 0:
-                open_bills.setdefault(b.flat_id, []).append(b)
-
-        def status_of(b, owing) -> str:
-            if owing:
-                return "partial" if any((o.paid_amount or 0) > 0 for o in owing) else "unpaid"
+        def status_of(b) -> str:
             if b is None:
                 return "none"
             if b.bill_status in (BillStatus.DRAFT, BillStatus.GENERATED):
                 return "not_issued"                 # made, not yet sent to the resident
-            return "paid"
+            if (b.outstanding or 0) > 0:
+                return "partial" if (b.paid_amount or 0) > 0 else "unpaid"
+            return "paid"                           # nothing left to pay, whatever the status says
 
         flats = self._flats(society_id).all()
         flats.sort(key=lambda f: (natural(f.wing.name if f.wing else ""), natural(f.flat_number)))
@@ -159,16 +185,14 @@ class DashboardService:
             if not wings or wings[-1]["name"] != wing_name:
                 wings.append({"name": wing_name, "flats": []})
             b = bills.get(f.id)
-            owing = open_bills.get(f.id, [])
-            st = status_of(b, owing)
+            st = status_of(b)
             counts[st] += 1
-            shown = owing[0] if owing else b                # the oldest bill still owing, else this cycle's
             wings[-1]["flats"].append({
                 "id": str(f.id), "number": f.flat_number, "status": st,
-                "bill_id": str(shown.id) if shown is not None else None,
-                "outstanding": _money(sum((o.outstanding for o in owing), Decimal("0.00"))) if owing else None,
+                "bill_id": str(b.id) if b is not None else None,
+                "outstanding": _money(b.outstanding) if st in ("partial", "unpaid") else None,
             })
-        return {"cycle_name": cycle.name, "counts": counts, "wings": wings}
+        return {"cycle_id": str(cycle.id), "cycle_name": cycle.name, "counts": counts, "wings": wings}
 
     def _money_block(self, society_id: UUID) -> Optional[dict]:
         s = AccountsService(self.db).summary(society_id)
@@ -310,16 +334,35 @@ class DashboardService:
         body["errors"] = list(self.errors)
         return body
 
-    def society(self, society_id: UUID) -> dict:
+    def society(self, society_id: UUID, cycle_id: Optional[UUID] = None) -> dict:
+        """`cycle_id`: the billing cycle the collection card and the flat map are about; by default the current one
+        (see `current_cycle`). A cycle that is not this society's is a 404."""
         from app.core.services_catalog import off_services
         off = off_services(self.db, society_id)
         society = self.db.query(Society).filter(Society.id == society_id).first()
         tz = zone(getattr(society, "timezone", None))
         today = local_today(tz)
+        cycles, selected, cycles_failed = [], None, False
+        if cycle_id is not None:
+            selected = self._find_cycle(society_id, cycle_id)          # a wrong id is the caller's error, not a block failing
+        try:
+            cycles = self._cycle_list(society_id)
+            if selected is None:
+                selected = self.current_cycle(cycles, today)
+        except Exception:  # noqa: BLE001 - the cycle-based blocks cannot be worked out; the rest still load
+            logger.exception("[dashboard] cycles failed")
+            self.db.rollback()
+            self.errors.extend(["cycles", "collection", "map"])
+            cycles, selected, cycles_failed = [], None, True
+        current = self.current_cycle(cycles, today)
         body = {
             "as_of": today.isoformat(),
-            "collection": self._block("collection", lambda: self._collection(society_id, today)),
-            "map": self._block("map", lambda: self._flat_map(society_id)),
+            "cycles": [{"id": str(c.id), "name": c.name, "cycle_start": c.cycle_start.isoformat(),
+                        "cycle_end": c.cycle_end.isoformat(), "is_current": current is not None and c.id == current.id}
+                       for c in cycles],
+            "selected_cycle_id": str(selected.id) if selected is not None else None,
+            "collection": None if cycles_failed else self._block("collection", lambda: self._collection(society_id, today, selected)),
+            "map": None if cycles_failed else self._block("map", lambda: self._flat_map(society_id, selected)),
             "money": None if "accounts" in off else self._block("money", lambda: self._money_block(society_id)),
             "occupancy": self._block("occupancy", lambda: self._occupancy(society_id)),
             "today": None if "visitors" in off else self._block("today", lambda: self._today(society_id, tz)),
