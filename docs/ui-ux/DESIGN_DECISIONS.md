@@ -424,3 +424,12 @@ and 6 was added (an addition, not an assertion change).
 - Approved by: user, 2026-12-16 ("correct", to the written proposal).
 - Access is unchanged on the server: every request is still checked there. The app only decides what to show.
 - Affects: `edition.dart`, `route_access.dart`, `app_menu.dart`, `app_router.dart` (`userRoleHome`, redirect), `field_edition_test.dart`
+
+## DD-035 — Dashboard billing-cycle selector (APPROVED 2026-12-17; implemented, awaiting CI)
+
+- **What:** the Admin and Committee overview (`AdminOverview`) gets a "Billing cycle" picker at the top. The collection card, its trend and the flat map follow the picked cycle. It opens on the current cycle (the one on today's date; else the newest started; else the newest) every visit.
+- **Map rule:** each flat is coloured by that cycle's **own** bill (paid / part paid / unpaid / not issued / no bill). Older arrears no longer colour the current month; they stay in "Needs attention" and Defaulters.
+- **Not cycle-based (as of today):** money (financial year), occupancy, staff, visitors, needs attention. The picker's sheet says so.
+- **API:** `GET /dashboard/society/{id}?cycle_id=` (optional; another society's or unknown cycle is a 404). The reply adds `cycles` (newest first, up to 36) and `selected_cycle_id`.
+- Applies to committee officers in the Android app too (shared overview). Manager and Resident dashboards unchanged. Hindi/Marathi strings are drafts for native review.
+

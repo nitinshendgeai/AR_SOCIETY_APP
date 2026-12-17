@@ -2,6 +2,13 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-17 (Dashboard billing-cycle selector)
+
+### feat: pick the billing cycle on the Admin/Committee dashboard
+- `GET /dashboard/society/{id}?cycle_id=` (optional) now returns `cycles` and `selected_cycle_id`; collection, trend and the flat map follow the picked cycle (default: the current one).
+- Flat map colours each flat by that cycle's own bill; older dues stay in "Needs attention". Money, occupancy, staff, visitors and attention are still as of today.
+- A cycle that is not the society's gives 404. (Flutter checks run in CI only.)
+
 ## 2026-12-16 (Committee officers in the Android app)
 
 ### feat: Chairman, Secretary and Treasurer can sign in to the Android (field) app and open the society's reports

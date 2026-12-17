@@ -26,7 +26,7 @@ def test_empty_society_has_every_block_and_nothing_to_attend_to(client, db):
     r = _get(client, _admin(db, "dash.empty@t.com", society), society)
     assert r.status_code == 200, r.text
     body = r.json()
-    assert set(body) == {"as_of", "collection", "map", "money", "occupancy", "today", "staff", "attention", "errors"}
+    assert set(body) == {"as_of", "cycles", "selected_cycle_id", "collection", "map", "money", "occupancy", "today", "staff", "attention", "errors"}
     assert body["collection"] is None                      # no billing cycle yet
     assert body["map"] is None
     assert body["occupancy"] == {"flats": 0, "occupied": 0, "vacant": 0, "residents": 0}
@@ -113,7 +113,7 @@ def test_a_failing_attention_block_is_reported_not_shown_as_all_clear(client, db
     from app.modules.dashboard.services import dashboard_service as ds
     society = make_society(db, "Dash Attn Fail")
     admin = _admin(db, "dash.attn@t.com", society)
-    monkeypatch.setattr(ds.DashboardService, "_attention", lambda self, sid, today: 1 / 0)
+    monkeypatch.setattr(ds.DashboardService, "_attention", lambda self, sid, today, cycle: 1 / 0)
     body = _get(client, admin, society).json()
     assert body["attention"] == []
     assert "attention" in body["errors"]
@@ -123,7 +123,7 @@ def test_a_failing_collection_block_is_reported(client, db, monkeypatch):
     from app.modules.dashboard.services import dashboard_service as ds
     society = make_society(db, "Dash Coll Fail")
     admin = _admin(db, "dash.coll@t.com", society)
-    monkeypatch.setattr(ds.DashboardService, "_collection", lambda self, sid, today: 1 / 0)
+    monkeypatch.setattr(ds.DashboardService, "_collection", lambda self, sid, today, cycle: 1 / 0)
     body = _get(client, admin, society).json()
     assert body["collection"] is None
     # The service rolls back after a failed block; in this test's single outer transaction that also drops the

@@ -178,6 +178,55 @@ void main() {
     expect(find.textContaining('All clear'), findsOneWidget);       // now a genuine result
   });
 
+  group('billing cycle selector', () {
+    Map<String, dynamic> withCycles() => _json()
+      ..['cycles'] = [
+        {'id': 'c2', 'name': 'October 2026', 'cycle_start': '2026-10-01', 'cycle_end': '2026-10-31', 'is_current': true},
+        {'id': 'c1', 'name': 'September 2026', 'cycle_start': '2026-09-01', 'cycle_end': '2026-09-30', 'is_current': false},
+      ]
+      ..['selected_cycle_id'] = 'c2';
+
+    testWidgets('opens on the current cycle and lists the others', (t) async {
+      phone(t);
+      await t.pumpWidget(_wrap(() async => DashboardOverview.fromJson(withCycles())));
+      await t.pumpAndSettle();
+      expect(find.text('Billing cycle'), findsOneWidget);
+      expect(find.text('October 2026 · Current'), findsOneWidget);
+      await t.tap(find.text('Billing cycle'));
+      await t.pumpAndSettle();
+      expect(find.text('September 2026'), findsWidgets);
+    });
+
+    testWidgets('picking an older cycle asks the server for it; picking the current one goes back to default', (t) async {
+      phone(t);
+      late ProviderContainer c;
+      await t.pumpWidget(_wrap(() async => DashboardOverview.fromJson(withCycles())));
+      await t.pumpAndSettle();
+      c = ProviderScope.containerOf(t.element(find.byType(AdminOverview)));
+      // The overridden overview does not watch the pick, so hold it open (it is autoDispose).
+      final keep = c.listen(dashboardCycleProvider('s1'), (_, __) {});
+      addTearDown(keep.close);
+      expect(c.read(dashboardCycleProvider('s1')), isNull);
+      await t.tap(find.text('Billing cycle'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('September 2026').last);
+      await t.pumpAndSettle();
+      expect(c.read(dashboardCycleProvider('s1')), 'c1');
+      await t.tap(find.text('Billing cycle'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('October 2026').last);
+      await t.pumpAndSettle();
+      expect(c.read(dashboardCycleProvider('s1')), isNull);
+    });
+
+    testWidgets('no selector when the society has no billing cycle yet', (t) async {
+      phone(t);
+      await t.pumpWidget(_wrap(() async => DashboardOverview.fromJson(_json(collection: false))));
+      await t.pumpAndSettle();
+      expect(find.text('Billing cycle'), findsNothing);
+    });
+  });
+
   test('an older server that sends no errors list is read as "nothing failed"', () {
     final j = _json()..remove('errors');
     expect(DashboardOverview.fromJson(j).errors, isEmpty);

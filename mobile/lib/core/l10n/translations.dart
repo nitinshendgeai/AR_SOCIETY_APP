@@ -222,6 +222,9 @@ const Map<String, Map<String, String>> kTranslations = {
   'Executive summary, expense details, maintenance by flat and other receipts, as Excel.': {
     'hi': 'कार्यकारी सारांश, खर्च का विवरण, फ़्लैट-वार मेंटेनेंस और अन्य प्राप्तियाँ, Excel में।',
     'mr': 'कार्यकारी सारांश, खर्चाचा तपशील, सदनिकानुसार देखभाल आणि इतर प्राप्ती, Excel मध्ये.'},
+  'Billing cycle': {'hi': 'बिलिंग चक्र', 'mr': 'बिलिंग चक्र'},
+  'Current': {'hi': 'वर्तमान', 'mr': 'चालू'},
+  'Collection and the flat map follow the cycle you pick. Money, needs attention and today stay as of today.': {'hi': 'वसूली और फ्लैट मैप चुने गए चक्र के अनुसार बदलते हैं। धन, ध्यान देने योग्य और आज की जानकारी आज तक की रहती है।', 'mr': 'वसुली आणि फ्लॅट नकाशा निवडलेल्या चक्रानुसार बदलतात. पैसे, लक्ष द्यायच्या गोष्टी आणि आजची माहिती आजपर्यंतची राहते.'},
   'Download Excel': {'hi': 'Excel डाउनलोड करें', 'mr': 'Excel डाउनलोड करा'},
   'Share Excel': {'hi': 'Excel साझा करें', 'mr': 'Excel शेअर करा'},
   'Chart of Accounts': {'hi': 'खातों की सूची', 'mr': 'खात्यांची यादी'},
