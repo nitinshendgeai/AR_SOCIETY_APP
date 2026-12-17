@@ -203,6 +203,9 @@ void main() {
       await t.pumpWidget(_wrap(() async => DashboardOverview.fromJson(withCycles())));
       await t.pumpAndSettle();
       c = ProviderScope.containerOf(t.element(find.byType(AdminOverview)));
+      // The overridden overview does not watch the pick, so hold it open (it is autoDispose).
+      final keep = c.listen(dashboardCycleProvider('s1'), (_, __) {});
+      addTearDown(keep.close);
       expect(c.read(dashboardCycleProvider('s1')), isNull);
       await t.tap(find.text('Billing cycle'));
       await t.pumpAndSettle();
