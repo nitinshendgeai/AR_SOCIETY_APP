@@ -29,6 +29,23 @@ LOCK_TIMEOUT_MS = 5000
 LOCK_NOT_AVAILABLE = "55P03"            # PostgreSQL: lock_not_available (the lock timeout ran out)
 
 
+def _wait_for(db: Session, what: str, run):
+    """Run `run()` (a statement that may wait for a lock) with the lock timeout set, turning "gave up waiting" into a
+    retryable 409. PostgreSQL only: SQLite has no row or advisory locks and a single writer, so `run` is not called."""
+    if db.get_bind().dialect.name != "postgresql":
+        return None
+    try:
+        db.execute(text(f"SET LOCAL lock_timeout = '{int(LOCK_TIMEOUT_MS)}ms'"))
+        result = run()
+        db.execute(text("RESET lock_timeout"))
+        return result
+    except OperationalError as exc:
+        if getattr(exc.orig, "pgcode", None) == LOCK_NOT_AVAILABLE:
+            raise HTTPException(409, f"{what} is being changed by someone else right now (a payment, an issue or a "
+                                     f"cancellation). Nothing was changed. Please try again in a moment.") from exc
+        raise
+
+
 def lock_bills(db: Session, bill_ids: Iterable[Optional[UUID]]) -> Dict[UUID, MaintenanceBill]:
     """Lock these bills, in id order, and return them as committed ({id: bill}); a bill that does not exist is absent.
     Objects already loaded in the session are refreshed in place. Asking again for a bill this transaction has locked
@@ -37,17 +54,26 @@ def lock_bills(db: Session, bill_ids: Iterable[Optional[UUID]]) -> Dict[UUID, Ma
     if not ids:
         return {}
     db.flush()
-    on_postgres = db.get_bind().dialect.name == "postgresql"
-    try:
-        if on_postgres:
-            db.execute(text(f"SET LOCAL lock_timeout = '{int(LOCK_TIMEOUT_MS)}ms'"))
-        rows = (db.query(MaintenanceBill).filter(MaintenanceBill.id.in_(ids)).order_by(MaintenanceBill.id)
+
+    def read():
+        return (db.query(MaintenanceBill).filter(MaintenanceBill.id.in_(ids)).order_by(MaintenanceBill.id)
                 .with_for_update().populate_existing().all())
-        if on_postgres:
-            db.execute(text("RESET lock_timeout"))
-    except OperationalError as exc:
-        if getattr(exc.orig, "pgcode", None) == LOCK_NOT_AVAILABLE:
-            raise HTTPException(409, "This bill is being changed by someone else right now (a payment, an issue or a "
-                                     "cancellation). Nothing was changed. Please try again in a moment.") from exc
-        raise
-    return {b.id: b for b in rows}
+
+    if db.get_bind().dialect.name != "postgresql":
+        return {b.id: b for b in read()}
+    return {b.id: b for b in _wait_for(db, "This bill", read)}
+
+
+def lock_receipt_series(db: Session, society_id: UUID) -> None:
+    """Serialise the numbering of a society's receipts until the transaction ends.
+
+    A payment receipt and an online payment share one numbered series ("RCP-<year>-<serial>") but live in two tables,
+    each with its own uniqueness check, so two payments that read "the highest number so far" at the same moment either
+    collide (one table) or, worse, repeat a number silently (one in each table). The next number is read and the receipt
+    committed under this lock, so the second request reads the first one's number.
+
+    Lock order: this lock first, then the bills (lock_bills). Every path that numbers a receipt takes them in that order,
+    so no request holds a bill and waits for the series while another holds the series and waits for that bill."""
+    key = f"receipt-series:{society_id}"
+    _wait_for(db, "The receipt book", lambda: db.execute(
+        text("select pg_advisory_xact_lock(hashtextextended(:key, 0))"), {"key": key}))
