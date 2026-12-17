@@ -9,6 +9,7 @@ from app.modules.billing.models.billing import (
     OnlinePaymentSubmission, ReconciliationStatus,
     BankStatementEntry, BankStatementMatchStatus,
 )
+from app.modules.billing.services.bill_locks import lock_receipt_series
 from app.repositories.base import BaseRepository
 
 
@@ -118,6 +119,7 @@ class PaymentReceiptRepo(BaseRepository[PaymentReceipt]):
         ).order_by(PaymentReceipt.payment_date.desc()).offset(skip).limit(limit).all()
 
     def next_receipt_number(self, sid: UUID) -> str:
+        lock_receipt_series(self.db, sid)       # held to the end of the transaction: the number is read and used under it
         return _next_number(self.db, "RCP", sid, *_RECEIPT_SOURCES)
 
 
@@ -168,6 +170,7 @@ class OnlinePaymentSubmissionRepo(BaseRepository[OnlinePaymentSubmission]):
                            OnlinePaymentSubmission.created_at.desc()).offset(skip).limit(limit).all()
 
     def next_receipt_number(self, sid: UUID) -> str:
+        lock_receipt_series(self.db, sid)       # held to the end of the transaction: the number is read and used under it
         return _next_number(self.db, "RCP", sid, *_RECEIPT_SOURCES)
 
 

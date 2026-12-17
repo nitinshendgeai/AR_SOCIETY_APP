@@ -42,7 +42,7 @@ from app.modules.billing.services.period_expenses import (
     EXPENSE_MODES, MODE_PERIOD, PERIOD_BASES, is_period_head, overlapping_allocations,
 )
 from app.modules.billing.services.standard_elements import seed_standard_elements
-from app.modules.billing.services.bill_locks import lock_bills
+from app.modules.billing.services.bill_locks import lock_bills, lock_receipt_series
 from app.modules.billing.services.credit_ledger import (
     FUND, FUND_CHARGE_TYPES, check_ledger, ledger_kind, unissued_problems,
 )
@@ -1332,6 +1332,7 @@ class BillingService:
         assert_society_access(user, bill.society_id)
         amount = Decimal(str(data["amount"]))
         check_payment_date(data["payment_date"], society_today(self.db, bill.society_id))
+        lock_receipt_series(self.db, bill.society_id)         # the receipt book first, then the bill (see bill_locks)
         bill = lock_bills(self.db, [bill.id])[bill.id]        # lock, then check the committed status and outstanding
         self._validate_bill_for_payment(bill, amount)
 
@@ -1622,6 +1623,7 @@ class BillingService:
         if not wing:
             raise HTTPException(404, "Wing not found for this flat")
         assert_society_access(user, wing.society_id)
+        lock_receipt_series(self.db, wing.society_id)         # the receipt book first, then the bill (see bill_locks)
 
         if amount <= 0:
             raise HTTPException(422, "Amount must be greater than zero")
