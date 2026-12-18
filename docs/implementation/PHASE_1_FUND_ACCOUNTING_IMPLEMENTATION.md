@@ -1,6 +1,8 @@
 # Phase 1: fund accounting correctness and billing validation
 
 Date: 13 December 2026; final review 14 December 2026. Reference audit: `docs/audits/SOCIETY_FUNDS_ACCOUNTING_AUDIT.md`.
+**Update, 17 December 2026: Phase 1 (#414) and the billing lock fix (#415) are merged and deployed. See section 15 for the post-merge verification and what is still outstanding. The status text below is the state at 16 December 2026 and is kept for history.**
+
 Status: the Phase 1 work is committed locally on the work branch (`809c9057`), and `origin/main` as of 15 December 2026 is merged into it (`ebe2dcde`). **Nothing is pushed or deployed. No production data was touched, and the production status correction has NOT been executed.** Follow-up work is committed locally: safe issuing, closed-ledger checks and pending-bill reporting (`05be92d4`, section 13), a prepared status repair (`e4e20687`, section 14), and the migration ancestry correction (section 13). Nothing has been migrated in production and the status repair has not been run.
 
 ## 1. Initial state
@@ -259,3 +261,35 @@ Local validation (PostgreSQL **18.3**, throwaway database): `alembic heads` show
 **`paid_at`.** Of the 342, the 340 paid in full have `paid_at`; the 2 without it are the 2 part paid. That is normal: the application sets `paid_at` only when a bill is paid in full (`billing_service.py`, `_apply_payment_to_bill`), never for a part payment (all 9 correctly stored `partially_paid` bills also have none), and nothing in the application reads it. So no timestamp is needed or invented, and the script leaves `paid_at` alone. No additional data correction is required.
 
 Dry run against production (read-only, 15 December 2026): 342 candidates, 340 to `paid` (billed and paid ₹12,83,909.45), 2 to `partially_paid` (billed ₹7,581.08, paid ₹4,521.00, still owed ₹3,060.08), 0 skipped. All 342 are in one society; their payments are all allocations (₹12,88,430.45), no direct receipts or developer adjustments. **The repair has not been run.** It is to be scheduled only after the issuing fix is deployed and verified.
+
+## 15. Post-merge deployment verification (17 December 2026)
+
+Read-only. No code, data, ledger mapping or environment was changed, no migration or repair was run, and nothing was deployed by this check. Scope: PR #414 (Phase 1 fund accounting) and PR #415 (bill locking).
+
+**GitHub**
+- `main` HEAD: `e5c9dc0b5aee38303ae63f369b5e63cace3f8496` (#417, dashboard billing-cycle selector).
+- #414 merge commit `48c299e2c79a37a511835289961b8f62284e4494` (16 Dec, 05:22Z). #415 merge commit `42030a57c8437670ebf9bd7e206498f94656c0d5` (17 Dec, 09:10Z). Both are ancestors of `main` (`git merge-base --is-ancestor`).
+- Merged after #415: `1e8eb4c` (#416, receipt-number serialisation) and `e5c9dc0` (#417, dashboard).
+- CI on HEAD: all check runs and workflow runs succeeded, including Backend tests, Migrations (PostgreSQL 16), Flutter and the APK builds. The `*_pg` concurrency tests (issue, payment locking, receipt numbers, stale-status repair) are excluded from the main backend job and run in the Migrations job, which passed. This closes the "PostgreSQL 16 validation in CI" item in section 13.
+
+**Railway** (from GitHub deployment records; there is no Railway API access)
+- Project "giving-beauty", environment "production". Backend `AR_SOCIETY_APP`, web `superb-charm`, and `accounts-agent-worker` all report success for HEAD (GitHub deployment `8628894579`, created 10:23Z, latest status `success` 11:03Z). Earlier deployments exist for both PR merge commits, so both PRs are deployed.
+- Not verified: Railway's own deployment IDs and build logs.
+
+**Stage C: production migration (accepted and closed)**
+- Production `/health` reports migration revision `e7a9c1d3f5b8`, verified twice about 30 minutes apart, with `up_to_date: true`. `/health/ready` returns HTTP 200.
+- Code head at `e5c9dc0` is `e7a9c1d3f5b8`, its only head (158 revisions).
+- Ancestry is intact: `d6f8b0c2e4a7` -> `f3b5d7a9c1e4` -> `e7a9c1d3f5b8`.
+- Not independently verified: the exact row count of the `alembic_version` table. The `/health` report lists a single current revision.
+
+**Code review results (no production data used)**
+- Fund contributions: repair, sinking, reserve, contingency and education fund lines credit the fund ledgers (liability accounts 1101 to 1106), never income. A fund-type line with no ledger stops billing. Vouchers must balance before saving. Each fund has its own ledger account.
+- Issuing: bill row locked and status re-read; only a `GENERATED` bill can be issued, so paid and part-paid bills are not downgraded; Issue All checks every bill first, then reports each bill's outcome.
+- Payment concurrency: `record_payment`, `create_online_payment_submission`, `cancel_bill`, `allocate`, `_release`, and the developer-advance `adjust_bill` and `reverse_adjustment` lock the bill before validating or changing paid state. Bills lock in id order after the receipt-series lock; a 5 s lock timeout returns a retryable 409.
+- Closed ledgers: new postings to closed fiscal years and inactive ledgers are refused; reversals and closing vouchers are exempt; payment date correction and reinstatement against a closed ledger are tested as refused with nothing changed.
+- Minor: `BillingService._lock_bill` (issuing) takes its row lock without the 5 s timeout.
+
+**Outstanding**
+1. **Railway logs.** Read-only log access is needed to check for lock-timeout 409s, posting errors and migration errors since the deployments on 17 Dec.
+2. **Stale-bill counts.** A read-only production database connection and a fresh dry-run of `backend/scripts/repair_stale_issued_bill_statuses.py` are needed. The 342 / 340 / 2 figures in section 14 are from 15 Dec and are not current. The repair has not been run and must not be run with `--apply` until a fresh dry-run is reviewed and separately approved.
+3. **Major Repairs Fund mapping.** Mapping a Major Repairs Fund Contribution to ledger 1104 (`major_repair_fund`) needs committee or accountant confirmation. There is no standard element for it today, and the sinking fund element ("major structural repairs") maps to 1102. No mapping was changed.
