@@ -2,6 +2,19 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-19 (Bank reconciliation made simple: Bank Receipts, Bank Payments, BRS Summary, tally reports)
+
+### feat: one row of actions, receipts and payments apart, and reports to tally the bank
+
+- The screen had four tabs (Statement, Match, Bank rows, Cleared) with Upload and Auto reconcile twice. Now there is one
+  row of actions (Upload bank statement, Auto reconcile, Start over) and three tabs: **Bank Receipts** (receipts in the
+  books next to bank credits), **Bank Payments** (payments next to bank debits) and **BRS Summary**.
+- Each Receipts / Payments tab has Pending / Cleared / All and a search box on each side; Match for an entry and its bank
+  row, Mark cleared for entries alone, Undo and take-back in Cleared.
+- New reports on BRS Summary, each on screen, as PDF and as Excel: Bank Reconciliation Statement, Uncleared items (with
+  age), Bank entries not in books, Monthly bank tally. API: `GET /accounts/bank-reconciliation/{society}/report/{kind}`.
+- Hindi and Marathi drafts for the new labels (to be reviewed, DD-008).
+
 ## 2026-12-17 (Dashboard billing-cycle selector)
 
 ### feat: pick the billing cycle on the Admin/Committee dashboard

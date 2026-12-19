@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:ar_society_app/core/api/paged.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
+import 'package:ar_society_app/features/accounts/data/more_registers_api.dart' show MoreRegister;
 
 double _num(Object? v) => double.tryParse(v?.toString() ?? '') ?? 0;
 DateTime? _date(Object? v) => v == null ? null : DateTime.parse(v as String);
@@ -215,6 +216,28 @@ class BankReconciliationApi {
       if (asOn != null) 'as_on': _iso(asOn),
     });
     return BankReconciliation.fromJson(r.data as Map<String, dynamic>);
+  }
+
+  /// A report the bank is tallied with (`brs`, `uncleared`, `bank-only`, `monthly`) as on a date, in the shared
+  /// register shape.
+  Future<MoreRegister> report(String societyId, String kind, {String? accountId, DateTime? asOn}) async {
+    final r = await _dio.get('/accounts/bank-reconciliation/$societyId/report/$kind', queryParameters: {
+      if (accountId != null) 'account_id': accountId,
+      if (asOn != null) 'as_on': _iso(asOn),
+    });
+    return MoreRegister.fromJson(Map<String, dynamic>.from(r.data as Map));
+  }
+
+  /// The same report as a PDF (`pdf`) or an Excel sheet (`xlsx`).
+  Future<Uint8List> reportFile(String societyId, String kind, String format, {String? accountId, DateTime? asOn}) async {
+    final r = await _dio.get<List<int>>('/accounts/bank-reconciliation/$societyId/report/$kind',
+        queryParameters: {
+          'format': format,
+          if (accountId != null) 'account_id': accountId,
+          if (asOn != null) 'as_on': _iso(asOn),
+        },
+        options: Options(responseType: ResponseType.bytes));
+    return Uint8List.fromList(r.data!);
   }
 
   Future<List<BrsLine>> cleared(String societyId, {String? accountId, DateTime? dateFrom}) async {

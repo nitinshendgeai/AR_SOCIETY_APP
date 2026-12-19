@@ -433,3 +433,19 @@ and 6 was added (an addition, not an assertion change).
 - **API:** `GET /dashboard/society/{id}?cycle_id=` (optional; another society's or unknown cycle is a 404). The reply adds `cycles` (newest first, up to 36) and `selected_cycle_id`.
 - Applies to committee officers in the Android app too (shared overview). Manager and Resident dashboards unchanged. Hindi/Marathi strings are drafts for native review.
 
+## DD-036 — Bank Reconciliation: Bank Receipts / Bank Payments / BRS Summary (APPROVED 2026-12-19; implemented, awaiting CI)
+
+- **What:** the four tabs (Statement, Match, Bank rows, Cleared) become three — Bank Receipts, Bank Payments, BRS Summary —
+  under one row of actions (Upload bank statement, Auto reconcile, Start over). Receipts and payments tabs each pair the
+  books (blue, left) with the bank statement (purple, right; stacked on a phone), with Pending / Cleared / All chips and a
+  search per side. The tally reports (BRS statement, uncleared items, bank entries not in books, monthly tally) sit on BRS
+  Summary with PDF and Excel.
+- **Why:** the user found the screen too complicated: duplicated buttons and receipts mixed with payments.
+- **Alternatives considered:** keeping the Match tab with a receipts/payments toggle (one more control); a separate reports
+  screen (one more menu entry).
+- **Approved by:** user, 2026-12-19 ("Build screen and reports", to the written proposal).
+- Access unchanged: same route, form code and server checks. Existing components only (`AppPage`, `AppSheetFrame`,
+  `RegisterTotals`, `StatusPill`); no new breakpoint (the 720 px side-by-side split was already there).
+- Hindi and Marathi drafts for the main labels; the rest of the screen's text was already English-only and stays so for now.
+- Affects: `bank_reconciliation_statement_screen.dart`, `bank_reconciliation_api.dart`, `translations.dart`,
+  `bank_reconciliation_statement_test.dart`; backend `bank_reconciliation_reports.py`, `accounts.py` (report route).

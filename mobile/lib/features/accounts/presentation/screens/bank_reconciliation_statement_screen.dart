@@ -1,45 +1,56 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/layout/app_sheet.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/accounts_api.dart'
     show LedgerAccount, formatAccountsDate, formatInr;
 import 'package:ar_society_app/features/accounts/data/bank_reconciliation_api.dart';
+import 'package:ar_society_app/features/accounts/data/more_registers_api.dart' show MoreRegister;
 import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart';
 import 'package:ar_society_app/features/accounts/presentation/providers/bank_reconciliation_providers.dart';
+import 'package:ar_society_app/features/accounts/presentation/widgets/accounts_widgets.dart' show deliverPdf;
+import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart' show RegisterTotals;
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/vendor/presentation/widgets/procurement_widgets.dart' show askReason;
+import 'package:ar_society_app/shared/utils/file_saver.dart' show saveFileBytes;
 import 'package:ar_society_app/shared/widgets/app_data_table.dart' show StatusPill;
 import 'package:ar_society_app/shared/widgets/app_form.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 
-/// The two sides of the Match tab are told apart by colour everywhere they appear: the society's own entries (the books)
-/// are blue, the bank's statement rows are purple (the Match grids, the Bank rows tab, and the books' entries offered
-/// for a bank row, listed as Cleared, and the payments and deposits not yet cleared on the Statement tab). Money in keeps its green amount on either side.
+/// The two sides are told apart by colour everywhere they appear: the society's own entries (the books) are blue, the
+/// bank's statement rows are purple. Money in keeps its green amount on either side.
 final _appColor = AppTheme.primary;
 final _appSoft = AppTheme.primarySoft;
 final _bankColor = AppTheme.secondary;
 Color get _bankSoft => AppTheme.isDeck ? const Color(0xFF1C1A3A) : const Color(0xFFEFEEFB);
 
-/// The Statement tab shows the first few of the bank's own items; the whole list is on the Match tab.
-const _bankOnlyShown = 5;
+/// Which lines each Receipts / Payments tab lists.
+enum _View { pending, cleared, all }
 
-/// The treasurer's monthly bank reconciliation against the books. Three tabs:
+/// The reports the bank is tallied with: (kind, title, what it shows).
+const _reports = [
+  ('brs', 'Bank Reconciliation Statement', 'Books balance, cheques not presented, deposits not credited, bank balance'),
+  ('uncleared', 'Uncleared items', 'Cheques not presented and deposits not credited, oldest first, with their age'),
+  ('bank-only', 'Bank entries not in books', 'Charges, interest and direct credits to record in the books'),
+  ('monthly', 'Monthly bank tally', 'Each month: books and bank side by side, and whether it tallies'),
+];
+
+/// The treasurer's bank reconciliation, kept simple: one row of actions (Upload bank statement, Auto reconcile, Start
+/// over) and three tabs.
 ///
-///  * **Statement** — the Bank Reconciliation Statement of one bank ledger as on a date: the balance in the books, the
-///    payments and deposits the bank has not cleared yet, and the balance the bank statement should show, checked
-///    against the balance the bank's own statement closes with (read from the uploaded PDF, or typed). Upload the
-///    statement here; tick the lines the bank has cleared and say on which day; record the bank's own charges and
-///    interest in the books from the "in the bank, not in your books" list.
-///  * **Match** — two grids side by side: our bank entries not yet cleared, and the bank statement's rows not yet matched.
-///    Tick what belongs together; when the totals are equal, *Match selected* clears them.
-///  * **Bank rows** — the rows of the imported bank statement (credits and debits), matched to the books' own lines.
-///  * **Cleared** — what has been cleared, with Undo for a mistake.
+///  * **Bank Receipts** — receipts in the books next to the credits in the bank statement.
+///  * **Bank Payments** — payments in the books next to the debits in the bank statement.
+///    Each shows *Pending* (not yet cleared / matched), *Cleared* or *All*, with a search box on each side. Tick an
+///    entry and the bank row it belongs to and *Match*; or tick entries alone and *Mark cleared* with the bank's date.
+///  * **BRS Summary** — the Bank Reconciliation Statement as on a date, checked against the bank statement's balance,
+///    the bank's own items still to record, and the reports to tally the bank with (PDF and Excel).
 class BankReconciliationStatementScreen extends ConsumerStatefulWidget {
   const BankReconciliationStatementScreen({super.key});
 
@@ -50,16 +61,17 @@ class BankReconciliationStatementScreen extends ConsumerStatefulWidget {
 class _BankReconciliationStatementScreenState extends ConsumerState<BankReconciliationStatementScreen> {
   String? _accountId;
   DateTime _asOn = DateTime.now();
-  final _picked = <String>{};
-  // the Match tab: lines of the books and rows of the bank statement ticked by hand
+  // lines of the books and rows of the bank statement ticked by hand
   final _pickedEntries = <String>{};
   final _pickedRows = <String>{};
-  final _today = DateTime.now();
-  // the Match tab: one search box in each grid
-  String _entrySearch = '';
-  String _rowSearch = '';
-  String? _rowFilter = 'unmatched';
+  // one search box on each side of each tab (receipts: true, payments: false)
+  final _entrySearch = <bool, String>{};
+  final _rowSearch = <bool, String>{};
+  _View _view = _View.pending;
   bool _busy = false;
+
+  BrsKey _brsKey(String societyId) => (societyId: societyId, accountId: _accountId, asOn: _asOn);
+  BrsAccountKey _acctKey(String societyId) => (societyId: societyId, accountId: _accountId);
 
   /// Everything a clearing or a match can change.
   void _refresh(String societyId) {
@@ -68,7 +80,6 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
     ref.invalidate(statementRowsProvider);
     ref.invalidate(rowSuggestionsProvider);
     setState(() {
-      _picked.clear();
       _pickedEntries.clear();
       _pickedRows.clear();
     });
@@ -93,20 +104,20 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
     if (d != null) {
       setState(() {
         _asOn = d;
-        _picked.clear();
+        _pickedEntries.clear();
+        _pickedRows.clear();
       });
     }
   }
 
-  /// Marks the ticked lines as cleared on the day the bank cleared them (not before the latest voucher date).
-  Future<void> _clearPicked(String societyId, BankReconciliation b) async {
-    final lines = [...b.paymentsNotCleared, ...b.depositsNotCleared].where((l) => _picked.contains(l.entryId)).toList();
+  /// Marks the ticked entries as cleared on the day the bank cleared them (not before the latest voucher date).
+  Future<void> _clearPicked(String societyId, List<BrsLine> lines) async {
     if (lines.isEmpty) return;
     final earliest = lines.map((l) => l.date).reduce((a, c) => a.isAfter(c) ? a : c);
     final today = DateTime.now();
     final on = await showDatePicker(
       context: context,
-      helpText: 'Day the bank cleared ${lines.length == 1 ? 'it' : 'them'}',
+      helpText: context.tr('Day the bank cleared it'),
       initialDate: today.isBefore(earliest) ? earliest : today,
       firstDate: earliest,
       lastDate: today,
@@ -114,7 +125,7 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
     if (on == null || !mounted) return;
     await _run(societyId, () async {
       final n = await ref.read(bankReconciliationApiProvider).clear(societyId, [for (final l in lines) l.entryId], on);
-      return '$n ${n == 1 ? 'line' : 'lines'} marked as cleared on ${formatAccountsDate(on)}';
+      return '$n ${n == 1 ? 'entry' : 'entries'} marked as cleared on ${formatAccountsDate(on)}';
     });
   }
 
@@ -151,7 +162,7 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
     final value = await showDialog<double>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Balance on the bank statement'),
+        title: Text(ctx.tr('Balance on the bank statement')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('The closing balance the bank\'s statement shows on ${formatAccountsDate(_asOn)}.',
               style: TextStyle(fontSize: 13, color: AppTheme.textSecondary)),
@@ -165,13 +176,13 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
           ),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ctx.tr('Cancel'))),
           TextButton(
             onPressed: () {
               final n = double.tryParse(c.text.replaceAll(',', '').trim());
               if (n != null) Navigator.pop(ctx, n);
             },
-            child: const Text('Save'),
+            child: Text(ctx.tr('Save')),
           ),
         ],
       ),
@@ -214,18 +225,18 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Start the reconciliation over?'),
+        title: Text(ctx.tr('Start the reconciliation over?')),
         content: Text('${preview.lines} cleared line(s) will go back to "not cleared", '
             '${preview.rows} matched bank row(s) will be unmatched'
             '${preview.ignored > 0 ? ' and ${preview.ignored} ignored row(s) brought back' : ''}.\n\n'
             'Nothing is deleted: your vouchers, the imported statement and the balance you typed stay. '
-            'Then run Auto-match or match by hand again.'),
+            'Then run Auto reconcile or match by hand again.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ctx.tr('Cancel'))),
           TextButton(
               key: const ValueKey('start-over-confirm'),
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Start over')),
+              child: Text(ctx.tr('Start over'))),
         ],
       ),
     );
@@ -239,7 +250,7 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
   @override
   Widget build(BuildContext context) {
     final societyId = ref.watch(currentUserProvider)?.societyId;
-    if (societyId == null) return const Scaffold(body: Center(child: Text('No society context')));
+    if (societyId == null) return Scaffold(body: Center(child: Text(context.tr('No society context'))));
     final ledgers = ref.watch(ledgersProvider(societyId));
     final banks = (ledgers.valueOrNull ?? const <LedgerAccount>[]).where((l) => l.isBank && l.isActive).toList();
     if (_accountId == null && banks.isNotEmpty) {
@@ -247,32 +258,37 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
     }
 
     return DefaultTabController(
-      length: 4,
+      length: 3,
       child: AppPage(
-        title: 'Bank Reconciliation',
-        subtitle: 'Match the bank statement with the books',
-        bottom: const TabBar(tabs: [Tab(text: 'Statement'), Tab(text: 'Match'), Tab(text: 'Bank rows'), Tab(text: 'Cleared')]),
+        title: context.tr('Bank Reconciliation'),
+        subtitle: context.tr('Bank receipts and payments against the bank statement'),
+        bottom: TabBar(tabs: [
+          Tab(key: const ValueKey('tab-receipts'), text: context.tr('Bank Receipts')),
+          Tab(key: const ValueKey('tab-payments'), text: context.tr('Bank Payments')),
+          Tab(key: const ValueKey('tab-summary'), text: context.tr('BRS Summary')),
+        ]),
         actions: [
-          IconButton(icon: const Icon(Icons.refresh_rounded), tooltip: 'Refresh', onPressed: () => _refresh(societyId)),
+          IconButton(
+              icon: const Icon(Icons.refresh_rounded), tooltip: context.tr('Refresh'), onPressed: () => _refresh(societyId)),
         ],
         body: ledgers.when(
           loading: () => const AppLoader(),
           error: (e, _) =>
               AppErrorState(message: friendlyErrorMessage(e), onRetry: () => ref.invalidate(ledgersProvider(societyId))),
           data: (_) => banks.isEmpty
-              ? const AppEmptyState(
+              ? AppEmptyState(
                   icon: Icons.account_balance_rounded,
-                  title: 'No bank account yet',
-                  subtitle: 'Add your bank account as a ledger in the Chart of Accounts, then reconcile it here.',
+                  title: context.tr('No bank account yet'),
+                  subtitle: context.tr('Add your bank account as a ledger in the Chart of Accounts, then reconcile it here.'),
                 )
               : Column(children: [
                   _controls(banks),
+                  _actionBar(societyId),
                   Expanded(
                     child: TabBarView(children: [
-                      _statementTab(societyId),
-                      _matchTab(societyId),
-                      _rowsTab(societyId),
-                      _clearedTab(societyId),
+                      _sideTab(societyId, receipts: true),
+                      _sideTab(societyId, receipts: false),
+                      _summaryTab(societyId),
                     ]),
                   ),
                 ]),
@@ -287,7 +303,7 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
           Expanded(
             flex: 3,
             child: FormFieldBox(
-              label: 'Bank account',
+              label: context.tr('Bank account'),
               child: DropdownButtonFormField<String>(
                 key: ValueKey('bank-$_accountId'),
                 initialValue: _accountId,
@@ -298,7 +314,6 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
                 ],
                 onChanged: (v) => setState(() {
                   _accountId = v;
-                  _picked.clear();
                   _pickedEntries.clear();
                   _pickedRows.clear();
                 }),
@@ -309,302 +324,276 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
           Expanded(
             flex: 2,
             child: FormFieldBox(
-              label: 'As on',
-              child: FormDateField(value: _asOn, hint: 'Pick a date', format: formatAccountsDate, onTap: _pickAsOn),
+              label: context.tr('As on'),
+              child: FormDateField(value: _asOn, hint: context.tr('Pick a date'), format: formatAccountsDate, onTap: _pickAsOn),
             ),
           ),
         ]),
       );
 
-  // ── Statement ──────────────────────────────────────────────────────────────
-
-  Widget _statementTab(String societyId) {
-    final key = (societyId: societyId, accountId: _accountId, asOn: _asOn);
-    return ref.watch(bankReconciliationProvider(key)).when(
-          loading: () => const AppLoader(),
-          error: (e, _) =>
-              AppErrorState(message: friendlyErrorMessage(e), onRetry: () => ref.invalidate(bankReconciliationProvider(key))),
-          data: (b) => Column(children: [
-            Expanded(
-              child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-                _uploadBar(societyId),
-                _SummaryCard(b, onEnterBalance: _busy ? null : () => _enterBalance(societyId, b)),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    key: const ValueKey('opening-items'),
-                    onPressed: _accountId == null ? null : () => _openOpeningItems(societyId),
-                    icon: const Icon(Icons.history_edu_rounded, size: 18),
-                    label: const Text('Opening uncleared items'),
-                  ),
-                ),
-                if (b.bankOnlyRows.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 18),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      // rows of the bank statement: the bank colour (purple)
-                      Text('In the bank, not in your books',
-                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _bankColor)),
-                      const SizedBox(height: 2),
-                      Text(
-                          'Charges, interest or credits the bank made on its own. Tap one to record it in the books, or to match it to an entry.',
-                          style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
-                      const SizedBox(height: 8),
-                      for (final r in b.bankOnlyRows.take(_bankOnlyShown)) _RowTile(row: r, onTap: () => _openRow(societyId, r)),
-                      if (b.bankOnlyRows.length > _bankOnlyShown)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                              '${b.bankOnlyRows.length - _bankOnlyShown} more: they are all on the Match tab.',
-                              key: const ValueKey('bank-only-more'),
-                              style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
-                        ),
-                    ]),
-                  ),
-                if (b.isFullyCleared)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
-                    child: AppEmptyState(
-                      icon: Icons.check_circle_outline_rounded,
-                      title: 'Everything is cleared',
-                      subtitle: 'Every payment and deposit up to this date has been through the bank.',
-                    ),
-                  ),
-                if (b.paymentsNotCleared.isNotEmpty)
-                  _lines(
-                    'Payments not yet cleared',
-                    'Cheques and transfers the society has paid that the bank has not debited.',
-                    b.paymentsNotCleared,
-                  ),
-                if (b.depositsNotCleared.isNotEmpty)
-                  _lines(
-                    'Deposits not yet cleared',
-                    'Money the society has recorded as received that the bank has not credited.',
-                    b.depositsNotCleared,
-                  ),
-              ]),
-            ),
-            if (_picked.isNotEmpty) _clearBar(societyId, b),
-          ]),
-        );
-  }
-
-  /// Step one of a reconciliation: hand over the bank's statement. It is read, checked, matched and compared.
-  Widget _uploadBar(String societyId) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
+  /// The only actions of the screen, in the order they are done: upload the statement, reconcile automatically,
+  /// and (if a reconciliation went wrong) start over.
+  Widget _actionBar(String societyId) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          FilledButton.tonalIcon(
-            key: const ValueKey('upload-statement'),
-            onPressed: _busy ? null : () => _import(societyId),
-            icon: const Icon(Icons.upload_file_rounded),
-            label: const Text('Upload bank statement'),
-          ),
+          Wrap(spacing: 8, runSpacing: 6, children: [
+            FilledButton.tonalIcon(
+              key: const ValueKey('upload-statement'),
+              onPressed: _busy ? null : () => _import(societyId),
+              icon: const Icon(Icons.upload_file_rounded, size: 18),
+              label: Text(context.tr('Upload bank statement')),
+            ),
+            FilledButton.icon(
+              key: const ValueKey('auto-reconcile'),
+              onPressed: _busy ? null : () => _autoMatch(societyId),
+              icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+              label: Text(context.tr('Auto reconcile')),
+            ),
+            OutlinedButton.icon(
+              key: const ValueKey('start-over'),
+              onPressed: _busy ? null : () => _startOver(societyId),
+              icon: const Icon(Icons.restart_alt_rounded, size: 18),
+              label: Text(context.tr('Start over')),
+            ),
+          ]),
           const SizedBox(height: 4),
           Text(
-              'Any bank\'s PDF (downloaded from net banking) or a CSV. It is read, checked, matched with your books and compared with the balance below.',
-              style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
-          const SizedBox(height: 10),
-          // Step two: reconcile automatically what can only mean one entry; the rest is done by hand.
-          FilledButton.icon(
-            key: const ValueKey('auto-reconcile'),
-            onPressed: _busy ? null : () => _autoMatch(societyId),
-            icon: const Icon(Icons.auto_fix_high_rounded),
-            label: const Text('Auto reconcile'),
-          ),
-          const SizedBox(height: 4),
-          Text(
-              'Matches each bank row that can only be one entry of your books: same amount and side, and the same cheque '
-              'no. / UTR, or the only such entry within 3 days. Anything doubtful is left for you: tick lines below and '
-              'Mark cleared with the bank\'s date, or tick both sides on the Match tab.',
+              context.tr('Auto reconcile matches the same amount on the same side when the cheque no. / UTR or the '
+                  'payer\'s name agrees, or when only one entry is possible within 3 days. The rest you match by hand.'),
               key: const ValueKey('auto-reconcile-hint'),
               style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
         ]),
       );
 
-  Widget _lines(String title, String hint, List<BrsLine> lines) => Padding(
-        padding: const EdgeInsets.only(top: 18),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          // entries of your books: the app colour (blue)
-          Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _appColor)),
-          const SizedBox(height: 2),
-          Text(hint, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
-          const SizedBox(height: 8),
-          for (final l in lines)
-            _LineTile(
-              line: l,
-              picked: _picked.contains(l.entryId),
-              onChanged: (v) => setState(() => v ? _picked.add(l.entryId) : _picked.remove(l.entryId)),
-            ),
-        ]),
-      );
+  // ── Bank Receipts / Bank Payments ──────────────────────────────────────────
 
-  Widget _clearBar(String societyId, BankReconciliation b) {
-    final all = [...b.paymentsNotCleared, ...b.depositsNotCleared].where((l) => _picked.contains(l.entryId));
-    final deposits = all.where((l) => l.isDeposit).fold<double>(0, (s, l) => s + l.amount);
-    final payments = all.where((l) => !l.isDeposit).fold<double>(0, (s, l) => s + l.amount);
-    return Material(
-      elevation: 8,
-      color: AppTheme.cardBg,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-          child: Row(children: [
-            Expanded(
-              child: Text(
-                '${all.length} selected · deposits ${formatInr(deposits)} · payments ${formatInr(payments)}',
-                key: const ValueKey('selected-summary'),
-                style: const TextStyle(fontSize: 13),
-              ),
-            ),
-            const SizedBox(width: 12),
-            FilledButton(
-              onPressed: _busy ? null : () => _clearPicked(societyId, b),
-              child: const Text('Mark cleared'),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  // ── Match: two grids ───────────────────────────────────────────────────────
-
-  bool _hit(String search, List<String?> parts, double amount) {
-    final q = search.trim().toLowerCase();
+  bool _hit(String? search, List<String?> parts, double amount) {
+    final q = (search ?? '').trim().toLowerCase();
     if (q.isEmpty) return true;
     return parts.any((p) => (p ?? '').toLowerCase().contains(q)) || amount.toStringAsFixed(2).contains(q);
   }
 
-  Widget _matchTab(String societyId) {
-    final brs = ref.watch(bankReconciliationProvider((societyId: societyId, accountId: _accountId, asOn: _today)));
-    final rowsAsync = ref.watch(statementRowsProvider((societyId: societyId, accountId: _accountId)));
-    Widget failed(Object e) =>
-        AppErrorState(message: friendlyErrorMessage(e), onRetry: () {
-          ref.invalidate(bankReconciliationProvider((societyId: societyId, accountId: _accountId, asOn: _today)));
-          ref.invalidate(statementRowsProvider((societyId: societyId, accountId: _accountId)));
-        });
-    return brs.when(
-      loading: () => const AppLoader(),
-      error: (e, _) => failed(e),
-      data: (b) => rowsAsync.when(
-        loading: () => const AppLoader(),
-        error: (e, _) => failed(e),
-        data: (all) {
-          final entries = [...b.paymentsNotCleared, ...b.depositsNotCleared]..sort((a, c) => a.date.compareTo(c.date));
-          final rows = all
-              .where((r) => r.isUnmatched && (r.bankAccountId == null || r.bankAccountId == _accountId))
-              .toList()
-            ..sort((a, c) => a.txnDate.compareTo(c.txnDate));
-          final shownEntries = entries
-              .where((l) => _hit(_entrySearch, [l.voucherNumber, l.party, l.narration, l.reference], l.amount))
-              .toList();
-          final shownRows = rows.where((r) => _hit(_rowSearch, [r.description, r.reference], r.amount)).toList();
-          final entriesPanel = _GridPanel(
-            title: 'Our bank entries',
-            search: TextField(
-              key: const ValueKey('entry-search'),
-              decoration: const InputDecoration(
-                  hintText: 'Search entries: amount, voucher, name, cheque no.', prefixIcon: Icon(Icons.search_rounded), isDense: true),
-              onChanged: (v) => setState(() => _entrySearch = v),
-            ),
-            subtitle: 'From your books',
-            icon: Icons.menu_book_rounded,
-            accent: _appColor,
-            soft: _appSoft,
-            count: entries.length,
-            empty: 'Nothing waiting: every entry has been cleared',
-            children: [
-              for (final l in shownEntries)
-                CheckboxListTile(
-                  key: ValueKey('match-entry-${l.entryId}'),
-                  dense: true,
-                  activeColor: _appColor,
-                  value: _pickedEntries.contains(l.entryId),
-                  onChanged: (v) => setState(() => v == true ? _pickedEntries.add(l.entryId) : _pickedEntries.remove(l.entryId)),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: Text('${l.voucherNumber}${l.party == null ? '' : ' · ${l.party}'}',
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(
-                      [
-                        formatAccountsDate(l.date),
-                        if ((l.reference ?? '').isNotEmpty) l.reference!,
-                        if ((l.narration ?? '').isNotEmpty) l.narration!,
-                      ].join(' · '),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis),
-                  secondary: Text('${l.isDeposit ? '' : '− '}${formatInr(l.amount)}',
-                      style: TextStyle(fontWeight: FontWeight.w700, color: l.isDeposit ? AppTheme.success : AppTheme.textPrimary)),
-                ),
-            ],
-          );
-          final rowsPanel = _GridPanel(
-            title: 'Bank statement rows',
-            search: TextField(
-              key: const ValueKey('row-search'),
-              decoration: const InputDecoration(
-                  hintText: 'Search bank rows: amount, description, UTR', prefixIcon: Icon(Icons.search_rounded), isDense: true),
-              onChanged: (v) => setState(() => _rowSearch = v),
-            ),
-            subtitle: 'From the bank statement',
-            icon: Icons.account_balance_rounded,
-            accent: _bankColor,
-            soft: _bankSoft,
-            count: rows.length,
-            empty: 'No unmatched rows: upload the bank statement on the Statement tab',
-            children: [
-              for (final r in shownRows)
-                CheckboxListTile(
-                  key: ValueKey('match-row-${r.id}'),
-                  dense: true,
-                  activeColor: _bankColor,
-                  value: _pickedRows.contains(r.id),
-                  onChanged: (v) => setState(() => v == true ? _pickedRows.add(r.id) : _pickedRows.remove(r.id)),
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: Text(r.description, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  subtitle: Text([formatAccountsDate(r.txnDate), if ((r.reference ?? '').isNotEmpty) r.reference!].join(' · ')),
-                  secondary: Text('${r.isCredit ? '' : '− '}${formatInr(r.amount)}',
-                      style: TextStyle(fontWeight: FontWeight.w700, color: r.isCredit ? AppTheme.success : AppTheme.textPrimary)),
-                ),
-            ],
-          );
-          return Column(children: [
-            const SizedBox(height: 4),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: LayoutBuilder(
-                  builder: (_, c) => c.maxWidth >= 720
-                      ? Row(children: [Expanded(child: entriesPanel), const SizedBox(width: 8), Expanded(child: rowsPanel)])
-                      : Column(children: [Expanded(child: entriesPanel), const SizedBox(height: 8), Expanded(child: rowsPanel)]),
-                ),
-              ),
-            ),
-            _matchBar(societyId, entries, rows),
-          ]);
-        },
+  Widget _sideTab(String societyId, {required bool receipts}) {
+    final brs = ref.watch(bankReconciliationProvider(_brsKey(societyId)));
+    final rowsA = ref.watch(statementRowsProvider(_acctKey(societyId)));
+    final clearedA = _view == _View.pending
+        ? const AsyncData<List<BrsLine>>([])
+        : ref.watch(clearedLinesProvider(_acctKey(societyId)));
+    final failure = brs.error ?? rowsA.error ?? clearedA.error;
+    if (failure != null) {
+      return AppErrorState(
+          message: friendlyErrorMessage(failure),
+          onRetry: () {
+            ref.invalidate(bankReconciliationProvider(_brsKey(societyId)));
+            ref.invalidate(statementRowsProvider(_acctKey(societyId)));
+            ref.invalidate(clearedLinesProvider(_acctKey(societyId)));
+          });
+    }
+    final b = brs.valueOrNull;
+    final all = rowsA.valueOrNull;
+    final clearedLines = clearedA.valueOrNull;
+    if (b == null || all == null || clearedLines == null) return const AppLoader();
+
+    final pendingEntries = [...(receipts ? b.depositsNotCleared : b.paymentsNotCleared)]
+      ..sort((a, c) => a.date.compareTo(c.date));
+    final clearedEntries = clearedLines.where((l) => l.isDeposit == receipts).toList();
+    final bankRows = all
+        .where((r) => (r.bankAccountId == null || r.bankAccountId == _accountId) && r.isCredit == receipts)
+        .toList()
+      ..sort((a, c) => a.txnDate.compareTo(c.txnDate));
+    final pendingRows = bankRows.where((r) => r.isUnmatched).toList();
+    final doneRows = bankRows.where((r) => !r.isUnmatched).toList();
+
+    final entries = switch (_view) {
+      _View.pending => pendingEntries,
+      _View.cleared => clearedEntries,
+      _View.all => [...pendingEntries, ...clearedEntries],
+    };
+    final rows = switch (_view) {
+      _View.pending => pendingRows,
+      _View.cleared => doneRows,
+      _View.all => bankRows,
+    };
+    final shownEntries = entries
+        .where((l) => _hit(_entrySearch[receipts], [l.voucherNumber, l.party, l.narration, l.reference], l.amount))
+        .toList();
+    final shownRows =
+        rows.where((r) => _hit(_rowSearch[receipts], [r.description, r.reference], r.amount)).toList();
+    final pendingIds = {for (final l in pendingEntries) l.entryId};
+
+    final entriesPanel = _GridPanel(
+      title: context.tr(receipts ? 'Receipts in our books' : 'Payments in our books'),
+      subtitle: context.tr('From your books'),
+      search: TextField(
+        key: ValueKey('entry-search-${receipts ? 'receipts' : 'payments'}'),
+        decoration: InputDecoration(
+            hintText: context.tr('Search: amount, voucher, name, cheque no.'),
+            prefixIcon: const Icon(Icons.search_rounded),
+            isDense: true),
+        onChanged: (v) => setState(() => _entrySearch[receipts] = v),
       ),
+      icon: Icons.menu_book_rounded,
+      accent: _appColor,
+      soft: _appSoft,
+      count: entries.length,
+      empty: context.tr(_view == _View.cleared ? 'Nothing cleared in the last 90 days' : 'Nothing waiting: every entry is cleared'),
+      children: [
+        for (final l in shownEntries)
+          pendingIds.contains(l.entryId) ? _pendingEntryTile(l) : _clearedEntryTile(societyId, l),
+      ],
     );
+    final rowsPanel = _GridPanel(
+      title: context.tr(receipts ? 'Credits in the bank statement' : 'Debits in the bank statement'),
+      subtitle: context.tr('From the bank statement'),
+      search: TextField(
+        key: ValueKey('row-search-${receipts ? 'receipts' : 'payments'}'),
+        decoration: InputDecoration(
+            hintText: context.tr('Search: amount, description, UTR'),
+            prefixIcon: const Icon(Icons.search_rounded),
+            isDense: true),
+        onChanged: (v) => setState(() => _rowSearch[receipts] = v),
+      ),
+      icon: Icons.account_balance_rounded,
+      accent: _bankColor,
+      soft: _bankSoft,
+      count: rows.length,
+      empty: context.tr(_view == _View.cleared ? 'No bank row matched yet' : 'No bank rows waiting: upload the bank statement'),
+      children: [
+        for (final r in shownRows) r.isUnmatched ? _pendingRowTile(societyId, r) : _doneRowTile(societyId, r),
+      ],
+    );
+    return Column(children: [
+      _viewChips(pendingEntries.length + pendingRows.length),
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: LayoutBuilder(
+            builder: (_, c) => c.maxWidth >= 720
+                ? Row(children: [Expanded(child: entriesPanel), const SizedBox(width: 8), Expanded(child: rowsPanel)])
+                : Column(children: [Expanded(child: entriesPanel), const SizedBox(height: 8), Expanded(child: rowsPanel)]),
+          ),
+        ),
+      ),
+      if (_view != _View.cleared) _matchBar(societyId, pendingEntries, pendingRows),
+    ]);
   }
 
-  /// The totals of what is ticked on each side, and Match selected once they agree.
+  Widget _viewChips(int pending) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+        child: Wrap(spacing: 8, children: [
+          for (final (value, label) in [
+            (_View.pending, '${context.tr('Pending')} ($pending)'),
+            (_View.cleared, context.tr('Cleared')),
+            (_View.all, context.tr('All')),
+          ])
+            ChoiceChip(
+              key: ValueKey('view-${value.name}'),
+              label: Text(label, style: const TextStyle(fontSize: 12.5)),
+              selected: _view == value,
+              onSelected: (_) => setState(() {
+                _view = value;
+                _pickedEntries.clear();
+                _pickedRows.clear();
+              }),
+            ),
+        ]),
+      );
+
+  Widget _pendingEntryTile(BrsLine l) => CheckboxListTile(
+        key: ValueKey('match-entry-${l.entryId}'),
+        dense: true,
+        activeColor: _appColor,
+        value: _pickedEntries.contains(l.entryId),
+        onChanged: (v) => setState(() => v == true ? _pickedEntries.add(l.entryId) : _pickedEntries.remove(l.entryId)),
+        controlAffinity: ListTileControlAffinity.leading,
+        title: Text('${l.voucherNumber}${l.party == null ? '' : ' · ${l.party}'}',
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(
+            [
+              formatAccountsDate(l.date),
+              if ((l.reference ?? '').isNotEmpty) l.reference!,
+              if (l.daysPending > 0) '${l.daysPending} days',
+              if ((l.narration ?? '').isNotEmpty) l.narration!,
+            ].join(' · '),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis),
+        secondary: Text(formatInr(l.amount),
+            style: TextStyle(fontWeight: FontWeight.w700, color: l.isDeposit ? AppTheme.success : AppTheme.textPrimary)),
+      );
+
+  Widget _clearedEntryTile(String societyId, BrsLine l) => ListTile(
+        key: ValueKey('cleared-${l.entryId}'),
+        dense: true,
+        title: Text('${l.voucherNumber}${l.party == null ? '' : ' · ${l.party}'}',
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text('${formatInr(l.amount)} · ${context.tr('Cleared')} '
+            '${l.clearedDate == null ? '' : formatAccountsDate(l.clearedDate!)}'),
+        trailing: TextButton(
+          key: ValueKey('undo-${l.entryId}'),
+          style: TextButton.styleFrom(foregroundColor: _appColor),
+          onPressed: _busy
+              ? null
+              : () => _run(societyId, () async {
+                    await ref.read(bankReconciliationApiProvider).unclear(societyId, [l.entryId]);
+                    return '${l.voucherNumber} is not cleared again';
+                  }),
+          child: Text(context.tr('Undo')),
+        ),
+      );
+
+  Widget _pendingRowTile(String societyId, StatementRow r) => CheckboxListTile(
+        key: ValueKey('match-row-${r.id}'),
+        dense: true,
+        activeColor: _bankColor,
+        value: _pickedRows.contains(r.id),
+        onChanged: (v) => setState(() => v == true ? _pickedRows.add(r.id) : _pickedRows.remove(r.id)),
+        controlAffinity: ListTileControlAffinity.leading,
+        title: Text(r.description, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Text([formatAccountsDate(r.txnDate), if ((r.reference ?? '').isNotEmpty) r.reference!].join(' · ')),
+        secondary: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(formatInr(r.amount),
+              style: TextStyle(fontWeight: FontWeight.w700, color: r.isCredit ? AppTheme.success : AppTheme.textPrimary)),
+          IconButton(
+            key: ValueKey('row-open-${r.id}'),
+            tooltip: context.tr('Find the entry, or record it in the books'),
+            icon: const Icon(Icons.more_horiz_rounded),
+            onPressed: () => _openRow(societyId, r),
+          ),
+        ]),
+      );
+
+  Widget _doneRowTile(String societyId, StatementRow r) => ListTile(
+        key: ValueKey('row-${r.id}'),
+        dense: true,
+        onTap: () => _openRow(societyId, r),
+        title: Text(r.description, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Text([formatAccountsDate(r.txnDate), if ((r.reference ?? '').isNotEmpty) r.reference!].join(' · ')),
+        trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(formatInr(r.amount), style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
+          StatusPill(context.tr(r.isMatched ? 'Matched' : 'Ignored'), r.isMatched ? AppTheme.success : AppTheme.textSecondary),
+        ]),
+      );
+
+  /// The totals of what is ticked on each side: *Match* once they agree, or *Mark cleared* for entries alone.
   Widget _matchBar(String societyId, List<BrsLine> entries, List<StatementRow> rows) {
     final selE = entries.where((l) => _pickedEntries.contains(l.entryId)).toList();
     final selR = rows.where((r) => _pickedRows.contains(r.id)).toList();
     int cents(double v) => (v * 100).round();
     final eTotal = selE.fold<int>(0, (s, l) => s + cents(l.amount));
     final rTotal = selR.fold<int>(0, (s, r) => s + cents(r.amount));
+    final clearOnly = selE.isNotEmpty && selR.isEmpty;
     String? problem;
-    if (selE.isEmpty || selR.isEmpty) {
-      problem = 'Tick the entries on one side and the bank rows they belong to on the other.';
-    } else if (selE.any((l) => l.isDeposit != selE.first.isDeposit) || selR.any((r) => r.isCredit != selR.first.isCredit)) {
-      problem = 'Tick deposits with bank credits, or payments with bank debits, not both together.';
-    } else if (selE.first.isDeposit != selR.first.isCredit) {
-      problem = 'A bank credit belongs to a deposit, and a bank debit to a payment.';
+    if (selE.isEmpty && selR.isEmpty) {
+      problem = context.tr('Tick an entry and the bank row it belongs to, then Match.');
+    } else if (clearOnly) {
+      problem = context.tr('No bank row ticked: Mark cleared with the bank\'s date, or tick the bank row too.');
+    } else if (selE.isEmpty) {
+      problem = context.tr('Tick the entry in your books that this bank row belongs to.');
     } else if (selE.length > 1 && selR.length > 1) {
-      problem = 'Match one bank row to several entries, or several bank rows to one entry.';
+      problem = context.tr('Match one bank row to several entries, or several bank rows to one entry.');
     } else if (eTotal != rTotal) {
-      problem = 'The totals differ by ${formatInr((eTotal - rTotal).abs() / 100)}.';
+      problem = context.trf('The totals differ by {amount}.', {'amount': formatInr((eTotal - rTotal).abs() / 100)});
     }
     final ok = problem == null;
     return Material(
@@ -620,132 +609,145 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
                 Text.rich(
                   TextSpan(children: [
                     TextSpan(
-                        text: 'Entries ${selE.length} · ${formatInr(eTotal / 100)}',
+                        text: '${context.tr('Books')} ${selE.length} · ${formatInr(eTotal / 100)}',
                         style: TextStyle(color: _appColor)),
                     const TextSpan(text: '    '),
                     TextSpan(
-                        text: 'Bank rows ${selR.length} · ${formatInr(rTotal / 100)}',
+                        text: '${context.tr('Bank')} ${selR.length} · ${formatInr(rTotal / 100)}',
                         style: TextStyle(color: _bankColor)),
                   ]),
                   key: const ValueKey('match-totals'),
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
-                Text(problem ?? 'Totals agree: ready to match.',
+                Text(problem ?? context.tr('Totals agree: ready to match.'),
                     key: const ValueKey('match-hint'),
                     style: TextStyle(fontSize: 12, color: ok ? AppTheme.success : AppTheme.textSecondary)),
               ]),
             ),
             const SizedBox(width: 12),
-            FilledButton(
-              key: const ValueKey('match-selected'),
-              onPressed: !ok || _busy
-                  ? null
-                  : () => _run(societyId, () async {
-                        await ref.read(bankReconciliationApiProvider).matchSelected(societyId,
-                            rowIds: [for (final r in selR) r.id], entryIds: [for (final l in selE) l.entryId]);
-                        return '${selE.length} ${selE.length == 1 ? 'entry' : 'entries'} matched with '
-                            '${selR.length} bank ${selR.length == 1 ? 'row' : 'rows'}';
-                      }),
-              child: const Text('Match selected'),
-            ),
+            if (clearOnly)
+              FilledButton(
+                key: const ValueKey('mark-cleared'),
+                onPressed: _busy ? null : () => _clearPicked(societyId, selE),
+                child: Text(context.tr('Mark cleared')),
+              )
+            else
+              FilledButton(
+                key: const ValueKey('match-selected'),
+                onPressed: !ok || _busy
+                    ? null
+                    : () => _run(societyId, () async {
+                          await ref.read(bankReconciliationApiProvider).matchSelected(societyId,
+                              rowIds: [for (final r in selR) r.id], entryIds: [for (final l in selE) l.entryId]);
+                          return '${selE.length} ${selE.length == 1 ? 'entry' : 'entries'} matched with '
+                              '${selR.length} bank ${selR.length == 1 ? 'row' : 'rows'}';
+                        }),
+                child: Text(context.tr('Match')),
+              ),
           ]),
         ),
       ),
     );
   }
 
-  // ── Bank rows ──────────────────────────────────────────────────────────────
+  // ── BRS Summary ────────────────────────────────────────────────────────────
 
-  Widget _rowsTab(String societyId) {
-    final rowsAsync = ref.watch(statementRowsProvider((societyId: societyId, accountId: _accountId)));
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-        child: Container(
-          decoration: BoxDecoration(
-              color: _bankSoft, borderRadius: BorderRadius.circular(10), border: Border.all(color: _bankColor.withValues(alpha: 0.5))),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(children: [
-            Icon(Icons.account_balance_rounded, size: 20, color: _bankColor),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text('Rows from the bank statement',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _bankColor)),
+  Widget _summaryTab(String societyId) {
+    final key = _brsKey(societyId);
+    return ref.watch(bankReconciliationProvider(key)).when(
+          loading: () => const AppLoader(),
+          error: (e, _) =>
+              AppErrorState(message: friendlyErrorMessage(e), onRetry: () => ref.invalidate(bankReconciliationProvider(key))),
+          data: (b) => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+            _SummaryCard(b, onEnterBalance: _busy ? null : () => _enterBalance(societyId, b)),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const ValueKey('opening-items'),
+                onPressed: _accountId == null ? null : () => _openOpeningItems(societyId),
+                icon: const Icon(Icons.history_edu_rounded, size: 18),
+                label: Text(context.tr('Opening uncleared items')),
+              ),
             ),
+            if (b.isFullyCleared)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: AppEmptyState(
+                  icon: Icons.check_circle_outline_rounded,
+                  title: context.tr('Everything is cleared'),
+                  subtitle: context.tr('Every payment and deposit up to this date has been through the bank.'),
+                ),
+              ),
+            if (b.bankOnlyRows.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  // rows of the bank statement: the bank colour (purple)
+                  Text(context.tr('In the bank, not in your books'),
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: _bankColor)),
+                  const SizedBox(height: 2),
+                  Text(
+                      context.tr('Charges, interest or credits the bank made on its own. Tap one to record it in the '
+                          'books, or to match it to an entry.'),
+                      style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+                  const SizedBox(height: 8),
+                  for (final r in b.bankOnlyRows) _RowTile(row: r, onTap: () => _openRow(societyId, r)),
+                ]),
+              ),
+            const SizedBox(height: 18),
+            Text(context.tr('Reports to tally the bank'),
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 2),
+            Text(context.trf('As on {date}, for {bank}', {'date': formatAccountsDate(_asOn), 'bank': b.accountName}),
+                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+            const SizedBox(height: 8),
+            for (final (kind, title, hint) in _reports) _reportTile(societyId, kind, context.tr(title), context.tr(hint)),
           ]),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-        child: Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          for (final (value, label) in const [
-            ('unmatched', 'Unmatched'),
-            ('matched', 'Matched'),
-            ('ignored', 'Ignored'),
-            (null, 'All'),
-          ])
-            ChoiceChip(
-              label: Text(label, style: const TextStyle(fontSize: 12)),
-              selectedColor: _bankSoft,
-              checkmarkColor: _bankColor,
-              selected: _rowFilter == value,
-              onSelected: (_) => setState(() => _rowFilter = value),
-            ),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : () => _import(societyId),
-            icon: const Icon(Icons.upload_file_rounded, size: 18),
-            label: const Text('Import statement'),
+        );
+  }
+
+  Widget _reportTile(String societyId, String kind, String title, String hint) {
+    final api = ref.read(bankReconciliationApiProvider);
+    final accountId = _accountId;
+    final asOn = _asOn;
+    final name = '${title.replaceAll(' ', '-')}-${formatAccountsDate(asOn).replaceAll(' ', '-')}';
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        key: ValueKey('report-$kind'),
+        leading: Icon(kind == 'monthly' ? Icons.calendar_month_rounded : Icons.description_rounded, color: _appColor),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(hint, style: const TextStyle(fontSize: 12)),
+        onTap: () => showAppSheet(
+            context: context,
+            builder: (_) => _ReportSheet(
+                load: () => api.report(societyId, kind, accountId: accountId, asOn: asOn),
+                pdf: () => api.reportFile(societyId, kind, 'pdf', accountId: accountId, asOn: asOn),
+                xlsx: () => api.reportFile(societyId, kind, 'xlsx', accountId: accountId, asOn: asOn),
+                fileName: name)),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(
+            key: ValueKey('report-pdf-$kind'),
+            tooltip: context.tr('Download PDF'),
+            icon: const Icon(Icons.picture_as_pdf_rounded),
+            onPressed: () => _download(() => api.reportFile(societyId, kind, 'pdf', accountId: accountId, asOn: asOn),
+                '$name.pdf', pdf: true),
           ),
-          OutlinedButton.icon(
-            onPressed: _busy ? null : () => _autoMatch(societyId),
-            icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
-            label: const Text('Auto-match'),
-          ),
-          OutlinedButton.icon(
-            key: const ValueKey('start-over'),
-            onPressed: _busy ? null : () => _startOver(societyId),
-            icon: const Icon(Icons.restart_alt_rounded, size: 18),
-            label: const Text('Start over'),
+          IconButton(
+            key: ValueKey('report-xlsx-$kind'),
+            tooltip: context.tr('Download Excel'),
+            icon: const Icon(Icons.table_chart_rounded),
+            onPressed: () => _download(() => api.reportFile(societyId, kind, 'xlsx', accountId: accountId, asOn: asOn),
+                '$name.xlsx', pdf: false),
           ),
         ]),
       ),
-      Padding(
-        padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Text(
-              'Import your bank\'s statement (any bank\'s text PDF), or a CSV with Date, Description, Amount (negative = debit) or Debit and Credit, Reference optional',
-              style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
-        ),
-      ),
-      Expanded(
-        child: rowsAsync.when(
-          loading: () => const AppLoader(),
-          error: (e, _) =>
-              AppErrorState(message: friendlyErrorMessage(e), onRetry: () => ref.invalidate(statementRowsProvider((societyId: societyId, accountId: _accountId)))),
-          data: (all) {
-            final rows = all
-                .where((r) => r.bankAccountId == null || r.bankAccountId == _accountId)
-                .where((r) => _rowFilter == null || r.matchStatus == _rowFilter)
-                .toList();
-            if (rows.isEmpty) {
-              return const AppEmptyState(
-                icon: Icons.account_balance_rounded,
-                title: 'No statement rows here',
-                subtitle: 'Import the bank\'s statement and match each row to a payment or deposit in the books.',
-              );
-            }
-            return ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              itemCount: rows.length,
-              itemBuilder: (_, i) => _RowTile(row: rows[i], onTap: () => _openRow(societyId, rows[i])),
-            );
-          },
-        ),
-      ),
-    ]);
+    );
   }
+
+  Future<void> _download(Future<Uint8List> Function() load, String fileName, {required bool pdf}) =>
+      _saveReport(context, load, fileName, pdf: pdf);
 
   /// Cheques and deposits from before the books started in the app that the bank had not cleared by then.
   Future<void> _openOpeningItems(String societyId) async {
@@ -767,11 +769,11 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
       final back = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Matched to the books'),
-          content: const Text('Take the match back? The line goes back to "not yet cleared" on the statement.'),
+          title: Text(ctx.tr('Matched to the books')),
+          content: Text(ctx.tr('Take the match back? The entry goes back to pending.')),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep')),
-            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Take back')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ctx.tr('Keep'))),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ctx.tr('Take back'))),
           ],
         ),
       );
@@ -787,10 +789,10 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(row.isMatched ? 'Matched' : 'Ignored'),
+        title: Text(ctx.tr(row.isMatched ? 'Matched' : 'Ignored')),
         content: Text(row.isMatched
             ? 'Linked to resident payment ${row.matchedReceiptNumber ?? ''}. Use Online Payments to review it.'
-            : 'This row was set aside as not belonging to the books.'),
+            : ctx.tr('This row was set aside as not belonging to the books.')),
         actions: [
           if (!row.isMatched)
             TextButton(
@@ -801,109 +803,114 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
                   return 'Row brought back — match it or book it';
                 });
               },
-              child: const Text('Bring back'),
+              child: Text(ctx.tr('Bring back')),
             ),
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ctx.tr('Close'))),
         ],
       ),
     );
   }
+}
 
-  // ── Cleared ────────────────────────────────────────────────────────────────
-
-  Widget _clearedTab(String societyId) {
-    final async = ref.watch(clearedLinesProvider((societyId: societyId, accountId: _accountId)));
-    return async.when(
-      loading: () => const AppLoader(),
-      error: (e, _) =>
-          AppErrorState(message: friendlyErrorMessage(e), onRetry: () => ref.invalidate(clearedLinesProvider((societyId: societyId, accountId: _accountId)))),
-      data: (lines) => lines.isEmpty
-          ? const AppEmptyState(
-              icon: Icons.history_rounded,
-              title: 'Nothing cleared yet',
-              subtitle: 'Lines you mark as cleared, or match to the bank statement, are listed here.',
-            )
-          : Column(children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: _SideBanner(
-                    icon: Icons.menu_book_rounded,
-                    text: 'Entries from your books that the bank has cleared',
-                    accent: _appColor,
-                    soft: _appSoft),
-              ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(18, 0, 16, 0),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text('Cleared in the last $clearedWindowDays days',
-                      key: ValueKey('cleared-window'), style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
-                ),
-              ),
-              Expanded(
-                child: ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                  itemCount: lines.length,
-                  itemBuilder: (_, i) {
-                    final l = lines[i];
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      clipBehavior: Clip.antiAlias,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(border: Border(left: BorderSide(color: _appColor, width: 3))),
-                        child: ListTile(
-                          key: ValueKey('cleared-${l.entryId}'),
-                          title: Text('${l.voucherNumber}${l.party == null ? '' : ' · ${l.party}'}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontWeight: FontWeight.w600)),
-                          subtitle: Text(
-                              '${l.isDeposit ? 'Deposit' : 'Payment'} ${formatInr(l.amount)} · cleared ${l.clearedDate == null ? '' : formatAccountsDate(l.clearedDate!)}'),
-                          trailing: TextButton(
-                            style: TextButton.styleFrom(foregroundColor: _appColor),
-                            onPressed: _busy
-                                ? null
-                                : () => _run(societyId, () async {
-                                      await ref.read(bankReconciliationApiProvider).unclear(societyId, [l.entryId]);
-                                      return '${l.voucherNumber} is not cleared again';
-                                    }),
-                            child: const Text('Undo'),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ]),
-    );
+/// Saves a report: the PDF through the app's usual PDF delivery (viewer on the web, save/share elsewhere), the Excel
+/// sheet as a file.
+Future<void> _saveReport(BuildContext context, Future<Uint8List> Function() load, String fileName,
+    {required bool pdf}) async {
+  try {
+    if (pdf) {
+      await deliverPdf(context, load, fileName, share: false);
+    } else {
+      final bytes = await load();
+      final saved = await saveFileBytes(bytes, fileName,
+          mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      if (saved && context.mounted) AppToast.success(context, context.tr('Excel saved'));
+    }
+  } catch (e) {
+    if (context.mounted) showErrorToast(context, e);
   }
 }
 
-/// A one-line coloured banner saying which side of the reconciliation a list belongs to (books: blue, bank: purple).
-class _SideBanner extends StatelessWidget {
-  final IconData icon;
-  final String text;
-  final Color accent;
-  final Color soft;
-  const _SideBanner({required this.icon, required this.text, required this.accent, required this.soft});
+/// One report on screen: its totals, then a card per row (the columns that have a value), with PDF and Excel.
+class _ReportSheet extends StatefulWidget {
+  final Future<MoreRegister> Function() load;
+  final Future<Uint8List> Function() pdf;
+  final Future<Uint8List> Function() xlsx;
+  final String fileName;
+  const _ReportSheet({required this.load, required this.pdf, required this.xlsx, required this.fileName});
+
+  @override
+  State<_ReportSheet> createState() => _ReportSheetState();
+}
+
+class _ReportSheetState extends State<_ReportSheet> {
+  late Future<MoreRegister> _future = widget.load();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-          color: soft, borderRadius: BorderRadius.circular(10), border: Border.all(color: accent.withValues(alpha: 0.5))),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      child: Row(children: [
-        Icon(icon, size: 20, color: accent),
-        const SizedBox(width: 8),
-        Expanded(child: Text(text, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: accent))),
-      ]),
+    final pdf = widget.pdf, xlsx = widget.xlsx, fileName = widget.fileName;
+    return FutureBuilder<MoreRegister>(
+      future: _future,
+      builder: (context, snap) {
+        final reg = snap.data;
+        return AppSheetFrame(
+          title: reg?.title ?? context.tr('Report'),
+          subtitle: reg?.subtitle,
+          footer: Row(children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const ValueKey('report-sheet-pdf'),
+                onPressed: () => _saveReport(context, pdf, '$fileName.pdf', pdf: true),
+                icon: const Icon(Icons.picture_as_pdf_rounded, size: 18),
+                label: Text(context.tr('PDF')),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: OutlinedButton.icon(
+                key: const ValueKey('report-sheet-xlsx'),
+                onPressed: () => _saveReport(context, xlsx, '$fileName.xlsx', pdf: false),
+                icon: const Icon(Icons.table_chart_rounded, size: 18),
+                label: Text(context.tr('Excel')),
+              ),
+            ),
+          ]),
+          child: snap.hasError
+              ? AppErrorState(
+                  compact: true,
+                  message: friendlyErrorMessage(snap.error!),
+                  onRetry: () => setState(() => _future = widget.load()))
+              : reg == null
+                  ? const Padding(padding: EdgeInsets.symmetric(vertical: 24), child: AppLoader())
+                  : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      RegisterTotals(figures: reg.totals),
+                      const SizedBox(height: 10),
+                      for (final row in reg.rows)
+                        Card(
+                          margin: const EdgeInsets.only(bottom: 6),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              for (final c in reg.columns)
+                                if ((row[c.key] ?? '').isNotEmpty)
+                                  Text(c == reg.columns.first || c.key == 'particulars'
+                                      ? row[c.key]!
+                                      : '${c.label}: ${row[c.key]}',
+                                      style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: c.key == 'particulars' || c == reg.columns.first
+                                              ? FontWeight.w600
+                                              : FontWeight.w400)),
+                            ]),
+                          ),
+                        ),
+                    ]),
+        );
+      },
     );
   }
 }
 
-/// One of the two grids of the Match tab: a titled card with a scrolling list of tick rows.
+/// One side of a Receipts / Payments tab: a titled card with a scrolling list of tick rows.
 class _GridPanel extends StatelessWidget {
   /// The grid's own search box (each grid is searched on its own).
   final Widget? search;
@@ -1061,44 +1068,6 @@ class _SummaryCard extends StatelessWidget {
               style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
           _check(),
         ]),
-      ),
-    );
-  }
-}
-
-/// One payment or deposit the bank has not cleared: tick it once the bank statement shows it.
-class _LineTile extends StatelessWidget {
-  final BrsLine line;
-  final bool picked;
-  final ValueChanged<bool> onChanged;
-  const _LineTile({required this.line, required this.picked, required this.onChanged});
-
-  @override
-  Widget build(BuildContext context) {
-    final details = [
-      formatAccountsDate(line.date),
-      if ((line.reference ?? '').isNotEmpty) line.reference!,
-      if (line.daysPending > 0) '${line.daysPending} days',
-    ].join(' · ');
-    final who = line.party ?? line.narration;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      clipBehavior: Clip.antiAlias,
-      child: DecoratedBox(
-        decoration: BoxDecoration(border: Border(left: BorderSide(color: _appColor, width: 3))),
-        child: CheckboxListTile(
-          key: ValueKey('line-${line.voucherNumber}'),
-          value: picked,
-          activeColor: _appColor,
-          onChanged: (v) => onChanged(v ?? false),
-          controlAffinity: ListTileControlAffinity.leading,
-          title: Text(line.voucherNumber, style: const TextStyle(fontWeight: FontWeight.w600)),
-          subtitle:
-              Text('$details${who == null || who.isEmpty ? '' : '\n$who'}', maxLines: 3, overflow: TextOverflow.ellipsis),
-          secondary: Text(formatInr(line.amount),
-              style: TextStyle(
-                  fontWeight: FontWeight.w700, color: line.isDeposit ? AppTheme.success : AppTheme.textPrimary)),
-        ),
       ),
     );
   }

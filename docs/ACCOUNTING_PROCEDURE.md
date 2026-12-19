@@ -107,11 +107,24 @@ already one of the deposits this screen reconciles, and clearing it here confirm
   date (the bank had the money; the books recorded it later), so a past date reconciles as it stood.
 
 **In the app:** *Accounts → Books → Bank Reconciliation* (Gateway of Accounts: **K**). Choose the bank account and the date.
-On the *Statement* tab: **Upload bank statement**, then **Auto reconcile** (it matches every row that can only be one entry
-of the books, by the rules above, and says how many it left). What is left is done by hand: tick lines and **Mark cleared**
-with the bank's date, open a bank row and pick the suggested entry, or tick both sides on the *Match* tab.
-On the *Match* tab each grid has its own search box (the entries of your books by amount, voucher, name or cheque no.; the
-bank rows by amount, description or UTR), so you can find the two sides separately and tick them.
+**The screen** has one row of actions — **Upload bank statement**, **Auto reconcile** (it matches every row that can
+only be one entry of the books, by the rules above, and says how many it left and why), **Start over** — and three tabs:
+
+- **Bank Receipts**: the receipts in the books (blue) next to the credits in the bank statement (purple).
+- **Bank Payments**: the payments in the books next to the debits in the bank statement.
+  Each shows **Pending** (not cleared / not matched), **Cleared** (last 90 days, with Undo; matched bank rows can be taken
+  back) or **All**, and each side has its own search box. Tick an entry and its bank row and **Match** (equal totals; one row
+  to several entries or several rows to one entry); tick entries alone and **Mark cleared** with the bank's date; open a
+  bank row (⋯) for the entries it could be, to record it in the books, or to ignore it.
+- **BRS Summary**: the statement as on the date, checked against the bank statement's balance, the bank's own items still
+  to record, opening uncleared items, and the **reports to tally the bank**, each on screen, as PDF and as Excel:
+  1. *Bank Reconciliation Statement* — balance as per books, add cheques not presented, less deposits not credited, the
+     bank's own entries, balance as per bank statement and the difference (nil when tallied);
+  2. *Uncleared items* — oldest first with their age; a cheque over 3 months is flagged as possibly stale;
+  3. *Bank entries not in books* — charges, interest and direct credits to record;
+  4. *Monthly bank tally* — for each month of the year so far: receipts, payments and closing as per books, credits and
+     debits as per bank, the statement balance and whether the month tallies.
+  API: `GET /accounts/bank-reconciliation/{society}/report/{brs|uncleared|bank-only|monthly}?account_id&as_on&format=json|pdf|xlsx`.
 
 **The bank book shows the result.** In *Accounts → Cash & Bank Book*, each line of a bank account shows **Cleared <the
 bank's date>** once it is reconciled (matched, ticked, auto-reconciled or recorded from a bank row), and **Not cleared**

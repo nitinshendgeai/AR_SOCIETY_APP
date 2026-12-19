@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/accounts_api.dart' show LedgerAccount;
 import 'package:ar_society_app/features/accounts/data/bank_reconciliation_api.dart';
+import 'package:ar_society_app/features/accounts/data/more_registers_api.dart' show MoreRegister;
 import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart';
 import 'package:ar_society_app/features/accounts/presentation/providers/bank_reconciliation_providers.dart';
 import 'package:ar_society_app/features/accounts/presentation/screens/bank_reconciliation_statement_screen.dart';
@@ -158,6 +159,29 @@ class _FakeApi extends BankReconciliationApi {
     return autoResult;
   }
 
+  final reportsAsked = <(String, String?)>[]; // (kind, bank ledger)
+
+  @override
+  Future<MoreRegister> report(String societyId, String kind, {String? accountId, DateTime? asOn}) async {
+    reportsAsked.add((kind, accountId));
+    return MoreRegister.fromJson({
+      'kind': kind,
+      'title': 'Bank Reconciliation Statement',
+      'subtitle': 'SBI Savings · as on 25-10-2026',
+      'columns': [
+        {'key': 'particulars', 'label': 'Particulars', 'phone': true},
+        {'key': 'total', 'label': 'Total Rs.', 'right': true, 'phone': true},
+      ],
+      'rows': [
+        {'particulars': 'Balance as per books', 'total': '1,03,000.00'},
+      ],
+      'totals': [
+        {'label': 'Difference', 'value': 'Rs. 0.00'},
+      ],
+      'statuses': [],
+    });
+  }
+
   @override
   Future<StatementImportResult> importStatement(String societyId,
       {required Uint8List bytes, required String fileName, String? accountId}) async {
@@ -213,77 +237,166 @@ void _phone(WidgetTester t) {
   addTearDown(t.view.reset);
 }
 
+Future<void> _tab(WidgetTester t, String key) async {
+  await t.tap(find.byKey(ValueKey('tab-$key')));
+  await t.pumpAndSettle();
+}
+
+bool _leftBar(WidgetTester t, String key, Color color) => t
+    .widgetList<DecoratedBox>(find.ancestor(of: find.byKey(ValueKey(key)), matching: find.byType(DecoratedBox)))
+    .any((d) {
+  final b = d.decoration;
+  return b is BoxDecoration && b.border is Border && (b.border! as Border).left.color == color;
+});
+
 void main() {
-  testWidgets('the statement shows the books, the uncleared payments and deposits, and the balance per the bank',
-      (t) async {
+  testWidgets('three tabs and one row of actions: Upload, Auto reconcile, Start over', (t) async {
     _phone(t);
     await t.pumpWidget(_screen(_FakeApi()));
     await t.pumpAndSettle();
-
-    expect(find.textContaining('SBI Savings as on'), findsOneWidget); // the default bank is chosen
-    expect(find.text('₹1,03,000.00'), findsOneWidget);
-    expect(find.text('+ ₹2,000.00'), findsOneWidget);
-    expect(find.text('− ₹5,000.00'), findsOneWidget);
-    expect(find.text('₹1,00,000.00'), findsOneWidget); // as per the bank
-    expect(find.text('Payments not yet cleared'), findsOneWidget);
-    expect(find.text('Deposits not yet cleared'), findsOneWidget);
-    expect(find.text('PV/2026-27/0007'), findsOneWidget);
-    expect(find.textContaining('Sparkle Services'), findsOneWidget);
-    expect(find.text('Mark cleared'), findsNothing); // nothing ticked yet
+    expect(find.text('Bank Receipts'), findsOneWidget);
+    expect(find.text('Bank Payments'), findsOneWidget);
+    expect(find.text('BRS Summary'), findsOneWidget);
+    expect(find.byKey(const ValueKey('upload-statement')), findsOneWidget);
+    expect(find.byKey(const ValueKey('auto-reconcile')), findsOneWidget);
+    expect(find.byKey(const ValueKey('start-over')), findsOneWidget);
+    expect(find.byKey(const ValueKey('auto-reconcile-hint')), findsOneWidget);
+    // the old tabs are gone
+    expect(find.text('Bank rows'), findsNothing);
+    expect(find.text('Statement'), findsNothing);
   });
 
-  testWidgets('ticking lines offers Mark cleared, which sends them with the day the bank cleared them', (t) async {
+  testWidgets('Bank Receipts lists only receipts and bank credits; Bank Payments only payments and bank debits',
+      (t) async {
+    _phone(t);
+    await t.pumpWidget(_screen(_FakeApi(rowList: [_row('rDebit'), _row('rCredit', credit: true)])));
+    await t.pumpAndSettle();
+    expect(find.text('Receipts in our books (1)'), findsOneWidget);
+    expect(find.text('Credits in the bank statement (1)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-entry-e-RV/2026-27/0012')), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0007')), findsNothing);
+    expect(find.byKey(const ValueKey('match-row-rCredit')), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-row-rDebit')), findsNothing);
+
+    await _tab(t, 'payments');
+    expect(find.text('Payments in our books (1)'), findsOneWidget);
+    expect(find.text('Debits in the bank statement (1)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0007')), findsOneWidget);
+    expect(find.textContaining('Sparkle Services'), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-row-rDebit')), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-row-rCredit')), findsNothing);
+  });
+
+  testWidgets('ticking entries alone offers Mark cleared, which sends them with the day the bank cleared them',
+      (t) async {
     _phone(t);
     final api = _FakeApi();
     await t.pumpWidget(_screen(api));
     await t.pumpAndSettle();
-    // the lines sit below the upload and Auto reconcile buttons: scroll each into view before ticking it
-    await t.ensureVisible(find.byKey(const ValueKey('line-PV/2026-27/0007')));
+    await _tab(t, 'payments');
+    expect(find.byKey(const ValueKey('mark-cleared')), findsNothing); // nothing ticked yet
+    await t.tap(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0007')));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('line-PV/2026-27/0007')));
-    await t.pumpAndSettle();
-    await t.ensureVisible(find.byKey(const ValueKey('line-RV/2026-27/0012')));
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('line-RV/2026-27/0012')));
-    await t.pumpAndSettle();
-    expect(find.text('2 selected · deposits ₹5,000.00 · payments ₹2,000.00'), findsOneWidget);
-
-    await t.tap(find.text('Mark cleared'));
+    await t.tap(find.byKey(const ValueKey('mark-cleared')));
     await t.pumpAndSettle();
     await t.tap(find.text('OK')); // the date picker, on today
     await t.pumpAndSettle();
-
     expect(api.clearCalls, hasLength(1));
-    expect(api.clearCalls.single.$1, ['e-PV/2026-27/0007', 'e-RV/2026-27/0012']);
+    expect(api.clearCalls.single.$1, ['e-PV/2026-27/0007']);
     final today = DateTime.now();
     expect(api.clearCalls.single.$2, DateTime(today.year, today.month, today.day));
-    expect(find.text('Mark cleared'), findsNothing); // the selection is cleared
+    expect(find.byKey(const ValueKey('mark-cleared')), findsNothing); // the selection is cleared
   });
 
-  testWidgets('when everything is cleared it says so', (t) async {
+  testWidgets('ticking an entry and a bank row of the same total enables Match, which sends both', (t) async {
     _phone(t);
-    await t.pumpWidget(_screen(_FakeApi(brs: _brs(cleared: true))));
+    final api = _FakeApi(rowList: [_row('r1')]); // a bank debit of 2,000
+    await t.pumpWidget(_screen(api));
     await t.pumpAndSettle();
-    expect(find.text('Everything is cleared'), findsOneWidget);
-    expect(find.text('Payments not yet cleared'), findsNothing);
+    await _tab(t, 'payments');
+    FilledButton button() => t.widget<FilledButton>(find.byKey(const ValueKey('match-selected')));
+    expect(button().onPressed, isNull); // nothing ticked
+    await t.tap(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0007')));
+    await t.tap(find.byKey(const ValueKey('match-row-r1')));
+    await t.pumpAndSettle();
+    expect(find.text('Totals agree: ready to match.'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('match-selected')));
+    await t.pumpAndSettle();
+    expect(api.selectedMatches, hasLength(1));
+    expect(api.selectedMatches.single.$1, ['r1']);
+    expect(api.selectedMatches.single.$2, ['e-PV/2026-27/0007']);
   });
 
-  testWidgets('Bank rows lists the unmatched rows of this bank only; a row opens its suggestions and Match sends it',
-      (t) async {
+  testWidgets('totals that differ say by how much and cannot be matched', (t) async {
+    _phone(t);
+    final api = _FakeApi(rowList: [_row('r1', credit: true)]); // a bank credit of 2,000
+    await t.pumpWidget(_screen(api));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('match-entry-e-RV/2026-27/0012'))); // a receipt of 5,000
+    await t.tap(find.byKey(const ValueKey('match-row-r1')));
+    await t.pumpAndSettle();
+    expect(find.textContaining('The totals differ by ₹3,000.00'), findsOneWidget);
+    expect(t.widget<FilledButton>(find.byKey(const ValueKey('match-selected'))).onPressed, isNull);
+    expect(api.selectedMatches, isEmpty);
+  });
+
+  testWidgets('our books are blue and the bank statement is purple, with a label on each side', (t) async {
+    _phone(t);
+    await t.pumpWidget(_screen(_FakeApi(rowList: [_row('r1', credit: true)])));
+    await t.pumpAndSettle();
+    expect(find.text('From your books'), findsOneWidget);
+    expect(find.text('From the bank statement'), findsOneWidget);
+    expect(t.widget<Icon>(find.byIcon(Icons.menu_book_rounded)).color, AppTheme.primary);
+    expect(t.widget<Icon>(find.byIcon(Icons.account_balance_rounded)).color, AppTheme.secondary);
+    expect(_leftBar(t, 'match-entry-e-RV/2026-27/0012', AppTheme.primary), isTrue);
+    expect(_leftBar(t, 'match-row-r1', AppTheme.secondary), isTrue);
+    await t.tap(find.byKey(const ValueKey('match-entry-e-RV/2026-27/0012')));
+    await t.tap(find.byKey(const ValueKey('match-row-r1')));
+    await t.pumpAndSettle();
+    Color tick(String key) => t.widget<CheckboxListTile>(find.byKey(ValueKey(key))).activeColor!;
+    expect(tick('match-entry-e-RV/2026-27/0012'), AppTheme.primary);
+    expect(tick('match-row-r1'), AppTheme.secondary);
+  });
+
+  testWidgets('each side has its own search, and it filters only its own list', (t) async {
+    _phone(t);
+    StatementRow bankRow(String id, String description) => StatementRow.fromJson({
+          'id': id, 'txn_date': '2026-10-20', 'description': description, 'amount': '2000.00', 'direction': 'debit',
+          'bank_account_id': 'sbi', 'match_status': 'unmatched',
+        });
+    final json = _brsJson();
+    json['payments_not_cleared'] = [
+      _line('PV/2026-27/0007', '2000.00', 'payment', party: 'Sparkle Services'),
+      _line('PV/2026-27/0009', '700.00', 'payment', party: 'Lift Co'),
+    ];
+    await t.pumpWidget(_screen(_FakeApi(
+        brs: BankReconciliation.fromJson(json),
+        rowList: [bankRow('ra', 'NEFT ASHA KULKARNI'), bankRow('rb', 'CHQ PAID 555')])));
+    await t.pumpAndSettle();
+    await _tab(t, 'payments');
+    await t.enterText(find.byKey(const ValueKey('row-search-payments')), 'asha');
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('match-row-ra')), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-row-rb')), findsNothing);
+    expect(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0009')), findsOneWidget); // the books are not filtered
+    await t.enterText(find.byKey(const ValueKey('entry-search-payments')), 'lift');
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0009')), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0007')), findsNothing);
+    expect(find.byKey(const ValueKey('match-row-ra')), findsOneWidget); // the bank rows keep their own search
+  });
+
+  testWidgets('a bank row opens the entries it could be, and Match sends it', (t) async {
     _phone(t);
     final api = _FakeApi(
-      rowList: [_row('r1'), _row('r2', account: 'hdfc'), _row('r3', status: 'matched')],
+      rowList: [_row('r1'), _row('r2', account: 'hdfc')],
       suggested: [BrsLine.fromJson(_line('PV/2026-27/0007', '2000.00', 'payment', ref: '000123', refMatch: true))],
     );
     await t.pumpWidget(_screen(api));
     await t.pumpAndSettle();
-    await t.tap(find.text('Bank rows'));
-    await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('row-r1')), findsOneWidget);
-    expect(find.byKey(const ValueKey('row-r2')), findsNothing); // another bank account
-    expect(find.byKey(const ValueKey('row-r3')), findsNothing); // matched: hidden by the filter
-
-    await t.tap(find.byKey(const ValueKey('row-r1')));
+    await _tab(t, 'payments');
+    expect(find.byKey(const ValueKey('match-row-r2')), findsNothing); // another bank account
+    await t.tap(find.byKey(const ValueKey('row-open-r1')));
     await t.pumpAndSettle();
     expect(find.text('Could be'), findsOneWidget);
     expect(find.textContaining('reference agrees'), findsOneWidget);
@@ -292,45 +405,67 @@ void main() {
     expect(api.matches, [('r1', 'e-PV/2026-27/0007')]);
   });
 
-  testWidgets('a row with nothing in the books to match says so and still offers Ignore', (t) async {
+  testWidgets('a bank row with nothing in the books says so and still offers Ignore', (t) async {
     _phone(t);
     await t.pumpWidget(_screen(_FakeApi(rowList: [_row('r1', credit: true)])));
     await t.pumpAndSettle();
-    await t.tap(find.text('Bank rows'));
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('row-r1')));
+    await t.tap(find.byKey(const ValueKey('row-open-r1')));
     await t.pumpAndSettle();
     expect(find.textContaining('No payment or deposit of this amount is waiting'), findsOneWidget);
     expect(find.text('Not in the books — ignore this row'), findsOneWidget);
   });
 
-  testWidgets('Auto-match reports what it matched and what it left', (t) async {
-    _phone(t);
-    final api = _FakeApi(rowList: [_row('r1')]);
-    await t.pumpWidget(_screen(api));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Bank rows'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Auto-match'));
-    await t.pumpAndSettle();
-    expect(api.autoMatched, 1);
-    expect(find.text('2 matched on their own · 1 left for you'), findsOneWidget);
-  });
-
-  testWidgets('the Cleared tab lists cleared lines and Undo takes one back', (t) async {
+  testWidgets('Cleared shows the cleared entries of 90 days and the matched bank rows; Undo takes one back', (t) async {
     _phone(t);
     final l = BrsLine.fromJson({..._line('PV/2026-27/0003', '900.00', 'payment'), 'cleared_date': '2026-10-10'});
-    final api = _FakeApi(clearedList: [l]);
+    final api = _FakeApi(clearedList: [l], rowList: [_row('r3', status: 'matched')]);
     await t.pumpWidget(_screen(api));
     await t.pumpAndSettle();
-    await t.tap(find.text('Cleared'));
+    await _tab(t, 'payments');
+    await t.tap(find.byKey(const ValueKey('view-cleared')));
     await t.pumpAndSettle();
-    expect(find.textContaining('PV/2026-27/0003'), findsOneWidget);
-    await t.tap(find.text('Undo'));
+    expect(find.byKey(const ValueKey('cleared-e-PV/2026-27/0003')), findsOneWidget);
+    expect(find.byKey(const ValueKey('row-r3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0007')), findsNothing); // pending ones are hidden
+    expect(find.byKey(const ValueKey('match-selected')), findsNothing);
+    expect(DateTime.now().difference(api.clearedFrom!).inDays, inInclusiveRange(89, 90));
+    await t.tap(find.byKey(const ValueKey('undo-e-PV/2026-27/0003')));
     await t.pumpAndSettle();
     expect(api.uncleared, [
       ['e-PV/2026-27/0003']
     ]);
+  });
+
+  testWidgets('All shows pending and cleared together', (t) async {
+    _phone(t);
+    final l = BrsLine.fromJson({..._line('PV/2026-27/0003', '900.00', 'payment'), 'cleared_date': '2026-10-10'});
+    await t.pumpWidget(_screen(_FakeApi(clearedList: [l])));
+    await t.pumpAndSettle();
+    await _tab(t, 'payments');
+    await t.tap(find.byKey(const ValueKey('view-all')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('cleared-e-PV/2026-27/0003')), findsOneWidget);
+    expect(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0007')), findsOneWidget);
+  });
+
+  testWidgets('BRS Summary: books, not cleared, and the balance per the bank', (t) async {
+    _phone(t);
+    await t.pumpWidget(_screen(_FakeApi()));
+    await t.pumpAndSettle();
+    await _tab(t, 'summary');
+    expect(find.textContaining('SBI Savings as on'), findsOneWidget); // the default bank is chosen
+    expect(find.text('₹1,03,000.00'), findsOneWidget);
+    expect(find.text('+ ₹2,000.00'), findsOneWidget);
+    expect(find.text('− ₹5,000.00'), findsOneWidget);
+    expect(find.text('₹1,00,000.00'), findsOneWidget);
+  });
+
+  testWidgets('BRS Summary: when everything is cleared it says so', (t) async {
+    _phone(t);
+    await t.pumpWidget(_screen(_FakeApi(brs: _brs(cleared: true))));
+    await t.pumpAndSettle();
+    await _tab(t, 'summary');
+    expect(find.text('Everything is cleared'), findsOneWidget);
   });
 
   testWidgets('a bank statement balance that agrees says Reconciled', (t) async {
@@ -346,6 +481,7 @@ void main() {
     }));
     await t.pumpWidget(_screen(api));
     await t.pumpAndSettle();
+    await _tab(t, 'summary');
     expect(find.text('Balance as per the bank statement'), findsOneWidget);
     expect(find.textContaining('Reconciled — the books agree with the bank statement'), findsOneWidget);
     expect(find.text('Enter balance'), findsNothing);
@@ -356,6 +492,7 @@ void main() {
     final api = _FakeApi();
     await t.pumpWidget(_screen(api));
     await t.pumpAndSettle();
+    await _tab(t, 'summary');
     expect(find.textContaining('Not checked against the bank statement yet'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('enter-statement-balance')));
     await t.pumpAndSettle();
@@ -366,8 +503,7 @@ void main() {
     expect(api.balances.single.$2, 100000);
   });
 
-  testWidgets('a difference that is the bank\'s own items lists them, and Record in books sends the row to the ledger',
-      (t) async {
+  testWidgets('the bank\'s own items are listed in purple, and Record in books sends the row to the ledger', (t) async {
     _phone(t);
     final api = _FakeApi(
         brs: BankReconciliation.fromJson({
@@ -378,15 +514,8 @@ void main() {
       'unexplained': '0.00',
       'status': 'bank_items_to_book',
       'bank_only_rows': [
-        {
-          'id': 'b1',
-          'txn_date': '2026-10-20',
-          'description': 'SMS CHARGES',
-          'reference': 'SMS1',
-          'amount': '25.00',
-          'direction': 'debit',
-          'match_status': 'unmatched',
-        }
+        {'id': 'b1', 'txn_date': '2026-10-20', 'description': 'SMS CHARGES', 'reference': 'SMS1', 'amount': '25.00',
+         'direction': 'debit', 'match_status': 'unmatched'}
       ],
     }));
     await t.pumpWidget(_screen(api, ledgers: [
@@ -395,8 +524,10 @@ void main() {
       _ledger('misc', 'Miscellaneous Expenses'),
     ]));
     await t.pumpAndSettle();
-    expect(find.text('In the bank, not in your books'), findsOneWidget);
+    await _tab(t, 'summary');
+    expect(t.widget<Text>(find.text('In the bank, not in your books')).style?.color, AppTheme.secondary);
     expect(find.textContaining('exactly the bank\'s own items'), findsOneWidget);
+    expect(_leftBar(t, 'row-b1', AppTheme.secondary), isTrue);
     await t.tap(find.byKey(const ValueKey('row-b1')));
     await t.pumpAndSettle();
     expect(find.text('Not in your books yet?'), findsOneWidget);
@@ -404,194 +535,6 @@ void main() {
     await t.tap(find.byKey(const ValueKey('book-row')));
     await t.pumpAndSettle();
     expect(api.booked, [('b1', 'bc')]);
-  });
-
-  testWidgets('Match tab: two grids; ticking an entry and a bank row of the same total enables Match selected', (t) async {
-    _phone(t);
-    final api = _FakeApi(rowList: [_row('r1'), _row('r2', credit: true)]); // r1: debit 2000, r2: credit 2000
-    await t.pumpWidget(_screen(api));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Match'));
-    await t.pumpAndSettle();
-    expect(find.text('Our bank entries (2)'), findsOneWidget);
-    expect(find.text('Bank statement rows (2)'), findsOneWidget);
-    FilledButton button() => t.widget<FilledButton>(find.byKey(const ValueKey('match-selected')));
-    expect(button().onPressed, isNull); // nothing ticked
-
-    await t.tap(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0007'))); // payment 2,000
-    await t.tap(find.byKey(const ValueKey('match-row-r2'))); // a bank CREDIT of 2,000
-    await t.pumpAndSettle();
-    expect(find.textContaining('A bank credit belongs to a deposit'), findsOneWidget);
-    expect(button().onPressed, isNull);
-
-    await t.tap(find.byKey(const ValueKey('match-row-r2'))); // untick it
-    await t.tap(find.byKey(const ValueKey('match-row-r1'))); // the bank DEBIT of 2,000
-    await t.pumpAndSettle();
-    expect(find.text('Totals agree: ready to match.'), findsOneWidget);
-    await t.tap(find.byKey(const ValueKey('match-selected')));
-    await t.pumpAndSettle();
-    expect(api.selectedMatches, hasLength(1));
-    expect(api.selectedMatches.single.$1, ['r1']); // the bank rows ticked
-    expect(api.selectedMatches.single.$2, ['e-PV/2026-27/0007']); // the books' entries ticked
-  });
-
-  testWidgets('Match tab: totals that differ say by how much and cannot be matched', (t) async {
-    _phone(t);
-    final api = _FakeApi(rowList: [_row('r1')]);
-    await t.pumpWidget(_screen(api));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Match'));
-    await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('match-entry-e-RV/2026-27/0012'))); // a deposit of 5,000
-    await t.tap(find.byKey(const ValueKey('match-row-r1'))); // a debit of 2,000
-    await t.pumpAndSettle();
-    expect(t.widget<FilledButton>(find.byKey(const ValueKey('match-selected'))).onPressed, isNull);
-    expect(api.selectedMatches, isEmpty);
-  });
-
-  testWidgets('Match tab: our entries and the bank rows are told apart by colour and by a label', (t) async {
-    _phone(t);
-    await t.pumpWidget(_screen(_FakeApi(rowList: [_row('r1')])));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Match'));
-    await t.pumpAndSettle();
-    expect(find.text('From your books'), findsOneWidget);
-    expect(find.text('From the bank statement'), findsOneWidget);
-    Color iconColor(IconData i) => t.widget<Icon>(find.byIcon(i)).color!;
-    final books = iconColor(Icons.menu_book_rounded);
-    final bank = iconColor(Icons.account_balance_rounded);
-    expect(books, AppTheme.primary); // blue: the society's own entries
-    expect(bank, AppTheme.secondary); // purple: the bank's rows
-    expect(books, isNot(bank));
-    // a ticked box takes its side's colour
-    await t.tap(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0007')));
-    await t.tap(find.byKey(const ValueKey('match-row-r1')));
-    await t.pumpAndSettle();
-    Color tick(String key) => t.widget<CheckboxListTile>(find.byKey(ValueKey(key))).activeColor!;
-    expect(tick('match-entry-e-PV/2026-27/0007'), AppTheme.primary);
-    expect(tick('match-row-r1'), AppTheme.secondary);
-  });
-
-  testWidgets('Bank rows tab: the rows are purple like the bank side of the Match tab', (t) async {
-    _phone(t);
-    await t.pumpWidget(_screen(_FakeApi(rowList: [_row('r1')])));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Bank rows'));
-    await t.pumpAndSettle();
-    expect(find.text('Rows from the bank statement'), findsOneWidget);
-    expect(t.widget<Icon>(find.byIcon(Icons.account_balance_rounded)).color, AppTheme.secondary);
-    final purpleBar = t
-        .widgetList<DecoratedBox>(find.ancestor(of: find.byKey(const ValueKey('row-r1')), matching: find.byType(DecoratedBox)))
-        .any((d) {
-      final b = d.decoration;
-      return b is BoxDecoration && b.border is Border && (b.border! as Border).left.color == AppTheme.secondary;
-    });
-    expect(purpleBar, isTrue); // a purple bar down the side of every bank row
-  });
-
-  testWidgets('Cleared tab: the books\' entries are blue like the app side of the Match tab', (t) async {
-    _phone(t);
-    final l = BrsLine.fromJson({..._line('PV/2026-27/0003', '900.00', 'payment'), 'cleared_date': '2026-10-10'});
-    await t.pumpWidget(_screen(_FakeApi(clearedList: [l])));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Cleared'));
-    await t.pumpAndSettle();
-    expect(find.text('Entries from your books that the bank has cleared'), findsOneWidget);
-    expect(t.widget<Icon>(find.byIcon(Icons.menu_book_rounded)).color, AppTheme.primary);
-    final blueBar = t
-        .widgetList<DecoratedBox>(find.ancestor(of: find.byKey(const ValueKey('cleared-e-PV/2026-27/0003')), matching: find.byType(DecoratedBox)))
-        .any((d) {
-      final b = d.decoration;
-      return b is BoxDecoration && b.border is Border && (b.border! as Border).left.color == AppTheme.primary;
-    });
-    expect(blueBar, isTrue); // a blue bar down the side of every cleared entry
-  });
-
-  testWidgets('Statement tab: the books\' lines are blue and the bank\'s own items are purple', (t) async {
-    _phone(t);
-    final api = _FakeApi(
-        brs: BankReconciliation.fromJson({
-      ..._brsJson(),
-      'bank_only_rows': [
-        {
-          'id': 'b1',
-          'txn_date': '2026-10-20',
-          'description': 'SMS CHARGES',
-          'amount': '25.00',
-          'direction': 'debit',
-          'match_status': 'unmatched',
-        }
-      ],
-    }));
-    await t.pumpWidget(_screen(api));
-    await t.pumpAndSettle();
-    Color? titleColor(String text) => t.widget<Text>(find.text(text)).style?.color;
-    expect(titleColor('Payments not yet cleared'), AppTheme.primary);
-    expect(titleColor('Deposits not yet cleared'), AppTheme.primary);
-    expect(titleColor('In the bank, not in your books'), AppTheme.secondary);
-    bool leftBar(String key, Color color) => t
-        .widgetList<DecoratedBox>(find.ancestor(of: find.byKey(ValueKey(key)), matching: find.byType(DecoratedBox)))
-        .any((d) {
-      final b = d.decoration;
-      return b is BoxDecoration && b.border is Border && (b.border! as Border).left.color == color;
-    });
-    expect(leftBar('line-PV/2026-27/0007', AppTheme.primary), isTrue); // a payment of the books: blue bar
-    expect(leftBar('line-RV/2026-27/0012', AppTheme.primary), isTrue); // a deposit of the books: blue bar
-    expect(leftBar('row-b1', AppTheme.secondary), isTrue); // the bank's own item: purple bar
-    expect(t.widget<CheckboxListTile>(find.byKey(const ValueKey('line-PV/2026-27/0007'))).activeColor, AppTheme.primary);
-  });
-
-  testWidgets('the rows of the chosen bank are asked for, so another bank\'s rows are not listed here', (t) async {
-    _phone(t);
-    final api = _FakeApi(rowList: [_row('r1')]);
-    await t.pumpWidget(_screen(api));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Bank rows'));
-    await t.pumpAndSettle();
-    expect(api.rowsFor, isNotEmpty);
-    expect(api.rowsFor.toSet(), {'sbi'}); // the default bank, and only that one
-  });
-
-  testWidgets('Statement tab: only the first five of the bank\'s own items are listed, the rest are on the Match tab',
-      (t) async {
-    _phone(t);
-    final api = _FakeApi(
-        brs: BankReconciliation.fromJson({
-      ..._brsJson(cleared: true),
-      'bank_only_rows': [
-        for (var i = 1; i <= 7; i++)
-          {
-            'id': 'b$i',
-            'txn_date': '2026-10-${10 + i}',
-            'description': 'CHARGE $i',
-            'amount': '${i * 10}.00',
-            'direction': 'debit',
-            'match_status': 'unmatched',
-          }
-      ],
-    }));
-    await t.pumpWidget(_screen(api));
-    await t.pumpAndSettle();
-    for (var i = 1; i <= 5; i++) {
-      expect(find.byKey(ValueKey('row-b$i')), findsOneWidget);
-    }
-    expect(find.byKey(const ValueKey('row-b6')), findsNothing);
-    expect(find.byKey(const ValueKey('row-b7')), findsNothing);
-    expect(find.text('2 more: they are all on the Match tab.'), findsOneWidget);
-  });
-
-  testWidgets('Cleared tab: only the last 90 days are asked for, and it says so', (t) async {
-    _phone(t);
-    final l = BrsLine.fromJson({..._line('PV/2026-27/0003', '900.00', 'payment'), 'cleared_date': '2026-10-10'});
-    final api = _FakeApi(clearedList: [l]);
-    await t.pumpWidget(_screen(api));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Cleared'));
-    await t.pumpAndSettle();
-    expect(find.text('Cleared in the last 90 days'), findsOneWidget);
-    final asked = api.clearedFrom!;
-    final ago = DateTime.now().difference(asked).inDays;
-    expect(ago, inInclusiveRange(89, 90)); // from 90 days back
   });
 
   testWidgets('equal balances with bank items still to record say so, not Reconciled', (t) async {
@@ -613,8 +556,42 @@ void main() {
     }));
     await t.pumpWidget(_screen(api));
     await t.pumpAndSettle();
+    await _tab(t, 'summary');
     expect(find.textContaining('The balances agree, but the bank\'s own items'), findsOneWidget);
     expect(find.textContaining('Reconciled — the books agree'), findsNothing);
+  });
+
+  testWidgets('BRS Summary offers the four tally reports, each as PDF and Excel, and opens one', (t) async {
+    _phone(t);
+    final api = _FakeApi();
+    await t.pumpWidget(_screen(api));
+    await t.pumpAndSettle();
+    await _tab(t, 'summary');
+    final list = find.byType(ListView).last;
+    for (final kind in ['brs', 'uncleared', 'bank-only', 'monthly']) {
+      await t.dragUntilVisible(find.byKey(ValueKey('report-$kind')), list, const Offset(0, -200));
+      await t.pumpAndSettle();
+      expect(find.byKey(ValueKey('report-pdf-$kind')), findsOneWidget);
+      expect(find.byKey(ValueKey('report-xlsx-$kind')), findsOneWidget);
+    }
+    await t.ensureVisible(find.byKey(const ValueKey('report-brs')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('report-brs')));
+    await t.pumpAndSettle();
+    expect(api.reportsAsked, [('brs', 'sbi')]);
+    expect(find.text('Balance as per books'), findsOneWidget);
+    expect(find.text('Rs. 0.00'), findsOneWidget);
+    expect(find.byKey(const ValueKey('report-sheet-pdf')), findsOneWidget);
+    expect(find.byKey(const ValueKey('report-sheet-xlsx')), findsOneWidget);
+  });
+
+  testWidgets('the rows of the chosen bank are asked for, so another bank\'s rows are not listed here', (t) async {
+    _phone(t);
+    final api = _FakeApi(rowList: [_row('r1')]);
+    await t.pumpWidget(_screen(api));
+    await t.pumpAndSettle();
+    expect(api.rowsFor, isNotEmpty);
+    expect(api.rowsFor.toSet(), {'sbi'}); // the default bank, and only that one
   });
 
   testWidgets('opening uncleared items: listed, added for the chosen bank, removed while not cleared', (t) async {
@@ -627,6 +604,7 @@ void main() {
       ]);
     await t.pumpWidget(_screen(api));
     await t.pumpAndSettle();
+    await _tab(t, 'summary');
     await t.tap(find.byKey(const ValueKey('opening-items')));
     await t.pumpAndSettle();
     expect(find.text('Opening uncleared items'), findsWidgets);
@@ -653,7 +631,7 @@ void main() {
     expect(api.removedOpening, ['o1']);
   });
 
-  testWidgets('an opening item on the statement reads as one, with the payments not yet cleared', (t) async {
+  testWidgets('an opening item is listed with the payments not yet cleared', (t) async {
     _phone(t);
     final json = _brsJson();
     json['payments_not_cleared'] = [
@@ -665,15 +643,15 @@ void main() {
     expect(b.paymentsNotCleared.last.isOpening, isFalse);
     await t.pumpWidget(_screen(_FakeApi(brs: b)));
     await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('line-OPENING/280926/AB12')), findsOneWidget);
+    await _tab(t, 'payments');
+    expect(find.byKey(const ValueKey('match-entry-e-OPENING/280926/AB12')), findsOneWidget);
   });
 
-  testWidgets('Auto reconcile is a button on the Statement tab and says what it did and what it left', (t) async {
+  testWidgets('Auto reconcile says what it did and what it left', (t) async {
     _phone(t);
     final api = _FakeApi();
     await t.pumpWidget(_screen(api));
     await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('auto-reconcile-hint')), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('auto-reconcile')));
     await t.pumpAndSettle();
     expect(api.autoMatched, 1);
@@ -692,31 +670,17 @@ void main() {
         findsOneWidget);
   });
 
-  testWidgets('Match tab: each grid has its own search, and it filters only its own list', (t) async {
-    _phone(t);
-    StatementRow bankRow(String id, String description) => StatementRow.fromJson({
-          'id': id, 'txn_date': '2026-10-20', 'description': description, 'amount': '2000.00', 'direction': 'debit',
-          'bank_account_id': 'sbi', 'match_status': 'unmatched',
-        });
-    await t.pumpWidget(_screen(_FakeApi(rowList: [bankRow('ra', 'NEFT ASHA KULKARNI'), bankRow('rb', 'CHQ PAID 555')])));
+  testWidgets('a wide screen shows the books and the bank side by side', (t) async {
+    t.view.physicalSize = const Size(900, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(_screen(_FakeApi(rowList: [_row('r1', credit: true)])));
     await t.pumpAndSettle();
-    await t.tap(find.text('Match'));
-    await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('entry-search')), findsOneWidget);
-    expect(find.byKey(const ValueKey('row-search')), findsOneWidget);
-
-    await t.enterText(find.byKey(const ValueKey('row-search')), 'asha');
-    await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('match-row-ra')), findsOneWidget);
-    expect(find.byKey(const ValueKey('match-row-rb')), findsNothing);
-    expect(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0007')), findsOneWidget); // the books are not filtered
-    expect(find.byKey(const ValueKey('match-entry-e-RV/2026-27/0012')), findsOneWidget);
-
-    await t.enterText(find.byKey(const ValueKey('entry-search')), 'RV/2026');
-    await t.pumpAndSettle();
-    expect(find.byKey(const ValueKey('match-entry-e-RV/2026-27/0012')), findsOneWidget);
-    expect(find.byKey(const ValueKey('match-entry-e-PV/2026-27/0007')), findsNothing);
-    expect(find.byKey(const ValueKey('match-row-ra')), findsOneWidget); // the bank rows keep their own search
+    Offset panel(IconData icon) => t.getTopLeft(find.ancestor(of: find.byIcon(icon), matching: find.byType(Card)).first);
+    final books = panel(Icons.menu_book_rounded);
+    final bank = panel(Icons.account_balance_rounded);
+    expect(bank.dx, greaterThan(books.dx));
+    expect((bank.dy - books.dy).abs(), lessThan(4));
   });
 
   testWidgets('without a bank ledger there is nothing to reconcile and it says how to start', (t) async {
