@@ -55,7 +55,10 @@ def test_the_approvers_are_told_once_with_the_finding_and_the_fix_together(rig, 
     _, f = _duplicate(rig, db)
     p = _proposals(db, f)[0]
     ready = db.query(Notification).filter(Notification.module == notify.MODULE, Notification.entity_id == f"correction-ready:{p.id}").all()
-    assert {n.user_id for n in ready} == set(notify.recipients(db, rig.sid)) and len(ready) >= 2
+    # Treasurer-first routing: this rig has no Committee Treasurer, and the Society Admin approved the voucher so cannot approve its
+    # correction (maker-checker): the next authorised tier, the Chairman, is told, once.
+    assert {n.user_id for n in ready} == {rig.chair["user"].id} and len(ready) == 1
+    assert ready[0].extra_data["route"] == "chairman" and ready[0].extra_data["fallback_reason"] == "no_treasurer"
     assert all("correction ready" in n.title.lower() and p.title in n.body for n in ready)
     assert all(n.action_url == f"/accounts-agent/proposals/{p.id}" for n in ready)
     # not announced a second time as a bare finding

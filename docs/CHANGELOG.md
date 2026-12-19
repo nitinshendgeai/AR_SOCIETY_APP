@@ -2,6 +2,12 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-19 (Treasurer-first Accounts Agent notifications)
+
+### feat: Accounts Agent alerts go to the Committee Treasurer first, with a documented fallback
+- New `services/notify_routing.py`: Committee Treasurer → Acting Treasurer (a society role of that name that holds `admin_committee`) → Society Admin → Chairman → Secretary → (last resort) other `admin_committee` holders. Society-scoped, active users only, one notification per person; maker-checker excludes the people who cannot approve a correction.
+- Priorities critical/high/normal in `extra_data` (push for critical only); fallback reason recorded; 3 delivery attempts, one explicit escalation for critical items; new alerts for failed corrections, failed verification, stale proposals, blocked/applied automatic corrections and verified corrections. No migration. See `docs/ACCOUNTS_AGENT_NOTIFICATIONS.md`.
+
 ## 2026-12-19 (Accounts Agent controlled automatic correction)
 
 ### feat: allowlisted, non-financial automatic correction (off by default)

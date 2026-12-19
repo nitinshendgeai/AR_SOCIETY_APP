@@ -445,6 +445,11 @@ def approve_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: Use
         remarks.proposal_decided(db, p, user, "approved", note)
         remarks.correction_failed(db, p, user, str(exc.detail)[:300])
         db.commit()
+        try:
+            from app.modules.accounts_agent.services import notify
+            notify.notify_correction_failed(db, society_id, p, str(exc.detail))
+        except Exception:  # noqa: BLE001
+            db.rollback()
         raise
     except Exception:
         db.rollback()
@@ -510,7 +515,10 @@ def _verify(db: Session, society_id: UUID, p: AgentProposal, finding: Optional[A
         remarks.correction_verified(db, p, p.result["verification"])
         db.commit()
         from app.modules.accounts_agent.services import notify
-        notify.notify_proposal_decided(db, society_id, p, "approved", user.id)
+        if fixed:
+            notify.notify_correction_verified(db, society_id, p, user.id)
+        else:
+            notify.notify_verification_failed(db, society_id, p, incomplete=incomplete)
     except Exception:  # noqa: BLE001
         db.rollback()
         logger.exception("[accounts-agent] post-correction verification failed society=%s", society_id)

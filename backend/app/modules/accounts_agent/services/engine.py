@@ -159,6 +159,15 @@ def resolve_cleared(db: Session, voucher: Voucher, drafts: List[Draft], reason: 
     return n
 
 
+def _tell_stale(db: Session, p, reason: str) -> None:
+    """The Treasurer hears that a waiting proposal was withdrawn by the system. Inside the worker's transaction (savepoint, no commit)."""
+    try:
+        from app.modules.accounts_agent.services import notify
+        notify.notify_proposal_stale(db, p.society_id, p, reason or "the finding was closed", commit=False)
+    except Exception:  # noqa: BLE001
+        logger.exception("[accounts-agent] could not notify about a stale proposal")
+
+
 def _stale_pending_proposals(db: Session, f: AgentFinding, note: str) -> None:
     from app.modules.accounts_agent.models.agent import AgentProposal
     for p in db.query(AgentProposal).filter(AgentProposal.society_id == f.society_id, AgentProposal.finding_id == f.id,
@@ -167,6 +176,7 @@ def _stale_pending_proposals(db: Session, f: AgentFinding, note: str) -> None:
         p.decision_note = f"Not applied: the finding was closed ({note})."
         audit.record(db, p.society_id, "proposal_stale", "proposal", p.id, details={"reason": note})
         remarks.proposal_stale(db, p, p.decision_note)
+        _tell_stale(db, p, p.decision_note)
 
 
 def reanalyse_related(db: Session, changed: Voucher, settings: AgentSettings, profile: Profile) -> int:
@@ -227,6 +237,7 @@ def resolve_twin_duplicates(db: Session, cancelled: Voucher) -> int:
             p.decision_note = f"Not applied: its duplicate {cancelled.voucher_number} was already cancelled."
             audit.record(db, p.society_id, "proposal_stale", "proposal", p.id, details={"reason": "duplicate twin cancelled"})
             remarks.proposal_stale(db, p, p.decision_note, duplicate=True)
+            _tell_stale(db, p, p.decision_note)
         n += 1
     return n
 
