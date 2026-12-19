@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/layout/app_shell.dart' show isDesktopLayout;
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/accounts_api.dart';
@@ -11,6 +12,9 @@ import 'package:ar_society_app/features/accounts/presentation/widgets/accounts_w
 import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart';
 import 'package:ar_society_app/features/accounts/presentation/widgets/voucher_hotkeys.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:ar_society_app/features/duplicates/data/duplicates_api.dart';
+import 'package:ar_society_app/features/duplicates/presentation/duplicate_tag.dart';
+import 'package:ar_society_app/features/duplicates/presentation/mark_duplicate.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart';
@@ -45,6 +49,9 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
     final canNext = yearTo == null || month.isBefore(DateTime(yearTo.year, yearTo.month));
     final key = (societyId: societyId, type: _type, scope: _scope, from: from, to: to);
     final async = ref.watch(vouchersProvider(key));
+    // Entries the Duplicate Check flags are highlighted for everyone; only the Society Admin can act on them.
+    final flags = ref.watch(duplicateFlagsProvider(societyId)).valueOrNull ?? DuplicateFlags.none;
+    final mayMark = ref.watch(currentUserProvider)?.isAdmin ?? false;
     final desktop = isDesktopLayout(context);
     final q = _q.toLowerCase();
     bool matches(Voucher v) =>
@@ -157,6 +164,18 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
                         rows: rows,
                         pageSize: 50,
                         onRowTap: (v) => showVoucherSheet(context, v.id),
+                        actionsWidth: mayMark ? 48 : 0,
+                        actions: !mayMark
+                            ? null
+                            : (v) => [
+                                  if (!v.isCancelled && flags.of('voucher', v.id) != DuplicateLevel.marked)
+                                    IconButton(
+                                      tooltip: context.tr('Mark as duplicate'),
+                                      icon: const Icon(Icons.content_copy_rounded, size: 18),
+                                      onPressed: () => markAsDuplicate(context, ref,
+                                          societyId: societyId, type: 'voucher', id: v.id, label: v.voucherNumber),
+                                    ),
+                                ],
                         columns: [
                           AppDataColumn.text('Date', (v) => formatAccountsDate(v.voucherDate),
                               width: 110, sortKey: (v) => v.voucherDate),
@@ -171,7 +190,11 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
                                       fontWeight: FontWeight.w600,
                                       decoration: v.isCancelled ? TextDecoration.lineThrough : null)),
                               const SizedBox(height: 2),
-                              Wrap(spacing: 4, children: [VoucherTypeChip(v.voucherType), VoucherScopeChip(v.scope)]),
+                              Wrap(spacing: 4, runSpacing: 2, children: [
+                                VoucherTypeChip(v.voucherType),
+                                VoucherScopeChip(v.scope),
+                                if (flags.of('voucher', v.id) case final level?) DuplicateTag(level),
+                              ]),
                             ]),
                           ),
                           AppDataColumn(
@@ -212,7 +235,15 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
                         child: Column(children: [
                           for (final (i, v) in rows.indexed) ...[
                             if (i > 0) const Divider(height: 1),
-                            _VoucherTile(v: v, onTap: () => showVoucherSheet(context, v.id)),
+                            _VoucherTile(
+                              v: v,
+                              duplicate: flags.of('voucher', v.id),
+                              onTap: () => showVoucherSheet(context, v.id),
+                              onLongPress: !mayMark || v.isCancelled
+                                  ? null
+                                  : () => markAsDuplicate(context, ref,
+                                      societyId: societyId, type: 'voucher', id: v.id, label: v.voucherNumber),
+                            ),
                           ],
                         ]),
                       ),
@@ -240,12 +271,17 @@ String _particulars(Voucher v) {
 class _VoucherTile extends StatelessWidget {
   final Voucher v;
   final VoidCallback onTap;
-  const _VoucherTile({required this.v, required this.onTap});
+  final VoidCallback? onLongPress;
+  final DuplicateLevel? duplicate;
+  const _VoucherTile({required this.v, required this.onTap, this.onLongPress, this.duplicate});
 
   @override
   Widget build(BuildContext context) => InkWell(
         onTap: onTap,
-        child: Padding(
+        onLongPress: onLongPress,
+        child: Ink(
+          color: duplicateRowTint(duplicate),
+          child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
@@ -254,6 +290,7 @@ class _VoucherTile extends StatelessWidget {
                 Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   VoucherTypeChip(v.voucherType),
                   VoucherScopeChip(v.scope),
+                  if (duplicate != null) DuplicateTag(duplicate!),
                   Text(v.voucherNumber,
                       style: TextStyle(
                           fontSize: 13,
@@ -298,6 +335,7 @@ class _VoucherTile extends StatelessWidget {
                               : AppTheme.textSecondary)),
             ]),
           ]),
+        ),
         ),
       );
 }

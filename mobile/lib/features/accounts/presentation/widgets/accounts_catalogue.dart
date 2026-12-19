@@ -30,8 +30,8 @@ String _voucher(String type) => Uri(path: AppRoutes.accountsVoucherNew, queryPar
 
 /// Everything the Accounts page offers, every report and form opening directly. [fy] is the financial year the reports
 /// open on; [vendorBills] whether the person may open Vendor Bills (its own grant); [pendingApprovals] is shown on the
-/// Approvals line.
-List<AccountsEntry> accountsCatalogue({required String fy, bool vendorBills = true, int pendingApprovals = 0}) {
+/// Approvals line; [duplicateCheck] adds the Society Admin's Duplicate Check.
+List<AccountsEntry> accountsCatalogue({required String fy, bool vendorBills = true, int pendingApprovals = 0, bool duplicateCheck = false}) {
   String key(String type) {
     final k = voucherHotkeyLabel(type);
     return k == null ? '' : ' · $k';
@@ -120,6 +120,9 @@ List<AccountsEntry> accountsCatalogue({required String fy, bool vendorBills = tr
         Icons.account_tree_rounded, AppRoutes.accountsChart, keywords: ['ledger', 'groups', 'heads', 'setup']),
     const AccountsEntry(review, 'Accounts Agent', 'Audits new entries, explains anything unusual, proposes corrections',
         Icons.policy_rounded, AppRoutes.accountsAgent, keywords: ['audit', 'ai', 'bye-laws', 'compliance']),
+    if (duplicateCheck)
+      const AccountsEntry(review, 'Duplicate Check', 'Entries that look repeated: reverse the extra one (Society Admin)',
+          Icons.content_copy_rounded, AppRoutes.duplicateCheck, keywords: ['duplicate', 'repeat', 'reverse', 'twice']),
     const AccountsEntry(review, 'Gateway of Accounts', 'Everything above from the keyboard · Alt+G', Icons.keyboard_rounded,
         AppRoutes.accountsGateway, keywords: ['tally', 'shortcuts', 'keyboard']),
   ];

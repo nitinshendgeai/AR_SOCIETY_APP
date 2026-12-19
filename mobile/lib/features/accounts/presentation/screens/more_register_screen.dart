@@ -9,12 +9,21 @@ import 'package:ar_society_app/features/accounts/data/more_registers_api.dart';
 import 'package:ar_society_app/features/accounts/presentation/widgets/accounts_widgets.dart';
 import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
+import 'package:ar_society_app/features/duplicates/data/duplicates_api.dart' show DuplicateLevel;
+import 'package:ar_society_app/features/duplicates/presentation/duplicate_tag.dart' show duplicateRowTint;
 import 'package:ar_society_app/shared/utils/file_saver.dart' show saveFileBytes;
 import 'package:ar_society_app/shared/widgets/app_form.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 
 /// Any register in the shared shape (rental, receipts, staff attendance): filters, totals, the rows as a table on a
 /// computer and cards on a phone, a printout and a spreadsheet of the same view.
+/// The level behind a register row's "Duplicate?" words (the server's text, so it also reads right in exports).
+DuplicateLevel _levelOf(String words) => switch (words) {
+      'Duplicate' => DuplicateLevel.confirmed,
+      'Marked duplicate' => DuplicateLevel.marked,
+      _ => DuplicateLevel.possible,
+    };
+
 class MoreRegisterScreen extends ConsumerStatefulWidget {
   /// `rental`, `receipts` or `attendance`.
   final String kind;
@@ -176,6 +185,10 @@ class _MoreRegisterScreenState extends ConsumerState<MoreRegisterScreen> {
             rows: [
               for (final row in r.rows)
                 DataRow(
+                  // a row the Duplicate Check flagged is tinted (and says so in its "Duplicate?" column)
+                  color: (row['duplicate'] ?? '').isEmpty
+                      ? null
+                      : WidgetStatePropertyAll(duplicateRowTint(_levelOf(row['duplicate']!))),
                   // a row that carries a voucher opens it, with the documents filed there
                   onSelectChanged: (row['voucher_id'] ?? '').isEmpty ? null : (_) => showVoucherSheet(context, row['voucher_id']!),
                   cells: [for (final c in r.columns) DataCell(Text(row[c.key] ?? '', style: const TextStyle(fontSize: 12.5)))],
@@ -196,7 +209,8 @@ class _MoreRegisterScreenState extends ConsumerState<MoreRegisterScreen> {
           if (i > 0) const Divider(height: 1),
           InkWell(
             onTap: (row['voucher_id'] ?? '').isEmpty ? null : () => showVoucherSheet(context, row['voucher_id']!),
-            child: Padding(
+            child: Container(
+            color: (row['duplicate'] ?? '').isEmpty ? null : duplicateRowTint(_levelOf(row['duplicate']!)),
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(row[head.key] ?? '', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),

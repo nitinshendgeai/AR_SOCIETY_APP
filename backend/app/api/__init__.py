@@ -23,6 +23,7 @@ from app.modules.cheque_register.routes.cheque import router as cheque_register_
 from app.modules.developer_advance.routes.developer_advance import router as developer_advance_router
 from app.modules.dues_recovery.routes.dues_recovery import router as dues_recovery_router
 from app.modules.dashboard.routes.dashboard import router as dashboard_router
+from app.modules.duplicates.routes.duplicates import router as duplicates_router
 from app.modules.automation.routes.automation import router as automation_router
 from app.modules.governance.routes.governance import router as governance_router
 from app.modules.checklist.routes.checklist import router as manager_checklist_router
@@ -79,6 +80,7 @@ api_router.include_router(cheque_register_router)
 api_router.include_router(developer_advance_router)
 api_router.include_router(dues_recovery_router)
 api_router.include_router(dashboard_router)
+api_router.include_router(duplicates_router)
 api_router.include_router(automation_router)
 api_router.include_router(governance_router)
 api_router.include_router(manager_checklist_router)

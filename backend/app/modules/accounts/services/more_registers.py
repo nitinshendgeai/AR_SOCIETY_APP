@@ -177,6 +177,10 @@ class MoreRegistersService:
         payments = query.order_by(OnlinePaymentSubmission.payment_date, OnlinePaymentSubmission.receipt_number).all()
         rows, received, applied, advance, pending = [], ZERO, ZERO, ZERO, 0
         needle = (q or "").strip().lower()
+        # Entries the Duplicate Check flags (the app's own finding, or an administrator's mark) are called out in a
+        # "Duplicate?" column, on screen and in every export. Shown only when this register has any.
+        from app.modules.duplicates.services.duplicates_service import DUPLICATE_WORDS, DuplicatesService
+        flagged = DuplicatesService(self.db).flags(society_id)["payment"]
         for p in payments:
             label, member = flat_label(p.flat), member_name(p.flat)
             ref = p.transaction_ref or ""
@@ -196,7 +200,9 @@ class MoreRegistersService:
                 "cheque_no": ref,
                 "purpose": _words(p.purpose.value), "mode": _words(p.payment_mode.value), "reference": ref,
                 "amount": _amt(p.amount), "applied_to": bills, "advance": _amt(unapplied(p)) if unapplied(p) else "",
-                "status": _words(p.status.value), "recorded_by": p.recorder.full_name if p.recorder else ""})
+                "status": _words(p.status.value), "recorded_by": p.recorder.full_name if p.recorder else "",
+                "duplicate": DUPLICATE_WORDS.get(flagged.get(str(p.id)), "")})
+        has_duplicates = any(r["duplicate"] for r in rows)
         return {
             "kind": "receipts", "title": "Receipts Register", "subtitle": "Payments received from members",
             # Wing, Flat No., Name, Amount, Cheque / UTR No. and Date first (what the treasurer tallies); then the rest.
@@ -206,7 +212,8 @@ class MoreRegistersService:
                 _col("cheque_no", "Cheque / UTR No.", 30, phone=True), _col("date", "Date", 19, phone=True),
                 _col("receipt_no", "Receipt No.", 26), _col("mode", "Mode", 18), _col("purpose", "For", 18),
                 _col("applied_to", "Set off against", 0), _col("advance", "Advance Rs.", 22, True),
-                _col("status", "Status", 20), _col("recorded_by", "Recorded by", 26)],
+                _col("status", "Status", 20), _col("recorded_by", "Recorded by", 26)]
+                       + ([_col("duplicate", "Duplicate?", 24, phone=True)] if has_duplicates else []),
             "phone_head": "member",
             "rows": rows,
             "totals": [{"label": "Receipts", "value": str(len(rows))}, {"label": "Received Rs.", "value": _amt(received)},
