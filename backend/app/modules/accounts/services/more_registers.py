@@ -174,6 +174,10 @@ class MoreRegistersService:
             query = query.filter(OnlinePaymentSubmission.payment_date <= date_to)
         if status:
             query = query.filter(OnlinePaymentSubmission.status == ReconciliationStatus(status))
+        else:
+            # A reversed receipt (rejected: a duplicate, say) is out of the register, its count and its exports; its amount
+            # never shows in the list. Pick the "Rejected" status to see them.
+            query = query.filter(OnlinePaymentSubmission.status != ReconciliationStatus.REJECTED)
         payments = query.order_by(OnlinePaymentSubmission.payment_date, OnlinePaymentSubmission.receipt_number).all()
         rows, received, applied, advance, pending = [], ZERO, ZERO, ZERO, 0
         needle = (q or "").strip().lower()
