@@ -165,8 +165,11 @@ class _GroupCard extends StatelessWidget {
   const _GroupCard({required this.g, required this.picked, required this.enabled, required this.onToggle});
 
   @override
-  Widget build(BuildContext context) => Container(
-        decoration: BoxDecoration(color: AppTheme.cardBg, borderRadius: BorderRadius.circular(AppTheme.radiusM)),
+  // A Material, not a coloured box: the tick rows paint their ripple on the nearest Material.
+  Widget build(BuildContext context) => Material(
+        color: AppTheme.cardBg,
+        borderRadius: BorderRadius.circular(AppTheme.radiusM),
+        child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -189,5 +192,6 @@ class _GroupCard extends StatelessWidget {
                   style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
             ),
         ]),
+        ),
       );
 }
