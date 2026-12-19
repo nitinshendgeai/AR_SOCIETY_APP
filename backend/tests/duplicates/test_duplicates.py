@@ -164,3 +164,26 @@ def test_the_receipts_register_calls_out_duplicates_on_screen_and_in_the_export(
     assert sorted(r["duplicate"] for r in reg["rows"]) == ["", "Duplicate", "Duplicate"]
     csv = client.get(url + "?format=csv", headers=h)
     assert csv.status_code == 200 and "Duplicate?" in csv.text
+
+
+def test_a_reversed_receipt_leaves_the_receipts_register_unless_rejected_is_chosen(client, db):
+    society, flat1, _f2, manager, *_ = _rig(db, "dp12")
+    admin, h = _admin(db, society, "dp12"), manager["headers"]
+    _pay(client, h, flat1, ref="K1"); b = _pay(client, h, flat1, ref="K1")
+    url = f"/api/v1/accounts/registers/receipts/{society.id}"
+    assert len(client.get(url, headers=h).json()["rows"]) == 2
+    assert client.post(f"{D}/{society.id}/reverse", headers=admin["headers"],
+                       json={"entity_type": "payment", "entity_id": b["id"], "reason": "Entered twice"}).status_code == 200
+    reg = client.get(url, headers=h).json()
+    assert [r["receipt_no"] for r in reg["rows"]] == [_pay_no(client, h, society, b["id"], reg)]
+    assert {t["label"]: t["value"] for t in reg["totals"]}["Receipts"] == "1"
+    assert {t["label"]: t["value"] for t in reg["totals"]}["Received Rs."] == "2500.00"
+    shown = client.get(url + "?status=rejected", headers=h).json()
+    assert [r["status"] for r in shown["rows"]] == ["Rejected"]
+
+
+def _pay_no(client, h, society, reversed_id, reg):
+    """The receipt number of the payment that was NOT reversed."""
+    rejected = client.get(f"/api/v1/accounts/registers/receipts/{society.id}?status=rejected", headers=h).json()["rows"]
+    return next(r["receipt_no"] for r in client.get(f"/api/v1/accounts/registers/receipts/{society.id}", headers=h).json()["rows"]
+                if r["receipt_no"] not in {x["receipt_no"] for x in rejected})

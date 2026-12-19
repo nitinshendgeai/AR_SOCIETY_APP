@@ -25,6 +25,11 @@ Format: `[YYYY-MM-DD] type: description`
   age), Bank entries not in books, Monthly bank tally. API: `GET /accounts/bank-reconciliation/{society}/report/{kind}`.
 - Hindi and Marathi drafts for the new labels (to be reviewed, DD-008).
 
+## 2026-12-19 (Receipts Register hides reversed receipts)
+
+### fix: a reversed (rejected) receipt no longer shows in the Receipts Register
+- It is out of the rows, the "Receipts" count and the PDF/CSV exports unless the "Rejected" status is picked. Money reports were already unaffected by a reversal (checked for payments, vouchers, vendor bills and payments).
+
 ## 2026-12-19 (Duplicate Check)
 
 ### feat: find, highlight and reverse duplicate entries (Society Admin)
