@@ -1070,6 +1070,28 @@ def bank_reconciliation_auto_match(society_id: UUID, account_id: Optional[UUID] 
     return BankReconciliationService(db).auto_match(society_id, account_id, user)
 
 
+@router.get("/bank-reconciliation/{society_id}/report/{kind}")
+def bank_reconciliation_report(society_id: UUID, kind: str, account_id: Optional[UUID] = None,
+                               as_on: Optional[date] = None, date_from: Optional[date] = None,
+                               format: str = Query("json", pattern="^(json|pdf|xlsx)$"),
+                               db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The reports the bank is tallied with (kind: brs, uncleared, bank-only, monthly) as on a date, in the shared
+    register shape; ?format=pdf prints it, ?format=xlsx gives an Excel sheet."""
+    from app.modules.accounts.services.bank_reconciliation_reports import BankReconciliationReports, register_xlsx
+    assert_society_access(user, society_id)
+    reg = BankReconciliationReports(db).build(kind, society_id, account_id, as_on, date_from)
+    db.commit()                                   # the standard chart, if this was the first visit
+    name = f"{_slug(reg['title'])}-{reg['as_on']}"
+    if format == "pdf":
+        return _pdf(render_register_pdf(reg, _society(db, society_id)), f"{name}.pdf")
+    if format == "xlsx":
+        society = _society(db, society_id)
+        return Response(register_xlsx(reg, society.name if society else ""),
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f"attachment; filename={name}.xlsx"})
+    return reg
+
+
 # ── Financial statements & year-end closing ───────────────────────────────────
 
 class CloseYearRequest(BaseModel):
