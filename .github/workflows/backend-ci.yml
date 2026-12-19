@@ -91,6 +91,7 @@ jobs:
             --ignore=tests/accounts_agent/test_phase3_rule_coverage_pg.py \
             --ignore=tests/accounts_agent/test_phase4_remaining_pg.py \
             --ignore=tests/accounts_agent/test_phase5_posting_pg.py \
+            --ignore=tests/accounts_agent/test_controlled_auto_correction_pg.py \
             --ignore=tests/billing/test_issue_concurrency_pg.py \
             --ignore=tests/billing/test_repair_stale_issued_statuses_pg.py \
             --ignore=tests/billing/test_payment_locking_pg.py \
@@ -192,7 +193,8 @@ jobs:
           python -c "import sqlalchemy as sa; e = sa.create_engine('$ADMIN_DB_URL', isolation_level='AUTOCOMMIT'); c = e.connect(); c.execute(sa.text('DROP DATABASE IF EXISTS agent_test')); c.execute(sa.text('CREATE DATABASE agent_test'))"
           python -m pytest tests/accounts_agent/test_postgres_integration.py tests/accounts_agent/test_phase2_reliability_pg.py \
             tests/accounts_agent/test_phase3_rule_coverage_pg.py tests/accounts_agent/test_phase4_remaining_pg.py \
-            tests/accounts_agent/test_phase5_posting_pg.py tests/billing/test_issue_concurrency_pg.py \
+            tests/accounts_agent/test_phase5_posting_pg.py tests/accounts_agent/test_controlled_auto_correction_pg.py \
+            tests/billing/test_issue_concurrency_pg.py \
             tests/billing/test_repair_stale_issued_statuses_pg.py tests/billing/test_payment_locking_pg.py \
             tests/billing/test_receipt_numbers_pg.py -ra -q -o log_cli=false -p no:cacheprovider \
             --junitxml=test-results/agent-postgres.xml

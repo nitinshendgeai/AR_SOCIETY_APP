@@ -288,6 +288,18 @@ def maintenance(db: Session) -> int:
     return n
 
 
+def auto_pass(db: Session) -> None:
+    """Controlled automatic correction (off unless the deployment and the society both switched it on), then confirm the
+    result of earlier ones. Never raises: it runs beside monitoring."""
+    from app.modules.accounts_agent.services import auto_correction
+    try:
+        auto_correction.process_dead_events(db)
+        auto_correction.verify_pending(db)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        logger.exception("[accounts-agent] automatic correction pass failed")
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Accounts Agent monitoring worker")
     ap.add_argument("--once", action="store_true",
@@ -319,6 +331,7 @@ def main(argv=None) -> int:
                 logger.info("[accounts-agent] drained: %s", counts)
                 break
             counts = run_once(db, worker_id)
+            auto_pass(db)
             if time.time() - last_maint > 3600:
                 maintenance(db)
                 scan_due(db)

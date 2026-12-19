@@ -38,13 +38,17 @@ VERIFICATION_UNAVAILABLE = "verification_unavailable"
 CORRECTION_EXECUTED = "correction_executed"
 CORRECTION_FAILED = "correction_failed"
 CORRECTION_VERIFIED = "correction_verified"
+AUTO_CORRECTION_EXECUTED = "auto_correction_executed"
+AUTO_CORRECTION_BLOCKED = "auto_correction_blocked"
 EVENT_TYPES = (FINDING_DETECTED, FINDING_REOPENED, FINDING_REVIEWED, FINDING_AUTO_RESOLVED, PROPOSAL_CREATED,
                PROPOSAL_APPROVED, PROPOSAL_ACKNOWLEDGED, PROPOSAL_REJECTED, PROPOSAL_STALE, APPROVAL_REFUSED,
-               VERIFICATION_UNAVAILABLE, CORRECTION_EXECUTED, CORRECTION_FAILED, CORRECTION_VERIFIED)
+               VERIFICATION_UNAVAILABLE, CORRECTION_EXECUTED, CORRECTION_FAILED, CORRECTION_VERIFIED,
+               AUTO_CORRECTION_EXECUTED, AUTO_CORRECTION_BLOCKED)
 
 ACTION_WORDS = {"cancel_voucher": "cancelled the voucher", "reverse_voucher": "reversed the voucher in the open year",
                 "edit_voucher": "edited the voucher's ledger lines", "source_review": "recorded the source review",
-                "remediation": "recorded the remediation decision"}
+                "remediation": "recorded the remediation decision",
+                "requeue_event": "re-queued the monitoring of voucher"}
 CERTAINTY = {"CONFIRMED_ACCOUNTING_ERROR": "a confirmed rule failure",
              "CONFIRMED_STATUTORY_VALIDATION_FAILURE": "a confirmed statutory validation failure"}
 SNAPSHOT_KEY = "_voucher_at_detection"
@@ -136,12 +140,16 @@ def proposal_created(db: Session, p: AgentProposal, f: AgentFinding, actor_id, a
                     "if the voucher is unchanged since this proposal.")
     else:
         approval = "It executes nothing: approving only records the decision; any correction is made separately by an authorised person."
+    from app.modules.accounts_agent.services.auto_correction import classify
     parts = [f"{who} to address the finding '{f.title}' ({f.rule_code}). Proposed: {p.title}. {p.explanation}",
              f"Affects voucher {f.transaction_ref}." if f.transaction_ref else "",
-             f"Ledgers affected: {', '.join(ledgers)}." if ledgers else "", approval]
+             f"Ledgers affected: {', '.join(ledgers)}." if ledgers else "", approval,
+             "" if classify(p.action_type)["allowlisted"] else
+             f"Automatic correction is not permitted for this proposal: {classify(p.action_type)['reason']}."]
     return add(db, p.society_id, f"proposal:{p.id}:created", PROPOSAL_CREATED, "agent" if auto else "user",
                " ".join(x for x in parts if x), finding_id=f.id, proposal_id=p.id, actor_id=None if auto else actor_id,
                details={"action_type": p.action_type, "executable": p.executable, "approval_required": True,
+                        "automatic_correction": classify(p.action_type),
                         "prepared_by_agent": auto, "voucher_id": str(p.voucher_id) if p.voucher_id else None,
                         "transaction_ref": f.transaction_ref, "ledgers": ledgers, "impact": p.impact,
                         "limitations": ("Nothing changes until approved." if p.executable else "Records a decision only.")})
@@ -206,9 +214,32 @@ def correction_failed(db: Session, p: AgentProposal, user: User, error: str):
     return add(db, p.society_id, f"proposal:{p.id}:failed:{_iso(p.decided_at)}", CORRECTION_FAILED, "correction",
                f"Not executed: {error} No books were changed. Next: read the reason; if the voucher still needs correcting, "
                "ask the agent to re-check the finding or correct it in Accounts.",
-               finding_id=p.finding_id, proposal_id=p.id, actor_id=user.id,
+               finding_id=p.finding_id, proposal_id=p.id, actor_id=user.id if user is not None else None,
                details={"outcome": "failed", "action_attempted": p.action_type, "error": error[:300], "books_changed": False,
                         "further_action_required": True})
+
+
+def auto_executed(db: Session, p: AgentProposal, what: str, reference: dict):
+    """An allowlisted, non-financial correction the agent applied by itself. It says it was APPLIED and is awaiting verification."""
+    return add(db, p.society_id, f"proposal:{p.id}:auto_executed:{_iso(p.decided_at)}", AUTO_CORRECTION_EXECUTED, "correction",
+               f"Executed automatically (allowlisted, non-financial, reversible): {what}. No accounting record was touched. "
+               "The result is verified next; until then this is not reported as fixed.",
+               finding_id=p.finding_id, proposal_id=p.id,
+               details={"outcome": "executed", "automatic": True, "action_taken": p.action_type,
+                        "execution_reference": str(p.id), "reference": reference, "verification": "pending"})
+
+
+def auto_blocked(db: Session, p: AgentProposal, code: str, reason: str):
+    """Automatic execution was not permitted; the proposal stays with the people. One remark per proposal and reason."""
+    return add(db, p.society_id, f"proposal:{p.id}:auto_blocked:{code}", AUTO_CORRECTION_BLOCKED, "agent",
+               f"Not executed automatically: {reason} The proposal is left for an authorised person to decide.",
+               finding_id=p.finding_id, proposal_id=p.id, details={"reason_code": code, "reason": reason, "executed": False})
+
+
+def auto_verified(db: Session, p: AgentProposal, outcome: str, message: str):
+    return add(db, p.society_id, f"proposal:{p.id}:verified:{_iso(p.decided_at)}", CORRECTION_VERIFIED, "agent", message,
+               finding_id=p.finding_id, proposal_id=p.id,
+               details={"outcome": outcome, "automatic": True, "further_action_required": outcome != "verified"})
 
 
 def correction_verified(db: Session, p: AgentProposal, verification: dict):

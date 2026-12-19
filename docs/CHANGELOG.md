@@ -2,6 +2,13 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-19 (Accounts Agent controlled automatic correction)
+
+### feat: allowlisted, non-financial automatic correction (off by default)
+- `services/auto_correction.py`: one allowlisted type, `requeue_event` (re-run the agent's own parked monitoring job, once). Every voucher/ledger/balance/bank/fund/tax type is manual-only; unknown types are manual.
+- Needs the worker env `ACCOUNTS_AGENT_AUTO_CORRECTION=true` and a platform-administrator switch per society (migration `b5d7f9a1c3e2`, column default false). Success is reported only after the worker re-processes the event (`VERIFYING` → `EXECUTED`/`FAILED`).
+- `GET /accounts-agent/auto-corrections`; `PUT /platform-admin/societies/{id}/auto-correction`. Remarks via the Prompt 2 service. No posting or maker-checker behaviour changed. See `docs/ACCOUNTS_AGENT_AUTO_CORRECTION.md`.
+
 ## 2026-12-19 (Accounts Agent remarks)
 
 ### feat: uniform, append-only Accounts Agent remarks

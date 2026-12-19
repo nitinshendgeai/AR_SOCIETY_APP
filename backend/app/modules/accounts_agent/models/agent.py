@@ -14,7 +14,7 @@ or notification table — findings and proposals only *point at* vouchers.
 from sqlalchemy import (
     JSON, Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint,
 )
-from sqlalchemy import true as sa_true
+from sqlalchemy import false as sa_false, true as sa_true
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import relationship
 
@@ -36,8 +36,9 @@ UNIFIED_CLASS = {"confirmed_validation_failure": "CONFIRMED_ACCOUNTING_ERROR",
                  "statistical_deviation": "SUSPECTED_ACCOUNTING_ANOMALY",
                  "informational": "ADVISORY_OBSERVATION", **{c: c for c in UNIFIED_CLASSES}}
 EVENT_STATUSES = ("pending", "processing", "done", "failed", "dead", "skipped")
-PROPOSAL_STATUSES = ("PENDING", "EXECUTED", "ACKNOWLEDGED", "REJECTED", "STALE", "FAILED")
-PROPOSAL_ACTIONS = ("edit_voucher", "cancel_voucher", "reverse_voucher", "source_review", "remediation")
+# VERIFYING: an automatic correction was applied and the agent is waiting for the result to be confirmed.
+PROPOSAL_STATUSES = ("PENDING", "VERIFYING", "EXECUTED", "ACKNOWLEDGED", "REJECTED", "STALE", "FAILED")
+PROPOSAL_ACTIONS = ("edit_voucher", "cancel_voucher", "reverse_voucher", "source_review", "remediation", "requeue_event")
 
 
 class AgentSettings(Base, TimestampMixin):
@@ -59,6 +60,9 @@ class AgentSettings(Base, TimestampMixin):
     # includes; NULL follows the plan. ai_override_tokens replaces the plan's allowance when set.
     ai_plan_override        = Column(String(8), nullable=True)
     ai_override_tokens      = Column(Integer, nullable=True)
+    # Automatic correction of allowlisted, non-financial, internal issues (services/auto_correction.py). Set by the PLATFORM
+    # administrator only, never by the society; also needs the deployment switch ACCOUNTS_AGENT_AUTO_CORRECTION. Off by default.
+    auto_correction_enabled = Column(Boolean, default=False, server_default=sa_false(), nullable=False)
     last_monitored_at       = Column(DateTime, nullable=True)
     last_error              = Column(Text, nullable=True)
     updated_by              = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)

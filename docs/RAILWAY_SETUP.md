@@ -54,3 +54,5 @@ The Accounts Agent analyses vouchers in a **separate process**. The web service 
 3. Verify: the Accounts Agent dashboard shows no "Background worker — Not running" line. The worker writes a heartbeat on
    every pass; `stale` means it stopped reporting for over 5 minutes, `never_seen` means it has never started.
 4. Useful one-offs: `python -m app.modules.accounts_agent.worker --once` (drain the queue and exit) and `--scan` (run the due compliance scans).
+5. Optional, off by default: `ACCOUNTS_AGENT_AUTO_CORRECTION=true` **on the worker service** allows the agent's controlled automatic correction, and only for
+   societies the platform administrator has switched on. See `docs/ACCOUNTS_AGENT_AUTO_CORRECTION.md`.

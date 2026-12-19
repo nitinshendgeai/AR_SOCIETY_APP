@@ -351,6 +351,9 @@ def approve_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: Use
     p = _get_proposal(db, society_id, proposal_id, lock=True)
     if p.status != "PENDING":
         raise HTTPException(409, f"Proposal is already {p.status.lower()} and cannot be approved again")
+    if p.action_type == "requeue_event":          # internal, non-financial: approved by a person when the agent could not apply it
+        from app.modules.accounts_agent.services import auto_correction
+        return auto_correction.approve_manually(db, society_id, p, user, note)
     assert_maker_checker(db, society_id, p, user)
     finding = db.get(AgentFinding, p.finding_id)
     if p.action_type == "remediation":            # a recommendation: recorded, never executed

@@ -266,6 +266,16 @@ def create_proposal(finding_id: UUID, society_id: Optional[UUID] = None, db: Ses
     return queries.proposal_dict(proposals.create_proposal(db, _sid(user, society_id), finding_id, user))
 
 
+@router.get("/auto-corrections")
+def auto_corrections(society_id: Optional[UUID] = None, db: Session = Depends(get_db), user: User = Depends(require_manager_above)):
+    """The society's automatic-correction view: whether it is effectively on, the eligibility matrix, and every automatic or
+    blocked correction with its execution, verification and remarks. Read-only; the switch is the platform administrator's."""
+    from app.modules.accounts_agent.services import auto_correction
+    out = auto_correction.overview(db, _sid(user, society_id))
+    db.commit()
+    return out
+
+
 @router.get("/proposals")
 def list_proposals(society_id: Optional[UUID] = None, status: Optional[str] = None, page: int = Query(1, ge=1),
                    page_size: int = Query(25, ge=1, le=100), db: Session = Depends(get_db), user: User = Depends(require_manager_above)):
