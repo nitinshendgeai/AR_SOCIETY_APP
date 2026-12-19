@@ -242,6 +242,19 @@ def resolve_twin_duplicates(db: Session, cancelled: Voucher) -> int:
     return n
 
 
+def _enqueue_alert(db: Session, event: AgentEvent, new: List[AgentFinding]) -> None:
+    """The alert for these findings is recorded in the SAME transaction as the findings and the event's `done` state: if the
+    worker dies after the commit, the alert is still owed (and recovered); if it dies before, none of the three exist. It is
+    born leased to this worker, which delivers it after preparing any corrections. Never breaks monitoring."""
+    if not new:
+        return
+    from app.modules.accounts_agent.services import notify
+    try:
+        notify.enqueue_findings(db, event.society_id, new, token=f"{event.id}:{event.attempts}", lease_from=event)
+    except Exception:  # noqa: BLE001
+        logger.exception("[accounts-agent] could not record the alert for new findings society=%s", event.society_id)
+
+
 def process_event(db: Session, event: AgentEvent) -> List[AgentFinding]:
     """Analyse one outbox event. Caller commits. Raises on failure so the worker can retry."""
     settings = get_settings(db, event.society_id)
@@ -264,6 +277,7 @@ def process_event(db: Session, event: AgentEvent) -> List[AgentFinding]:
         profile = Profile(db, voucher.society_id)
         drafts = analyse(db, voucher, event.event_type, settings, profile)
         new = store_findings(db, voucher, drafts, profile.label, event)
+        _enqueue_alert(db, event, new)
         if drafts.failed:
             # Not verified. Keep what the working rules found, close NOTHING (a rule that did not run cannot say that a
             # finding is gone), record it, and fail the event so it is retried and, if it keeps failing, parked as dead.

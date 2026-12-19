@@ -1,5 +1,7 @@
-"""Notifications through the app's existing NotificationService. Recipients are the society's own admin/committee
-members. Grouped (one notification per batch per society) and de-duplicated (no second unread one for the same key)."""
+"""Accounts Agent alerts. WHAT is said lives here, WHO hears it in `notify_routing` (Treasurer first), and HOW it is delivered
+in `notify_outbox`: every function below writes a durable job (in the caller's transaction when `commit=False`) and the worker
+delivers it, with per-recipient state, retries and a dead-letter state. Grouped (one alert per batch) and de-duplicated (no
+second unread one for the same key)."""
 import logging
 from typing import Iterable, List, Optional
 from uuid import UUID
@@ -12,7 +14,6 @@ from app.models.user import User, UserRole
 from app.modules.accounts_agent.models.agent import AgentFinding, SEVERITY_RANK
 from app.modules.accounts_agent.services import audit
 from app.modules.accounts_agent.services.engine import get_settings, severity_at_least
-from app.services.notification_service import NotificationService
 
 logger = logging.getLogger(__name__)
 MODULE = "accounts_agent"
@@ -28,7 +29,6 @@ def recipients(db: Session, society_id: UUID) -> List[UUID]:
     return [r[0] for r in rows]
 
 
-DELIVERY_ATTEMPTS = 3          # tries per person before a delivery counts as failed (the existing NotificationService has no queue of its own)
 PRIORITIES = ("critical", "high", "normal")
 
 
@@ -48,65 +48,36 @@ def _short(text: Optional[str], n: int = 160) -> str:
     return t if len(t) <= n else t[: n - 1].rstrip() + "…"
 
 
-def _deliver(db: Session, uid, title, body, dedupe, ntype, action_url, push, meta, commit):
-    """One person, up to DELIVERY_ATTEMPTS tries. A failed try is rolled back by the service; nothing is broadcast to anyone else."""
-    for _ in range(DELIVERY_ATTEMPTS):
-        n = NotificationService.send(db, uid, title, body, type=ntype, module=MODULE, entity_id=dedupe, action_url=action_url,
-                                     metadata=meta, push=push, urgent=push, commit=commit)
-        if n is not None and getattr(n.status, "value", n.status) != "failed":
-            return n
-    return None
-
-
 def _send(db: Session, society_id: UUID, title: str, body: str, dedupe: str, *, ntype=NotificationType.ALERT,
           action_url: str = "/accounts-agent", priority: str = "normal", category: str = "finding",
-          only: Optional[Iterable[UUID]] = None, exclude: Iterable[UUID] = (), skip: Iterable[UUID] = (),
-          commit: bool = True, extra: Optional[dict] = None) -> int:
-    """Treasurer-first delivery (see notify_routing). `exclude`: people who cannot act on this item (the next tier takes over);
-    `skip`: people who must not be told (the actor), with no fallback. `commit=False` for a caller inside its own transaction."""
-    from app.modules.accounts_agent.services import notify_routing as routing
+          exclude: Iterable[UUID] = (), skip: Iterable[UUID] = (), commit: bool = True, extra: Optional[dict] = None,
+          token: Optional[str] = None) -> int:
+    """Record the alert as a durable job; recipients are chosen at delivery (Treasurer-first, see notify_routing).
+    `exclude`: people who cannot act on this item (the next tier takes over); `skip`: people who must not be told (the actor).
+    `commit=False`: the caller is inside its own transaction; the job joins it and is delivered by the worker (or by
+    `deliver_pending` after the caller's commit). `commit=True`: the job is committed, then delivered at once (best effort).
+    Returns the notifications written now. Never raises: a notification problem must not undo the work that caused it."""
+    from app.modules.accounts_agent.services import notify_outbox as outbox
     if priority not in PRIORITIES:
         raise ValueError("unknown priority")
-    res = None
-    if only is not None:
-        targets = [u for u in dict.fromkeys(only)]
-    else:
-        res = routing.resolve(db, society_id, exclude=exclude)
-        targets = [u for u in res.user_ids if u not in set(skip)]
-        if not res.user_ids:
-            _undeliverable(db, society_id, title, dedupe)      # P1-11: nobody to tell is itself worth recording
-            return 0
-        if not res.is_primary:
-            _fallback_audit(db, society_id, dedupe, res)
-    meta = {"priority": priority, "category": category, "society_id": str(society_id),
-            "route": res.route if res else "explicit", "fallback_reason": res.reason if res else None, **(extra or {})}
-    full = f"{_society_name(db, society_id)}: {body}"
-    push = priority == "critical"
-    sent, failed = 0, []
-    for uid in targets:
-        already = (db.query(Notification.id).filter(Notification.user_id == uid, Notification.module == MODULE,
-                                                    Notification.entity_id == dedupe, Notification.is_read == False).first())  # noqa: E712
-        if already:
-            continue
-        if _deliver(db, uid, title, full, dedupe, ntype, action_url, push, meta, commit) is not None:
-            sent += 1
-        else:
-            failed.append(uid)
-    if failed:
-        _delivery_failed(db, society_id, dedupe, failed, priority, commit)
-        # The ONE escalation rule: a CRITICAL item whose every intended recipient could not be reached after the retries goes
-        # once to the fallback tier. A normal/high item is only recorded; a single failure never broadcasts to the committee.
-        if priority == "critical" and sent == 0 and res is not None and res.is_primary:
-            esc = routing.resolve(db, society_id, exclude=set(exclude) | set(failed), skip_treasurer=True)
-            for uid in esc.user_ids:
-                if _deliver(db, uid, title, full, dedupe, ntype, action_url, push, {**meta, "route": esc.route,
-                                                                                    "fallback_reason": "delivery_failed"}, commit):
-                    sent += 1
-            audit.record(db, society_id, "notification_escalated", "notification", dedupe[:64], None,
-                         {"to": esc.route, "recipients": len(esc.user_ids), "reason": "delivery_failed"})
-            if commit:
-                db.commit()
-    return sent
+    try:
+        outbox.enqueue(db, society_id, dedupe=dedupe, priority=priority, category=category, title=title,
+                       body=f"{_society_name(db, society_id)}: {body}", ntype=ntype.value, action_url=action_url,
+                       payload=extra, exclude=exclude, skip=skip, token=token)
+        if commit:
+            db.commit()
+    except Exception:  # noqa: BLE001
+        if commit:
+            db.rollback()
+        logger.exception("[accounts-agent] could not record a notification job society=%s key=%s", society_id, dedupe)
+        return 0
+    return outbox.deliver_pending(db) if commit else 0
+
+
+def deliver_pending(db: Session) -> int:
+    """After the caller's own commit: deliver now the alerts it recorded with commit=False (the worker does it otherwise)."""
+    from app.modules.accounts_agent.services import notify_outbox as outbox
+    return outbox.deliver_pending(db)
 
 
 def _fallback_audit(db: Session, society_id: UUID, dedupe: str, res) -> None:
@@ -121,14 +92,6 @@ def _fallback_audit(db: Session, society_id: UUID, dedupe: str, res) -> None:
     if not seen:
         audit.record(db, society_id, "notification_fallback", "notification", key, None,
                      {"route": res.route, "reason": res.reason, "recipients": len(res.user_ids)})
-
-
-def _delivery_failed(db: Session, society_id: UUID, dedupe: str, users, priority: str, commit: bool) -> None:
-    logger.warning("[accounts-agent] notification not delivered after %d tries society=%s recipients=%d", DELIVERY_ATTEMPTS, society_id, len(users))
-    audit.record(db, society_id, "notification_delivery_failed", "notification", dedupe[:64], None,
-                 {"recipients": len(users), "attempts": DELIVERY_ATTEMPTS, "priority": priority})
-    if commit:
-        db.commit()
 
 
 def _undeliverable(db: Session, society_id: UUID, title: str, dedupe: str) -> None:
@@ -172,14 +135,8 @@ def _ref(db: Session, proposal) -> str:
     return (f.transaction_ref if f and f.transaction_ref else None) or "a transaction"
 
 
-def notify_findings(db: Session, society_id: UUID, findings: List[AgentFinding], commit: bool = True) -> int:
-    """One grouped notification for the findings at or above the society's notification threshold (its existing preference).
-    The highest severity in the batch sets the priority; a CRITICAL finding is never held back by the threshold."""
-    minimum = get_settings(db, society_id).notify_min_severity
-    worth = [f for f in findings if f.severity == "CRITICAL" or severity_at_least(f.severity, minimum)]
-    if not worth:
-        return 0
-    worth.sort(key=lambda f: SEVERITY_RANK[f.severity])
+def compose_findings(worth: List[AgentFinding]):
+    """The wording of a findings alert (unchanged since Prompt 4): (title, body, dedupe, priority, extra). `worth` is sorted."""
     crit = sum(1 for f in worth if f.severity == "CRITICAL")
     high = sum(1 for f in worth if f.severity == "HIGH")
     prio = priority_of_severity(worth[0].severity)
@@ -193,41 +150,87 @@ def notify_findings(db: Session, society_id: UUID, findings: List[AgentFinding],
         body = (f"{crit} critical, {high} high-severity and {len(worth) - crit - high} other new finding(s). "
                 f"Most serious: {worth[0].transaction_ref or 'a transaction'} — {_short(worth[0].title, 100)}.")
         dedupe = f"batch:{worth[0].id}"
-    return _send(db, society_id, title, body, dedupe, priority=prio, category="finding", commit=commit,
-                 extra={"finding_ids": [str(f.id) for f in worth][:20]})
+    return title, body, dedupe, prio, {"finding_ids": [str(f.id) for f in worth][:20]}
 
 
-def notify_proposal_needs_approval(db: Session, society_id: UUID, proposal) -> int:
+def enqueue_findings(db: Session, society_id: UUID, findings: List[AgentFinding], token: Optional[str] = None, lease_from=None):
+    """Record ONE alert for the findings at or above the society's notification threshold (its existing preference), in the
+    caller's transaction (no commit): the findings and their alert become durable together. A CRITICAL finding is never held
+    back by the threshold. The text is written at delivery, from the findings, so a finding that was announced through its
+    prepared correction is not announced twice. Returns the job, or None when nothing is worth an alert."""
+    from app.modules.accounts_agent.services import notify_outbox as outbox
+    minimum = get_settings(db, society_id).notify_min_severity
+    worth = [f for f in findings if f.severity == "CRITICAL" or severity_at_least(f.severity, minimum)]
+    if not worth:
+        return None
+    worth.sort(key=lambda f: SEVERITY_RANK[f.severity])
+    return outbox.enqueue(db, society_id, kind="findings", dedupe="findings", priority=priority_of_severity(worth[0].severity),
+                          category="finding", payload={"finding_ids": [str(f.id) for f in worth][:200]}, token=token, lease_from=lease_from)
+
+
+def render_findings(db: Session, job) -> Optional[tuple]:
+    """Fill a findings job's wording at delivery. Findings that already have a prepared correction are announced through it."""
+    from app.modules.accounts_agent.models.agent import AgentProposal
+    ids = [UUID(i) for i in (job.payload or {}).get("finding_ids", [])]
+    covered = {r[0] for r in db.query(AgentProposal.finding_id).filter(AgentProposal.society_id == job.society_id,
+                                                                       AgentProposal.finding_id.in_(ids))}
+    worth = [f for f in db.query(AgentFinding).filter(AgentFinding.society_id == job.society_id, AgentFinding.id.in_(ids)).all()
+             if f.id not in covered]
+    if not worth:
+        return None
+    worth.sort(key=lambda f: SEVERITY_RANK[f.severity])
+    title, body, dedupe, prio, extra = compose_findings(worth)
+    job.title, job.body, job.dedupe, job.priority = title, f"{_society_name(db, job.society_id)}: {body}", dedupe, prio
+    job.payload = {**(job.payload or {}), **extra}
+    return title, body
+
+
+def notify_findings(db: Session, society_id: UUID, findings: List[AgentFinding], commit: bool = True) -> int:
+    """One grouped alert for the findings worth announcing (see enqueue_findings)."""
+    from app.modules.accounts_agent.services import notify_outbox as outbox
+    try:
+        job = enqueue_findings(db, society_id, findings)
+        if commit:
+            db.commit()
+    except Exception:  # noqa: BLE001
+        if commit:
+            db.rollback()
+        logger.exception("[accounts-agent] could not record a findings alert society=%s", society_id)
+        return 0
+    return outbox.deliver_pending(db) if (commit and job is not None) else 0
+
+
+def notify_proposal_needs_approval(db: Session, society_id: UUID, proposal, commit: bool = True) -> int:
     return _send(db, society_id, "Accounts Agent: correction awaiting approval",
                  f"{_ref(db, proposal)}: {_short(proposal.title, 120)} — status: waiting for approval. {_remark_line(db, society_id, proposal)}",
-                 f"proposal:{proposal.id}", ntype=NotificationType.APPROVAL, priority="high", category="proposal",
+                 f"proposal:{proposal.id}", ntype=NotificationType.APPROVAL, commit=commit, priority="high", category="proposal",
                  action_url=f"/accounts-agent/proposals/{proposal.id}", exclude=_cannot_act(db, society_id, proposal),
                  extra={"proposal_id": str(proposal.id), "finding_id": str(proposal.finding_id)})
 
 
-def notify_correction_prepared(db: Session, society_id: UUID, finding: AgentFinding, proposal) -> int:
+def notify_correction_prepared(db: Session, society_id: UUID, finding: AgentFinding, proposal, commit: bool = True) -> int:
     """The agent found a certain error and has the correction ready: one alert with both, a tap from the approval."""
     prio = "critical" if finding.severity == "CRITICAL" else "high"
     return _send(db, society_id, f"Accounts Agent: {finding.title}, correction ready"[:200],
                  f"{finding.transaction_ref or 'A transaction'} ({finding.severity.title()}): {_short(finding.title, 100)}. Correction prepared: "
                  f"{_short(proposal.title, 100)} — status: waiting for approval. Nothing changes until an authorised person approves it.",
-                 f"correction-ready:{proposal.id}", ntype=NotificationType.APPROVAL, priority=prio, category="proposal",
+                 f"correction-ready:{proposal.id}", ntype=NotificationType.APPROVAL, commit=commit, priority=prio, category="proposal",
                  action_url=f"/accounts-agent/proposals/{proposal.id}", exclude=_cannot_act(db, society_id, proposal),
                  extra={"proposal_id": str(proposal.id), "finding_id": str(finding.id)})
 
 
-def notify_proposal_decided(db: Session, society_id: UUID, proposal, outcome: str, actor_id: UUID) -> int:
+def notify_proposal_decided(db: Session, society_id: UUID, proposal, outcome: str, actor_id: UUID, commit: bool = True) -> int:
     """A decision was made by a person: the Treasurer is told (not the person who just decided)."""
     return _send(db, society_id, f"Accounts Agent: proposal {outcome}", f"{_ref(db, proposal)}: '{_short(proposal.title, 100)}' was {outcome}.",
-                 f"proposal-{outcome}:{proposal.id}", ntype=NotificationType.INFO, priority="normal", category="proposal",
+                 f"proposal-{outcome}:{proposal.id}", ntype=NotificationType.INFO, commit=commit, priority="normal", category="proposal",
                  action_url=f"/accounts-agent/proposals/{proposal.id}", skip=[actor_id] if actor_id else (),
                  extra={"proposal_id": str(proposal.id)})
 
 
-def notify_correction_verified(db: Session, society_id: UUID, proposal, actor_id=None) -> int:
+def notify_correction_verified(db: Session, society_id: UUID, proposal, actor_id=None, commit: bool = True) -> int:
     return _send(db, society_id, "Accounts Agent: correction verified",
                  f"{_ref(db, proposal)}: '{_short(proposal.title, 100)}' was applied and the agent re-checked it — the issue is no longer detected.",
-                 f"verified:{proposal.id}", ntype=NotificationType.INFO, priority="normal", category="proposal",
+                 f"verified:{proposal.id}", ntype=NotificationType.INFO, commit=commit, priority="normal", category="proposal",
                  action_url=f"/accounts-agent/proposals/{proposal.id}", skip=[actor_id] if actor_id else (),
                  extra={"proposal_id": str(proposal.id)})
 
@@ -255,35 +258,35 @@ def notify_proposal_stale(db: Session, society_id: UUID, proposal, reason: str, 
                  action_url=f"/accounts-agent/proposals/{proposal.id}", commit=commit, extra={"proposal_id": str(proposal.id)})
 
 
-def notify_auto_blocked(db: Session, society_id: UUID, proposal, reason: str) -> int:
+def notify_auto_blocked(db: Session, society_id: UUID, proposal, reason: str, commit: bool = True) -> int:
     return _send(db, society_id, "Accounts Agent: needs your approval (not applied automatically)",
                  f"{_ref(db, proposal)}: '{_short(proposal.title, 100)}' could not be applied automatically — {_short(reason, 140)} "
                  "Status: waiting for approval.",
-                 f"auto-blocked:{proposal.id}", ntype=NotificationType.APPROVAL, priority="high", category="proposal",
+                 f"auto-blocked:{proposal.id}", ntype=NotificationType.APPROVAL, commit=commit, priority="high", category="proposal",
                  action_url=f"/accounts-agent/proposals/{proposal.id}", extra={"proposal_id": str(proposal.id)})
 
 
-def notify_auto_executed(db: Session, society_id: UUID, proposal) -> int:
+def notify_auto_executed(db: Session, society_id: UUID, proposal, commit: bool = True) -> int:
     return _send(db, society_id, "Accounts Agent: applied automatically",
                  f"{_ref(db, proposal)}: '{_short(proposal.title, 100)}' was applied automatically (no accounting record touched). "
                  "Status: verifying; you will be told the result.",
-                 f"auto-executed:{proposal.id}", ntype=NotificationType.INFO, priority="normal", category="proposal",
+                 f"auto-executed:{proposal.id}", ntype=NotificationType.INFO, commit=commit, priority="normal", category="proposal",
                  action_url=f"/accounts-agent/proposals/{proposal.id}", extra={"proposal_id": str(proposal.id)})
 
 
-def notify_job_failure(db: Session, society_id: UUID, event_id, attempts: int) -> int:
+def notify_job_failure(db: Session, society_id: UUID, event_id, attempts: int, commit: bool = True) -> int:
     return _send(db, society_id, "Accounts Agent: monitoring job is failing",
                  f"A monitoring job failed {attempts} times and has been parked (more may follow; they share this alert). Findings may be delayed; an administrator should check the worker.",
-                 f"job-failed:{society_id}", priority="high", category="monitoring")       # one unread alert per society (P2-01)
+                 f"job-failed:{society_id}", commit=commit, priority="high", category="monitoring")       # one unread alert per society (P2-01)
 
 
-def notify_learning_complete(db: Session, society_id: UUID, run) -> int:
+def notify_learning_complete(db: Session, society_id: UUID, run, commit: bool = True) -> int:
     return _send(db, society_id, "Accounts Agent: learning completed",
                  f"Learned from {run.voucher_count} vouchers ({run.window_start:%d %b %Y} – {run.window_end:%d %b %Y}); "
-                 f"confidence: {run.confidence_label}.", f"learning:{run.id}", ntype=NotificationType.INFO, priority="normal", category="monitoring")
+                 f"confidence: {run.confidence_label}.", f"learning:{run.id}", ntype=NotificationType.INFO, commit=commit, priority="normal", category="monitoring")
 
 
-def notify_scan_incomplete(db: Session, society_id: UUID, failed_checks: List[str], parked: bool = False) -> int:
+def notify_scan_incomplete(db: Session, society_id: UUID, failed_checks: List[str], parked: bool = False, commit: bool = True) -> int:
     """The compliance scan could not run every check. Existing findings were left unchanged; told once (while the previous alert is
     unread), and again if the retries have been parked."""
     n = len(failed_checks)
@@ -291,7 +294,7 @@ def notify_scan_incomplete(db: Session, society_id: UUID, failed_checks: List[st
         return _send(db, society_id, "Accounts Agent: compliance scan keeps failing",
                      f"{n} compliance check(s) failed in repeated scans, so the scan is paused until tomorrow. Your existing "
                      "findings are unchanged. An administrator should check the monitoring status.",
-                     f"scan-parked:{society_id}", priority="high", category="monitoring")
+                     f"scan-parked:{society_id}", commit=commit, priority="high", category="monitoring")
     return _send(db, society_id, "Accounts Agent: compliance scan incomplete",
                  f"{n} compliance check(s) could not run. Your existing findings were left unchanged and the scan will be "
                  "retried automatically.", f"scan-incomplete:{society_id}", priority="high", category="monitoring")

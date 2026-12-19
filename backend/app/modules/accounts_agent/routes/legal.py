@@ -608,13 +608,14 @@ def scan(society_id: Optional[UUID] = None, db: Session = Depends(get_db), user:
     sid = _sid(user, society_id)
     out = compliance.run_scan(db, sid, actor_id=user.id)
     created = out.pop("_created")
-    db.commit()
-    try:
+    try:                                                    # the alerts join the scan's transaction (durable jobs)
         if out.get("status") == "partial":
-            notify.notify_scan_incomplete(db, sid, out["failed_checks"])
-        notify.notify_findings(db, sid, created)
+            notify.notify_scan_incomplete(db, sid, out["failed_checks"], commit=False)
+        notify.notify_findings(db, sid, created, commit=False)
     except Exception:  # noqa: BLE001 — a notification failure never undoes the scan
-        db.rollback()
+        pass
+    db.commit()
+    notify.deliver_pending(db)                              # best effort; the worker delivers whatever does not go out now
     return out
 
 

@@ -193,13 +193,19 @@ def create_proposal(db: Session, society_id: UUID, finding_id: UUID, user: Optio
     audit.record(db, society_id, "proposal_created", "proposal", p.id, uid,
                  {"finding": str(f.id), "action": action, **({"prepared_by_agent": True} if auto else {})})
     remarks.proposal_created(db, p, f, uid, auto)
+    db.flush()
+    # The approvers' alert is a durable job in the SAME transaction as the proposal: both exist or neither does. An automatic
+    # proposal is announced together with its finding (one alert, "correction ready").
+    from app.modules.accounts_agent.services import notify
+    try:
+        if auto:
+            notify.notify_correction_prepared(db, society_id, f, p, commit=False)
+        else:
+            notify.notify_proposal_needs_approval(db, society_id, p, commit=False)
+    except Exception:  # noqa: BLE001
+        logger.exception("[accounts-agent] could not record the approval alert society=%s", society_id)
     db.commit()
-    if not auto:                                   # an automatic one is announced together with its finding
-        try:
-            from app.modules.accounts_agent.services import notify
-            notify.notify_proposal_needs_approval(db, society_id, p)
-        except Exception:  # noqa: BLE001
-            db.rollback()
+    notify.deliver_pending(db)
     return p
 
 
@@ -241,11 +247,7 @@ def auto_prepare(db: Session, society_id: UUID, findings: List[AgentFinding]) ->
             db.rollback()
             logger.exception("[accounts-agent] could not prepare a correction society=%s", society_id)
             continue
-        out.append(p)
-        try:
-            notify.notify_correction_prepared(db, society_id, f, p)
-        except Exception:  # noqa: BLE001
-            db.rollback()
+        out.append(p)                              # its "correction ready" alert was recorded with it (create_proposal)
     return out
 
 
@@ -281,12 +283,10 @@ def reject_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: User
     p.status, p.decided_by, p.decided_at, p.decision_note = "REJECTED", user.id, datetime.utcnow(), reason
     audit.record(db, society_id, "proposal_rejected", "proposal", p.id, user.id, {"reason": reason[:200]})
     remarks.proposal_decided(db, p, user, "rejected", reason)
+    from app.modules.accounts_agent.services import notify
+    notify.notify_proposal_decided(db, society_id, p, "rejected", user.id, commit=False)      # same transaction as the decision
     db.commit()
-    try:
-        from app.modules.accounts_agent.services import notify
-        notify.notify_proposal_decided(db, society_id, p, "rejected", user.id)
-    except Exception:  # noqa: BLE001
-        db.rollback()
+    notify.deliver_pending(db)
     return p
 
 
@@ -444,12 +444,10 @@ def approve_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: Use
         audit.record(db, society_id, "proposal_failed", "proposal", p.id, user.id, {"error": str(exc.detail)[:200]})
         remarks.proposal_decided(db, p, user, "approved", note)
         remarks.correction_failed(db, p, user, str(exc.detail)[:300])
+        from app.modules.accounts_agent.services import notify
+        notify.notify_correction_failed(db, society_id, p, str(exc.detail), commit=False)      # same transaction as the failure
         db.commit()
-        try:
-            from app.modules.accounts_agent.services import notify
-            notify.notify_correction_failed(db, society_id, p, str(exc.detail))
-        except Exception:  # noqa: BLE001
-            db.rollback()
+        notify.deliver_pending(db)
         raise
     except Exception:
         db.rollback()
@@ -513,12 +511,13 @@ def _verify(db: Session, society_id: UUID, p: AgentProposal, finding: Optional[A
         audit.record(db, society_id, "proposal_verification_incomplete" if incomplete else "proposal_verified", "proposal", p.id,
                      None, p.result["verification"])
         remarks.correction_verified(db, p, p.result["verification"])
-        db.commit()
         from app.modules.accounts_agent.services import notify
-        if fixed:
-            notify.notify_correction_verified(db, society_id, p, user.id)
+        if fixed:                                  # the alert is recorded with the verification result, in one transaction
+            notify.notify_correction_verified(db, society_id, p, user.id, commit=False)
         else:
-            notify.notify_verification_failed(db, society_id, p, incomplete=incomplete)
+            notify.notify_verification_failed(db, society_id, p, incomplete=incomplete, commit=False)
+        db.commit()
+        notify.deliver_pending(db)
     except Exception:  # noqa: BLE001
         db.rollback()
         logger.exception("[accounts-agent] post-correction verification failed society=%s", society_id)

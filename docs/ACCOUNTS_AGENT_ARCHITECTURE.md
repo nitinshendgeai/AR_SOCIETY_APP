@@ -71,7 +71,7 @@ future pathways are covered automatically. `grep "Voucher("` confirms `build_vou
 * `accounts_agent_proposals` — correction proposals with `voucher_fingerprint`, before/after JSON, status.
 * `accounts_agent_audit_logs` — append-only trail of every agent/user action.
 * `accounts_agent_remarks` — append-only, deterministic plain-language remarks on findings and corrections (see `docs/ACCOUNTS_AGENT_REMARKS.md`).
-* Notifications are Treasurer-first (`services/notify_routing.py`); see `docs/ACCOUNTS_AGENT_NOTIFICATIONS.md`.
+* Notifications are Treasurer-first (`services/notify_routing.py`) and durable: an alert is a row in `accounts_agent_notification_jobs` (per-recipient state in `accounts_agent_notification_deliveries`), written in the same transaction as the event that caused it and delivered by the worker with lease, back-off, dead-letter and retention (`services/notify_outbox.py`). Not the same table as `accounts_agent_events`. See `docs/ACCOUNTS_AGENT_NOTIFICATIONS.md`.
 * `accounts_agent_settings.auto_correction_enabled` — platform-administrator-only switch for controlled automatic correction (see `docs/ACCOUNTS_AGENT_AUTO_CORRECTION.md`).
 
 No accounting table is altered. No notification table is added.

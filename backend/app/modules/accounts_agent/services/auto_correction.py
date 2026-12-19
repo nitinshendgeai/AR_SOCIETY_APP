@@ -100,12 +100,19 @@ def set_society_enabled(db: Session, society_id: UUID, enabled: bool, admin: Use
 
 
 def _tell(send) -> None:
-    """Notify the Treasurer after the step is committed. A notification problem never undoes or hides the correction."""
+    """Record the alert as a durable job in the step's own transaction (call it BEFORE the step's commit, with commit=False), so the
+    alert exists exactly when the step does. A notification problem never undoes or hides the correction."""
     try:
         from app.modules.accounts_agent.services import notify
         send(notify)
     except Exception:  # noqa: BLE001
         logger.exception("[accounts-agent] notification after an automatic correction failed")
+
+
+def _deliver(db: Session) -> None:
+    """After the step's commit: deliver what it recorded now (best effort; the worker delivers the rest)."""
+    from app.modules.accounts_agent.services import notify
+    notify.deliver_pending(db)
 
 
 # ── detection of what can be corrected ─────────────────────────────────────────────────────────────────────────
@@ -202,17 +209,18 @@ def _stale(db: Session, p: AgentProposal, reason: str) -> str:
         f.status, f.resolved_at, f.resolution_note = "RESOLVED", datetime.utcnow(), f"No longer needed: {reason}"
     audit.record(db, p.society_id, "proposal_stale", "proposal", p.id, None, {"reason": reason, "automatic": True})
     remarks.proposal_stale(db, p, reason)
+    _tell(lambda n: n.notify_proposal_stale(db, p.society_id, p, reason, commit=False))
     db.commit()
-    _tell(lambda n: n.notify_proposal_stale(db, p.society_id, p, reason))
+    _deliver(db)
     return "stale"
 
 
 def _block(db: Session, p: AgentProposal, code: str, reason: str) -> str:
     if remarks.auto_blocked(db, p, code, reason) is not None:          # a retry of the same block adds nothing
         audit.record(db, p.society_id, "auto_correction_blocked", "proposal", p.id, None, {"reason_code": code, "reason": reason})
-        db.commit()
-        _tell(lambda n: n.notify_auto_blocked(db, p.society_id, p, reason))
+        _tell(lambda n: n.notify_auto_blocked(db, p.society_id, p, reason, commit=False))
     db.commit()
+    _deliver(db)
     return f"blocked:{code}"
 
 
@@ -258,8 +266,9 @@ def execute(db: Session, society_id: UUID, proposal_id: UUID) -> str:
                      {"action": p.action_type, "event_id": str(e.id), "voucher": v.voucher_number})
         remarks.auto_executed(db, p, f"re-queued the monitoring check of voucher {v.voucher_number}",
                               {"event_id": str(e.id), "voucher_number": v.voucher_number})
+        _tell(lambda n: n.notify_auto_executed(db, society_id, p, commit=False))
         db.commit()
-        _tell(lambda n: n.notify_auto_executed(db, society_id, p))
+        _deliver(db)
         return "executed"
     except Exception as exc:  # noqa: BLE001 — roll the WHOLE step back, then record a controlled failure
         db.rollback()
@@ -269,8 +278,9 @@ def execute(db: Session, society_id: UUID, proposal_id: UUID) -> str:
         p.result = {"executed": False, "automatic": True, "error": detail[:300]}
         audit.record(db, society_id, "proposal_failed", "proposal", p.id, None, {"error": detail[:200], "automatic": True})
         remarks.correction_failed(db, p, None, detail[:300])
+        _tell(lambda n: n.notify_correction_failed(db, society_id, p, detail, commit=False))
         db.commit()
-        _tell(lambda n: n.notify_correction_failed(db, society_id, p, detail))
+        _deliver(db)
         return "failed"
 
 
@@ -345,9 +355,10 @@ def verify_pending(db: Session, limit: int = 100, now: Optional[datetime] = None
             audit.record(db, p.society_id, "proposal_verified" if state == "verified" else "verification_failed", "proposal",
                          p.id, None, {"state": state, "automatic": True})
             remarks.auto_verified(db, p, state, msg)
+            _tell(lambda n: n.notify_correction_verified(db, p.society_id, p, commit=False) if state == "verified"
+                  else n.notify_verification_failed(db, p.society_id, p, commit=False))
             db.commit()
-            _tell(lambda n: n.notify_correction_verified(db, p.society_id, p) if state == "verified"
-                  else n.notify_verification_failed(db, p.society_id, p))
+            _deliver(db)
         except Exception:  # noqa: BLE001
             db.rollback()
             logger.exception("[accounts-agent] verification of an automatic correction failed")

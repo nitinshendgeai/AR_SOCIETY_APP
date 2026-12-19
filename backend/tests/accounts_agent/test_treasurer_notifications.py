@@ -1,4 +1,6 @@
 """Treasurer-first Accounts Agent notifications: recipient resolution, fallback, priority, retry, escalation, isolation."""
+from datetime import datetime, timedelta
+
 import pytest
 from fastapi import HTTPException
 
@@ -11,7 +13,8 @@ from app.modules.accounts.services.accounts_service import AccountsService
 from app.modules.accounts_agent import worker
 from app.modules.accounts_agent.models.agent import AgentAuditLog, AgentFinding
 from app.modules.accounts_agent.services import auto_correction as ac
-from app.modules.accounts_agent.services import notify, notify_routing as routing, proposals
+from app.modules.accounts_agent.models.agent import AgentNotificationJob as Job
+from app.modules.accounts_agent.services import notify, notify_outbox as outbox, notify_routing as routing, proposals
 from app.modules.accounts_agent.services.engine import get_settings
 from app.services.notification_service import NotificationService
 from tests.accounts_agent.helpers import Rig
@@ -223,17 +226,13 @@ def test_priority_follows_the_findings_own_severity(db, rig, sev, prio):
 
 
 def test_only_a_critical_notification_is_pushed(db, rig, monkeypatch):
+    from app.services.push_service import PushService
     officer(db, rig, "t@tre.com")
-    seen = []
-    real = NotificationService.send
-
-    def spy(*a, **k):
-        seen.append((k.get("push"), (k.get("metadata") or {}).get("priority")))
-        return real(*a, **k)
-    monkeypatch.setattr(NotificationService, "send", staticmethod(spy))
+    pushed = []
+    monkeypatch.setattr(PushService, "send_to_user", staticmethod(lambda db_, uid, title, body, **k: pushed.append(k.get("urgent"))))
     notify.notify_findings(db, rig.sid, [finding(db, rig, "CRITICAL")])
     notify.notify_findings(db, rig.sid, [finding(db, rig, "HIGH")])
-    assert seen == [(True, "critical"), (False, "high")]
+    assert pushed == [True]
 
 
 def test_a_batch_takes_the_highest_priority_and_is_one_message(db, rig):
@@ -257,10 +256,20 @@ def _flaky(monkeypatch, fail_for, times):
     return calls
 
 
-def test_a_transient_delivery_failure_is_retried_and_reaches_only_the_treasurer(db, rig, monkeypatch):
+def _retry_pass(db):
+    """The worker's next delivery pass, once the back-off has elapsed."""
+    db.query(Job).filter(Job.status == "failed").update({"next_attempt_at": datetime.utcnow() - timedelta(seconds=1)})
+    db.commit()
+    return outbox.deliver_due(db, "w-retry")
+
+
+def test_a_transient_delivery_failure_is_retried_later_and_reaches_only_the_treasurer(db, rig, monkeypatch):
     t = officer(db, rig, "t@tre.com")
     calls = _flaky(monkeypatch, {t.id}, times=2)
-    assert notify.notify_findings(db, rig.sid, [finding(db, rig, "CRITICAL")]) == 1
+    assert notify.notify_findings(db, rig.sid, [finding(db, rig, "CRITICAL")]) == 0          # the first try failed: durable retry
+    (job,) = db.query(Job).filter(Job.society_id == rig.sid).all()
+    assert job.status == "failed" and mine(db, t) == []
+    assert _retry_pass(db) == 0 and _retry_pass(db) == 1                                       # second try fails, third succeeds
     assert calls["n"] == 2 and len(mine(db, t)) == 1
     assert [mine(db, u) for u in everyone(db, rig)] == [[], [], []]
     assert audits(db, rig.sid, "notification_delivery_failed") == [] and audits(db, rig.sid, "notification_escalated") == []
@@ -270,16 +279,21 @@ def test_a_failed_normal_or_high_delivery_is_recorded_but_never_broadcast(db, ri
     t = officer(db, rig, "t@tre.com")
     _flaky(monkeypatch, {t.id}, times=99)
     assert notify.notify_findings(db, rig.sid, [finding(db, rig, "HIGH")]) == 0
+    for _ in range(worker.MAX_ATTEMPTS):
+        _retry_pass(db)
     assert [mine(db, u) for u in everyone(db, rig)] == [[], [], []] and mine(db, t) == []
     (a,) = audits(db, rig.sid, "notification_delivery_failed")
-    assert a.details == {"recipients": 1, "attempts": notify.DELIVERY_ATTEMPTS, "priority": "high"}
+    assert (a.details["recipients"], a.details["delivered"], a.details["priority"]) == (1, 0, "high")
+    assert a.details["attempts"] == worker.MAX_ATTEMPTS
     assert audits(db, rig.sid, "notification_escalated") == []
 
 
 def test_a_critical_item_that_cannot_reach_the_treasurer_escalates_once_to_the_society_admin(db, rig, monkeypatch):
     t = officer(db, rig, "t@tre.com")
     _flaky(monkeypatch, {t.id}, times=99)
-    assert notify.notify_findings(db, rig.sid, [finding(db, rig, "CRITICAL")]) == 1
+    assert notify.notify_findings(db, rig.sid, [finding(db, rig, "CRITICAL")]) == 0
+    for _ in range(worker.MAX_ATTEMPTS):
+        _retry_pass(db)
     (n,) = mine(db, rig.admin["user"])
     assert n.extra_data["route"] == "society_admin" and n.extra_data["fallback_reason"] == "delivery_failed"
     assert mine(db, rig.chair["user"]) == [] and mine(db, t) == []

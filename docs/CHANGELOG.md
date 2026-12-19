@@ -2,6 +2,13 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-19 (Durable notification outbox — Prompt 4A, corrects Prompt 4)
+
+### fix: Accounts Agent alerts are no longer lost if the process dies
+- Prompt 4 delivered alerts in-process (three immediate tries) and described that as retry; a crash after a finding committed but before its alert lost the alert for good. Every alert is now a durable job (`accounts_agent_notification_jobs`, per-recipient `accounts_agent_notification_deliveries`; migration `c6e8a0b2d4f3`), written in the same transaction as the finding / proposal / correction step and delivered by the worker (lease, `SKIP LOCKED`, exponential back-off, 6 attempts, dead-letter, 30-day retention).
+- Recipients are chosen once (Treasurer-first, unchanged), delivered per person, retried only for those not yet told; a crash cannot duplicate an in-app notification; critical alerts nobody received escalate once; a missing recipient is never a success.
+- New: `GET /accounts-agent/notification-jobs`, `POST /accounts-agent/notification-jobs/{id}/requeue` (committee/admin of the same society, audited, idempotent, bounded), `notification_jobs` in `/status`. See `docs/ACCOUNTS_AGENT_NOTIFICATIONS.md`.
+
 ## 2026-12-19 (Treasurer-first Accounts Agent notifications)
 
 ### feat: Accounts Agent alerts go to the Committee Treasurer first, with a documented fallback

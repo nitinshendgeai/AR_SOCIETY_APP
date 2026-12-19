@@ -347,6 +347,27 @@ def acknowledge_event(event_id: UUID, data: EventAcknowledge, society_id: Option
     return event_recovery.event_dict(event_recovery.acknowledge(db, _sid(user, society_id), event_id, user, data.note))
 
 
+# ── Notification delivery: alerts that could not be delivered (dead-letter visibility and recovery) ──────────────────
+
+@router.get("/notification-jobs")
+def notification_jobs(society_id: Optional[UUID] = None, status: Optional[str] = None, db: Session = Depends(get_db),
+                      user: User = Depends(require_admin_committee)):
+    """Alerts that are failing or parked, with their state only (never the text or the recipients)."""
+    from app.modules.accounts_agent.services import notify_outbox
+    if status is not None and status not in ("pending", "processing", "failed", "sent", "dead"):
+        raise HTTPException(422, "Unknown status")
+    sid = _sid(user, society_id)
+    return {"items": notify_outbox.list_jobs(db, sid, status), **notify_outbox.counts(db, sid), "max_requeues": notify_outbox.MAX_REQUEUES}
+
+
+@router.post("/notification-jobs/{job_id}/requeue")
+def requeue_notification_job(job_id: UUID, society_id: Optional[UUID] = None, db: Session = Depends(get_db),
+                             user: User = Depends(require_admin_committee)):
+    from app.modules.accounts_agent.services import notify_outbox
+    sid = _sid(user, society_id)
+    return notify_outbox.job_dict(db, notify_outbox.requeue(db, sid, job_id, user))
+
+
 @router.get("/audit-logs")
 def audit_logs(society_id: Optional[UUID] = None, action: Optional[str] = None, page: int = Query(1, ge=1),
                page_size: int = Query(50, ge=1, le=200), db: Session = Depends(get_db), user: User = Depends(require_admin_committee)):

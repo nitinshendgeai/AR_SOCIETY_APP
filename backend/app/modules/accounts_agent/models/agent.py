@@ -5,6 +5,7 @@ or notification table — findings and proposals only *point at* vouchers.
 - AgentLearningRun     one row per learning run over the rolling three-month window.
 - AgentPattern         the society's current learning profile (replaced by each run).
 - AgentEvent           transactional outbox: written in the same transaction as the voucher change.
+- AgentNotificationJob / AgentNotificationDelivery   durable notification outbox and its per-recipient state.
 - AgentFinding         one structured finding (a validation failure, an anomaly or an observation).
 - AgentProposal        a correction proposal; executed only after an authorised person approves it.
 - AgentAuditLog        append-only trail of agent and reviewer actions.
@@ -130,6 +131,64 @@ class AgentEvent(Base, TimestampMixin):
     acknowledged_at = Column(DateTime, nullable=True)
     acknowledged_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     acknowledge_note = Column(Text, nullable=True)
+
+
+class AgentNotificationJob(Base, TimestampMixin):
+    """Durable notification outbox: one row per alert the agent owes. Written in the SAME transaction as the event that
+    caused it (a finding, a proposal, a correction step), so the alert exists if and only if that event does. A worker
+    delivers it (see services/notify_outbox.py). Separate from `AgentEvent`, which carries monitoring work, not messages.
+
+    The payload is only what the in-app notification itself will say (a voucher number, a title, a next step): no amounts,
+    bank details or other societies' data. `kind='findings'` stores finding ids only and is worded at delivery time."""
+    __tablename__ = "accounts_agent_notification_jobs"
+    __table_args__ = (
+        UniqueConstraint("society_id", "idempotency_key", name="uq_agent_notify_job_idem"),
+        Index("ix_agent_notify_jobs_claim", "status", "next_attempt_at"),
+        Index("ix_agent_notify_jobs_society", "society_id", "status"),
+    )
+
+    society_id      = Column(UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=False, index=True)
+    idempotency_key = Column(String(200), nullable=False)
+    dedupe          = Column(String(200), nullable=False)          # becomes Notification.entity_id (existing de-duplication)
+    kind            = Column(String(12), default="message", nullable=False)       # message | findings
+    category        = Column(String(20), nullable=False)
+    priority        = Column(String(10), nullable=False)
+    ntype           = Column(String(12), default="alert", nullable=False)
+    title           = Column(String(255), nullable=True)
+    body            = Column(Text, nullable=True)
+    action_url      = Column(String(500), nullable=True)
+    payload         = Column(JSON, nullable=True)                  # ids only (finding / proposal), never amounts
+    exclude         = Column(JSON, nullable=True)                  # user ids who cannot act (maker-checker): the next tier is told
+    skip            = Column(JSON, nullable=True)                  # user ids who must not be told (the actor)
+    status          = Column(String(12), default="pending", nullable=False)       # pending | processing | failed | sent | dead
+    attempts        = Column(Integer, default=0, nullable=False)
+    next_attempt_at = Column(DateTime, nullable=False)
+    locked_until    = Column(DateTime, nullable=True)
+    locked_by       = Column(String(60), nullable=True)
+    last_error      = Column(Text, nullable=True)
+    sent_at         = Column(DateTime, nullable=True)
+    dead_at         = Column(DateTime, nullable=True)
+    escalated_at    = Column(DateTime, nullable=True)
+    requeue_count   = Column(Integer, default=0, nullable=False, server_default="0")
+
+
+class AgentNotificationDelivery(Base, TimestampMixin):
+    """One recipient of one job: its own state, so a retry only goes to people who have not been told yet."""
+    __tablename__ = "accounts_agent_notification_deliveries"
+    __table_args__ = (UniqueConstraint("job_id", "user_id", name="uq_agent_notify_delivery"),)
+
+    job_id          = Column(UUID(as_uuid=True), ForeignKey("accounts_agent_notification_jobs.id", ondelete="CASCADE"), nullable=False, index=True)
+    society_id      = Column(UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id         = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    stage           = Column(String(12), default="primary", nullable=False)       # primary | escalation
+    route           = Column(String(20), nullable=False)                          # treasurer | acting_treasurer | society_admin | ...
+    fallback_reason = Column(String(30), nullable=True)
+    status          = Column(String(10), default="pending", nullable=False)       # pending | sent | failed | dead
+    attempts        = Column(Integer, default=0, nullable=False)
+    last_error      = Column(Text, nullable=True)
+    notification_id = Column(UUID(as_uuid=True), nullable=True)                   # the in-app notification that was written
+    duplicate       = Column(Boolean, default=False, nullable=False, server_default=sa_false())   # an unread identical one already existed
+    delivered_at    = Column(DateTime, nullable=True)
 
 
 class AgentFinding(Base, TimestampMixin):

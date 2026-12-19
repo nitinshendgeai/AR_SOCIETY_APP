@@ -99,10 +99,11 @@ def status(db: Session, society_id: UUID) -> dict:
     if state == "operational" and scan["status"] == "partial":
         state = "degraded"                      # the last compliance scan could not run every check (P1-03)
     run = last_completed_run(db, society_id)
-    from app.modules.accounts_agent.services import notify
+    from app.modules.accounts_agent.services import notify, notify_outbox
     return {"state": state, "compliance_scan": scan, "no_alert_recipients": not notify.recipients(db, society_id), "monitoring_enabled": s.monitoring_enabled, "last_monitored_at": s.last_monitored_at.isoformat() if s.last_monitored_at else None,
             "pending_events": backlog, "failed_events": dead, "recent_failed_events": dc["recent"],
             "acknowledged_failed_events": dc["acknowledged"], "last_error": s.last_error,
+            "notification_jobs": notify_outbox.counts(db, society_id),          # alerts waiting, retrying or parked (no content)
             **worker_health(db, now),
             "last_learning_at": run.finished_at.isoformat() if run and run.finished_at else None,
             "learning_confidence": run.confidence_label if run else "none"}
