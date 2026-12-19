@@ -30,6 +30,9 @@ class MoreRegister {
   final List<(String?, String)> statuses;
   final bool usesPeriod, usesMonth;
   final String? month;
+
+  /// The column that heads each card on a phone (default: the first column a phone shows).
+  final String? phoneHead;
   const MoreRegister({
     required this.kind,
     required this.title,
@@ -41,6 +44,7 @@ class MoreRegister {
     required this.usesPeriod,
     required this.usesMonth,
     this.month,
+    this.phoneHead,
   });
 
   factory MoreRegister.fromJson(Map<String, dynamic> j) => MoreRegister(
@@ -57,6 +61,7 @@ class MoreRegister {
         usesPeriod: j['uses_period'] as bool? ?? false,
         usesMonth: j['uses_month'] as bool? ?? false,
         month: j['month'] as String?,
+        phoneHead: j['phone_head'] as String?,
       );
 }
 

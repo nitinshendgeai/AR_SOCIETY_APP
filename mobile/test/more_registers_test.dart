@@ -87,6 +87,32 @@ MoreRegister _rental() => MoreRegister.fromJson({
       'uses_month': false,
     });
 
+MoreRegister _receipts() => MoreRegister.fromJson({
+      'kind': 'receipts',
+      'title': 'Receipts Register',
+      'subtitle': 'Payments received from members',
+      'columns': [
+        {'key': 'wing', 'label': 'Wing', 'phone': true},
+        {'key': 'flat_no', 'label': 'Flat No.', 'phone': true},
+        {'key': 'member', 'label': 'Name', 'phone': true},
+        {'key': 'amount', 'label': 'Amount Rs.', 'right': true, 'phone': true},
+        {'key': 'cheque_no', 'label': 'Cheque / UTR No.', 'phone': true},
+        {'key': 'date', 'label': 'Date', 'phone': true},
+        {'key': 'receipt_no', 'label': 'Receipt No.'},
+      ],
+      'phone_head': 'member',
+      'rows': [
+        {'wing': 'A', 'flat_no': '101', 'member': 'Asha Kulkarni', 'amount': '15000.00', 'cheque_no': '004512',
+         'date': '05-11-2026', 'receipt_no': 'RCPT/26-27/0012'},
+      ],
+      'totals': [
+        {'label': 'Receipts', 'value': '1'},
+      ],
+      'statuses': [],
+      'uses_period': true,
+      'uses_month': false,
+    });
+
 Widget _app(String kind, MoreRegister Function() build, List<MoreRegisterKey> asked,
         {List<Override> extra = const []}) =>
     ProviderScope(
@@ -104,6 +130,18 @@ Widget _app(String kind, MoreRegister Function() build, List<MoreRegisterKey> as
     );
 
 void main() {
+  testWidgets('receipts on a phone: headed by the name, then wing, flat, amount, cheque no. and date', (tester) async {
+    await tester.pumpWidget(_app('receipts', _receipts, []));
+    await tester.pumpAndSettle();
+    expect(find.text('Asha Kulkarni'), findsOneWidget);                 // the card's heading
+    expect(find.text('Wing: A'), findsOneWidget);
+    expect(find.text('Flat No.: 101'), findsOneWidget);
+    expect(find.text('Amount Rs.: 15000.00'), findsOneWidget);
+    expect(find.text('Cheque / UTR No.: 004512'), findsOneWidget);
+    expect(find.text('Date: 05-11-2026'), findsOneWidget);
+    expect(find.textContaining('RCPT/26-27/0012'), findsNothing);       // not a phone column
+  });
+
   testWidgets('an expense opens its voucher, with the bill filed against it', (tester) async {
     final asked = <MoreRegisterKey>[];
     await tester.pumpWidget(ProviderScope(

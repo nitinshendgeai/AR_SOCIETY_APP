@@ -2,6 +2,16 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-19 (Receipts Register: Wing, Flat No., Name, Amount, Cheque / UTR No., Date)
+
+### feat: the receipts register in the treasurer's columns
+
+- *Accounts → Registers → Receipts Register* (every payment from members: cash, cheque and online) now starts with
+  **Wing, Flat No., Name, Amount, Cheque / UTR No., Date**, wing and flat in separate columns so the Excel/CSV can be
+  filtered by wing. Receipt No., mode, what it settled, advance, status and who recorded it follow.
+- The search also finds a cheque / UTR number or an amount. On a phone each card is headed by the name and shows the
+  six columns.
+
 ## 2026-12-19 (Bank reconciliation made simple: Bank Receipts, Bank Payments, BRS Summary, tally reports)
 
 ### feat: one row of actions, receipts and payments apart, and reports to tally the bank

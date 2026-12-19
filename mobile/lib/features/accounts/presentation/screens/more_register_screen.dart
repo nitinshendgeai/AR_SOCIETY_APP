@@ -188,7 +188,7 @@ class _MoreRegisterScreenState extends ConsumerState<MoreRegisterScreen> {
   /// A phone: one card per row, headed by the first column a phone shows, then "label: value" for the others.
   Widget _cards(MoreRegister r) {
     final shown = [for (final c in r.columns) if (c.phone) c];
-    final head = shown.isEmpty ? r.columns.first : shown.first;
+    final head = r.columns.where((c) => c.key == r.phoneHead).firstOrNull ?? (shown.isEmpty ? r.columns.first : shown.first);
     return Container(
       decoration: BoxDecoration(color: AppTheme.cardBg, borderRadius: BorderRadius.circular(AppTheme.radiusM)),
       child: Column(children: [
