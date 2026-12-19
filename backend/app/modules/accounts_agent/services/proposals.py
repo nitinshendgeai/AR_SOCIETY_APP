@@ -23,7 +23,7 @@ from app.models.user import User
 from app.modules.accounts.models.accounts import Voucher
 from app.modules.accounts.services.accounts_service import AccountsService
 from app.modules.accounts_agent.models.agent import AgentFinding, AgentProposal
-from app.modules.accounts_agent.services import audit, engine
+from app.modules.accounts_agent.services import audit, engine, remarks
 from app.modules.accounts_agent.services.context import money, state_fingerprint
 
 logger = logging.getLogger(__name__)
@@ -108,6 +108,7 @@ def _remediation(db: Session, society_id: UUID, f: AgentFinding, user: User) -> 
     f.status = "UNDER_REVIEW" if f.status == "NEW" else f.status
     db.flush()
     audit.record(db, society_id, "proposal_created", "proposal", p.id, user.id, {"finding": str(f.id), "action": "remediation"})
+    remarks.proposal_created(db, p, f, user.id, False)
     db.commit()
     return p
 
@@ -191,6 +192,7 @@ def create_proposal(db: Session, society_id: UUID, finding_id: UUID, user: Optio
     db.flush()
     audit.record(db, society_id, "proposal_created", "proposal", p.id, uid,
                  {"finding": str(f.id), "action": action, **({"prepared_by_agent": True} if auto else {})})
+    remarks.proposal_created(db, p, f, uid, auto)
     db.commit()
     if not auto:                                   # an automatic one is announced together with its finding
         try:
@@ -278,6 +280,7 @@ def reject_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: User
         raise HTTPException(409, f"Proposal is already {p.status.lower()}")
     p.status, p.decided_by, p.decided_at, p.decision_note = "REJECTED", user.id, datetime.utcnow(), reason
     audit.record(db, society_id, "proposal_rejected", "proposal", p.id, user.id, {"reason": reason[:200]})
+    remarks.proposal_decided(db, p, user, "rejected", reason)
     db.commit()
     try:
         from app.modules.accounts_agent.services import notify
@@ -307,6 +310,8 @@ def _assert_not_voucher_maker(db: Session, society_id: UUID, p: AgentProposal, u
     others = [u for u in other_approvers(db, society_id, user.id)]
     audit.record(db, society_id, "proposal_self_approval_refused", "proposal", p.id, user.id,
                  {"action": p.action_type, "reason": "approver_is_voucher_maker", "other_approvers": len(others)})
+    remarks.approval_refused(db, p, user, "approver_is_voucher_maker",
+                             "Maker-checker: the approver made or approved the voucher, so another authorised person must approve its correction.")
     db.commit()
     if not others:
         raise HTTPException(403, "Maker–checker: you made or approved this voucher, so someone else must approve its "
@@ -331,6 +336,8 @@ def assert_maker_checker(db: Session, society_id: UUID, p: AgentProposal, user: 
     others = other_approvers(db, society_id, p.created_by)
     audit.record(db, society_id, "proposal_self_approval_refused", "proposal", p.id, user.id,
                  {"action": p.action_type, "proposed_by": str(p.created_by), "other_approvers": len(others)})
+    remarks.approval_refused(db, p, user, "approver_is_proposer",
+                             "Maker-checker: the person who proposed a correction cannot approve it; another authorised person must.")
     db.commit()
     if not others:
         raise HTTPException(403, "Maker–checker: you proposed this correction, so someone else must approve it, and this "
@@ -350,6 +357,7 @@ def approve_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: Use
         p.status, p.decided_by, p.decided_at, p.decision_note = "ACKNOWLEDGED", user.id, datetime.utcnow(), note
         p.result = {"executed": False, "note": "Remediation accepted for action; no books were changed by the agent."}
         audit.record(db, society_id, "proposal_acknowledged", "proposal", p.id, user.id)
+        remarks.proposal_decided(db, p, user, "acknowledged", note)
         if finding:
             finding.status, finding.reviewed_by, finding.reviewed_at = "APPROVED", user.id, datetime.utcnow()
         db.commit()
@@ -360,6 +368,7 @@ def approve_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: Use
         p.status, p.decided_by, p.decided_at = "STALE", user.id, datetime.utcnow()
         p.decision_note = "The voucher changed after this proposal was made; it was not applied."
         audit.record(db, society_id, "proposal_stale", "proposal", p.id, user.id)
+        remarks.proposal_stale(db, p, "the voucher changed after this proposal was made, so it was not applied.", actor_id=user.id)
         db.commit()
         raise HTTPException(409, "The voucher has changed since this proposal was made. Nothing was applied — ask the "
                                  "agent to re-check it.")
@@ -373,6 +382,8 @@ def approve_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: Use
         finding.status, finding.resolved_at = "RESOLVED", datetime.utcnow()
         finding.resolution_note = "No longer a duplicate: the other copy was cancelled"
         audit.record(db, society_id, "proposal_stale", "proposal", p.id, user.id, {"reason": "duplicate no longer holds"})
+        remarks.proposal_stale(db, p, "the other copy is no longer live, so this voucher is no longer a duplicate and was not cancelled.",
+                               duplicate=True, actor_id=user.id)
         db.commit()
         raise HTTPException(409, "This voucher is no longer a duplicate (its other copy was already cancelled). Nothing was "
                                  "applied, so the remaining voucher stays in the books.")
@@ -382,6 +393,7 @@ def approve_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: Use
         if p.action_type == "source_review":
             p.status, p.result = "ACKNOWLEDGED", {"executed": False, "note": "Source review acknowledged; no books were changed."}
             audit.record(db, society_id, "proposal_acknowledged", "proposal", p.id, user.id)
+            remarks.proposal_decided(db, p, user, "acknowledged", note)
             if finding:
                 finding.status, finding.reviewed_by, finding.reviewed_at = "APPROVED", user.id, datetime.utcnow()
             db.commit()
@@ -392,7 +404,11 @@ def approve_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: Use
                      {"action": p.action_type, "proposed_by": str(p.created_by) if p.created_by else None,
                       "approved_by": str(user.id), "decided_at": p.decided_at.isoformat(),
                       "voucher": v.voucher_number})
+        # Remarks are added in this same transaction: the accounting service commits them with the change, and a failure
+        # rolls them back (the failure path below then writes the failure remarks instead).
+        remarks.proposal_decided(db, p, user, "approved", note)
         if p.action_type == "cancel_voucher":
+            remarks.correction_executed(db, p, v.voucher_number, user)
             svc.cancel_manual_voucher(v.id, reason, user)
         elif p.action_type == "reverse_voucher":
             svc._assert_manual(v, "reverse")
@@ -400,12 +416,14 @@ def approve_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: Use
                 raise HTTPException(409, "The voucher is no longer in a closed year, or was already reversed. Ask the agent to "
                                          "re-check it.")
             reversal = svc.reverse(v, reason, user)
+            remarks.correction_executed(db, p, v.voucher_number, user, reversal.voucher_number)
             svc._audit(AuditAction.UPDATE, v, user, None,
                        new_values={"reversed": True, "reason": reason, "number": v.voucher_number,
                                    "reversal": reversal.voucher_number})
             db.commit()
         elif p.action_type == "edit_voucher":
             lines = p.after_values["lines"]
+            remarks.correction_executed(db, p, v.voucher_number, user)
             svc.update_manual_voucher(v.id, {
                 "voucher_date": v.voucher_date, "narration": v.narration, "reference": v.reference, "vendor_id": v.vendor_id,
                 "entries": [{"account_id": UUID(l["account_id"]), "debit": Decimal(l["debit"]), "credit": Decimal(l["credit"]),
@@ -421,6 +439,8 @@ def approve_proposal(db: Session, society_id: UUID, proposal_id: UUID, user: Use
         p.status, p.decided_by, p.decided_at = "FAILED", user.id, datetime.utcnow()
         p.result = {"executed": False, "error": str(exc.detail)[:300]}
         audit.record(db, society_id, "proposal_failed", "proposal", p.id, user.id, {"error": str(exc.detail)[:200]})
+        remarks.proposal_decided(db, p, user, "approved", note)
+        remarks.correction_failed(db, p, user, str(exc.detail)[:300])
         db.commit()
         raise
     except Exception:
@@ -445,6 +465,7 @@ def _refuse_unverified(db: Session, society_id: UUID, p: AgentProposal, finding:
     attempt is audited; nothing is applied. The approver is told to try again."""
     audit.record(db, society_id, "verification_failed", "proposal", p.id, user.id,
                  {"stage": "before_approval", "finding": str(finding.id), "action": p.action_type})
+    remarks.verification_unavailable(db, p, user)
     db.commit()
     raise HTTPException(503, "The agent could not re-check this voucher just now (one of its checks failed), so nothing was "
                              "applied and the proposal is still waiting. Please try again in a few minutes; if it keeps "
@@ -483,6 +504,7 @@ def _verify(db: Session, society_id: UUID, p: AgentProposal, finding: Optional[A
                 f.status = "APPROVED"
         audit.record(db, society_id, "proposal_verification_incomplete" if incomplete else "proposal_verified", "proposal", p.id,
                      None, p.result["verification"])
+        remarks.correction_verified(db, p, p.result["verification"])
         db.commit()
         from app.modules.accounts_agent.services import notify
         notify.notify_proposal_decided(db, society_id, p, "approved", user.id)
@@ -505,5 +527,6 @@ def review_finding(db: Session, society_id: UUID, finding_id: UUID, user: User, 
     if status == "RESOLVED":
         f.resolved_at = datetime.utcnow()
     audit.record(db, society_id, "finding_reviewed", "finding", f.id, user.id, {"from": old, "to": status, "note": (note or "")[:200]})
+    remarks.finding_reviewed(db, f, user, old, status, note)
     db.commit()
     return f

@@ -34,7 +34,7 @@ from app.modules.accounts_agent.legal.models import (
     LegalReview, SocietyResolution,
 )
 from app.modules.accounts_agent.models.agent import AgentAuditLog, AgentFinding
-from app.modules.accounts_agent.services import audit
+from app.modules.accounts_agent.services import audit, remarks
 from app.modules.accounts_agent.services.context import SNAPSHOT_KEY, voucher_snapshot
 from app.modules.billing.models.billing import (
     BillingCycle, BillStatus, ChargeBasis, ChargeType, InvoiceLineItem, MaintenanceBill, MaintenanceChargeConfig,
@@ -1257,6 +1257,7 @@ def store(db: Session, society_id: UUID, drafts: List[LDraft]):
                 f.status, f.resolved_at, f.resolution_note = "NEW", None, None
                 f.explanation, f.evidence = d.explanation, d.evidence
                 audit.record(db, society_id, "finding_reopened", "finding", f.id, details={"rule": d.rule_code})
+                remarks.finding_reopened(db, f)
             continue
         if d.voucher_id:
             v = db.query(Voucher).options(selectinload(Voucher.entries)).filter(
@@ -1274,6 +1275,7 @@ def store(db: Session, society_id: UUID, drafts: List[LDraft]):
         db.flush()
         audit.record(db, society_id, "finding_created", "finding", f.id,
                      details={"rule": d.rule_code, "severity": d.severity, "class": d.finding_class})
+        remarks.finding_detected(db, f)
         created.append(f)
     return created, live
 
@@ -1314,5 +1316,6 @@ def auto_resolve(db: Session, society_id: UUID, live: set, protected_rules: Opti
             f.status, f.resolved_at = "RESOLVED", datetime.utcnow()
             f.resolution_note = "No longer detected by the compliance scan"
             audit.record(db, society_id, "finding_auto_resolved", "finding", f.id, details={"reason": "scan"})
+            remarks.finding_auto_resolved(db, f, "the compliance scan no longer detects it")
             n += 1
     return n

@@ -21,7 +21,7 @@ from app.modules.accounts_agent.models.agent import (
 from app.modules.accounts_agent.schemas.agent import (
     FindingReview, MonitoringToggle, ProposalApprove, ProposalReject, SettingsUpdate,
 )
-from app.modules.accounts_agent.services import audit, learning, llm, notify, proposals, queries
+from app.modules.accounts_agent.services import audit, learning, llm, notify, proposals, queries, remarks
 from app.modules.accounts_agent.services.engine import get_settings
 from app.utils.local_time import society_today
 
@@ -228,7 +228,18 @@ def finding_detail(finding_id: UUID, society_id: Optional[UUID] = None, db: Sess
     d["proposals"] = [queries.proposal_dict(p) for p in f.proposals]
     s = get_settings(db, sid)
     d["ai_explanation"] = llm.explain_finding(s.llm_provider, d)
+    d["remarks"] = remarks.list_for(db, sid, finding_id=f.id)        # deterministic, append-only (never LLM-written)
     return d
+
+
+@router.get("/findings/{finding_id}/remarks")
+def finding_remarks(finding_id: UUID, society_id: Optional[UUID] = None, db: Session = Depends(get_db),
+                    user: User = Depends(require_manager_above)):
+    """Every remark about the finding and its proposals, oldest first. Read-only: remarks are written only by the agent's
+    own logic as events happen; there is no endpoint to create, edit or delete one."""
+    sid = _sid(user, society_id)
+    f = _finding(db, sid, finding_id)
+    return remarks.list_for(db, sid, finding_id=f.id)
 
 
 @router.post("/findings/{finding_id}/review")
@@ -274,7 +285,7 @@ def proposal_detail(proposal_id: UUID, society_id: Optional[UUID] = None, db: Se
     p = db.query(AgentProposal).filter(AgentProposal.id == proposal_id, AgentProposal.society_id == sid).first()
     if not p:
         raise HTTPException(404, "Proposal not found")
-    return queries.proposal_dict(p)
+    return {**queries.proposal_dict(p), "remarks": remarks.list_for(db, sid, proposal_id=p.id)}
 
 
 @router.post("/proposals/{proposal_id}/approve")

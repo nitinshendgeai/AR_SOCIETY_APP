@@ -256,3 +256,37 @@ class WorkerHeartbeat(Base, TimestampMixin):
 
     worker_id    = Column(String(120), nullable=False, unique=True)
     last_seen_at = Column(DateTime, nullable=False)
+
+
+REMARK_SOURCES = ("agent", "user", "correction")           # who the remark speaks for: the agent, a person's decision, the execution
+
+
+class AgentRemark(Base, TimestampMixin):
+    """One plain-language remark about a finding or a correction, written by the application's own deterministic logic
+    (never by an LLM: `generated_by` says so). APPEND-ONLY: a remark is a historical event and is never edited or
+    deleted (enforced below); a later event gets a new remark. `dedupe_key` names the event the remark describes, so
+    a retried step cannot write it twice (unique per society)."""
+    __tablename__ = "accounts_agent_remarks"
+    __table_args__ = (UniqueConstraint("society_id", "dedupe_key", name="uq_agent_remark_event"),
+                      Index("ix_agent_remarks_finding", "society_id", "finding_id", "created_at"),
+                      Index("ix_agent_remarks_proposal", "society_id", "proposal_id", "created_at"))
+
+    society_id   = Column(UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=False, index=True)
+    finding_id   = Column(UUID(as_uuid=True), ForeignKey("accounts_agent_findings.id", ondelete="CASCADE"), nullable=True)
+    proposal_id  = Column(UUID(as_uuid=True), ForeignKey("accounts_agent_proposals.id", ondelete="CASCADE"), nullable=True)
+    event_type   = Column(String(40), nullable=False)       # e.g. finding_detected, proposal_created, correction_executed
+    source       = Column(String(12), nullable=False)       # one of REMARK_SOURCES
+    actor_id     = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)   # None: not a person
+    text         = Column(Text, nullable=False)
+    details      = Column(JSON, nullable=True)              # evidence, recommended/actual action, outcome, verification, before/after
+    generated_by = Column(String(20), nullable=False, default="deterministic", server_default="deterministic")
+    dedupe_key   = Column(String(160), nullable=False)
+
+
+def _remarks_are_append_only(mapper, connection, target):          # noqa: ARG001
+    raise ValueError("Accounts Agent remarks are append-only: a remark is never edited or deleted")
+
+
+from sqlalchemy import event as _sa_event  # noqa: E402
+_sa_event.listen(AgentRemark, "before_update", _remarks_are_append_only)
+_sa_event.listen(AgentRemark, "before_delete", _remarks_are_append_only)

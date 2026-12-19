@@ -2,6 +2,13 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-19 (Accounts Agent remarks)
+
+### feat: uniform, append-only Accounts Agent remarks
+- New table `accounts_agent_remarks` (migration `a4c6e8b0d2f1`, reversible) and `services/remarks.py`: a plain-language remark for every finding and every correction step (proposed, approved/rejected, blocked, executed, failed, stale, verified).
+- Written by deterministic application logic in the same transaction as the event; never by an LLM. Append-only (edit/delete refused), idempotent per event, society-scoped.
+- Read-only API: `GET /accounts-agent/findings/{id}/remarks`; remarks are also in the finding and proposal detail responses. No accounting, posting or approval behaviour changed.
+
 ## 2026-12-17 (Dashboard billing-cycle selector)
 
 ### feat: pick the billing cycle on the Admin/Committee dashboard
