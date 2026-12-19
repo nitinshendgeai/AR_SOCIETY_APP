@@ -433,6 +433,16 @@ and 6 was added (an addition, not an assertion change).
 - **API:** `GET /dashboard/society/{id}?cycle_id=` (optional; another society's or unknown cycle is a 404). The reply adds `cycles` (newest first, up to 36) and `selected_cycle_id`.
 - Applies to committee officers in the Android app too (shared overview). Manager and Resident dashboards unchanged. Hindi/Marathi strings are drafts for native review.
 
+## DD-036 — Duplicate Check: find, highlight and reverse duplicate entries (APPROVED 2026-12-19; implemented, awaiting CI)
+
+- **What:** a "Duplicate Check" screen (Accounts → Review & setup, Society Admin only) lists groups of entries that look repeated: payments received, vouchers, vendor bills and vendor payments. Each group says why (confirmed: same reference / bill number / source posted twice; possible: only amount and date match).
+- **Reverse, never delete:** the Society Admin ticks the extra entries and reverses them with a reason. The original stays on record as reversed (a payment becomes rejected and its bills are freed; a voucher is cancelled, or mirrored in the open year if its year is closed; a vendor bill or payment is cancelled/reversed). A voucher posted from a bill or payment is reversed through that bill or payment. A payment matched to a bank statement row is refused until unmatched.
+- **Select yourself:** an administrator can mark any Day Book voucher as a duplicate (row button on the desktop table, long-press on the phone list) and can say "Not a duplicate" so it stops being flagged. Both are recorded with a reason and the person.
+- **Highlighted by default:** flagged rows carry a "Duplicate / Possible duplicate / Marked duplicate" tag (words, not colour alone) and a light tint in the Day Book and the Receipts Register. The Receipts Register gets a "Duplicate?" column (only when something is flagged) which also appears in its PDF and CSV exports. Everyone who can open those registers sees the highlight; only a Society Admin can act on it.
+- **Rights:** Society Admin and Platform Admin only (server-enforced). Existing cancel/reverse buttons elsewhere keep their current rights. Not in the Android field app.
+- **API:** `GET /duplicates/{society}` (admin), `GET /duplicates/{society}/flags` (manager and above), `POST /duplicates/{society}/mark | dismiss | unmark | reverse` (admin). New table `duplicate_marks` (migration `a1d7c3e9b5f2`). Voucher groups reuse the Accounts Agent's own duplicate rules.
+- **Not covered yet:** highlight in the other registers and the vendor bill / payment lists (they appear in Duplicate Check); marking payments or vendor entries by hand (only vouchers can be marked from a list); a "Duplicate?" column in the Excel report.
+
 ## DD-036 — Bank Reconciliation: Bank Receipts / Bank Payments / BRS Summary (APPROVED 2026-12-19; implemented, awaiting CI)
 
 - **What:** the four tabs (Statement, Match, Bank rows, Cleared) become three — Bank Receipts, Bank Payments, BRS Summary —

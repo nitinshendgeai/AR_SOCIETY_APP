@@ -161,6 +161,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
   @override
   Widget build(BuildContext context) {
     final societyId = ref.watch(currentUserProvider)?.societyId;
+    final isAdmin = ref.watch(currentUserProvider)?.isAdmin ?? false; // the Duplicate Check entry is the Society Admin's
     if (societyId == null) return const Scaffold(body: Center(child: Text('No society context')));
     final summaryAsync = ref.watch(accountsSummaryProvider(societyId));
     // Vendor Bills has its own grant; without it the link would only turn the person away.
@@ -242,7 +243,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                 const SizedBox(height: 16),
                 if (_query.isNotEmpty)
                   _CatalogueView(
-                    entries: accountsCatalogue(fy: fy, vendorBills: canOpenVendorBills, pendingApprovals: s.pendingApprovals)
+                    entries: accountsCatalogue(fy: fy, vendorBills: canOpenVendorBills, pendingApprovals: s.pendingApprovals, duplicateCheck: isAdmin)
                         .where((e) => e.matches(_query))
                         .toList(),
                     query: _query,
@@ -300,7 +301,7 @@ class _AccountsScreenState extends ConsumerState<AccountsScreen> {
                 ]),
                 const SizedBox(height: 22),
                 _CatalogueView(
-                  entries: accountsCatalogue(fy: fy, vendorBills: canOpenVendorBills, pendingApprovals: s.pendingApprovals),
+                  entries: accountsCatalogue(fy: fy, vendorBills: canOpenVendorBills, pendingApprovals: s.pendingApprovals, duplicateCheck: isAdmin),
                 ),
                 const _SectionTitle('Cash & Bank Books'),
                 _CashBankCard(accounts: s.cashBankAccounts),

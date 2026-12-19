@@ -25,6 +25,13 @@ Format: `[YYYY-MM-DD] type: description`
   age), Bank entries not in books, Monthly bank tally. API: `GET /accounts/bank-reconciliation/{society}/report/{kind}`.
 - Hindi and Marathi drafts for the new labels (to be reviewed, DD-008).
 
+## 2026-12-19 (Duplicate Check)
+
+### feat: find, highlight and reverse duplicate entries (Society Admin)
+- New `duplicates` module: `GET /duplicates/{society_id}`, `/flags`, `POST .../mark | dismiss | unmark | reverse`; table `duplicate_marks` (migration `a1d7c3e9b5f2`).
+- Detects duplicate payments received, vouchers (the Accounts Agent's R-DUP rules), vendor bills and vendor payments. Reversal keeps the original on record and goes through the owning module's own reversal; admin-only on the server.
+- Day Book and Receipts Register highlight flagged rows; the Receipts Register (and its PDF/CSV) gets a "Duplicate?" column when anything is flagged.
+
 ## 2026-12-17 (Dashboard billing-cycle selector)
 
 ### feat: pick the billing cycle on the Admin/Committee dashboard
