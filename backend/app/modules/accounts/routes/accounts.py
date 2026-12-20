@@ -574,13 +574,17 @@ def next_voucher_number(society_id: UUID, voucher_type: str, on: Optional[date] 
 @router.get("/day-book/{society_id}/pdf")
 def day_book_pdf(society_id: UUID, voucher_type: Optional[str] = None,
                  date_from: Optional[date] = None, date_to: Optional[date] = None,
-                 include_cancelled: bool = True, scope: Optional[str] = Query(None, pattern="^(members|society)$"),
+                 include_cancelled: bool = True, include_reversed: bool = True,
+                 scope: Optional[str] = Query(None, pattern="^(members|society)$"),
                  db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """The printed day book: every voucher of the period, oldest first,
-    with its lines."""
+    """The printed day book: every voucher of the period, oldest first, with its lines. `include_cancelled=false` leaves
+    out cancelled vouchers; `include_reversed=false` leaves out vouchers reversed in a closed year and their reversal
+    entries (the screen hides all of these by default)."""
     assert_society_access(user, society_id)
     svc = AccountsService(db)
     rows = svc.list_vouchers(society_id, voucher_type, date_from, date_to, include_cancelled, 0, None, None, scope)
+    if not include_reversed:
+        rows = [v for v in rows if v.reversed_at is None and v.reversal_of_id is None]
     rows.sort(key=lambda v: (v.voucher_date, v.created_at or datetime.min))
     label = VOUCHER_TYPES[voucher_type][1] if voucher_type in VOUCHER_TYPES else None
     pdf = render_day_book_pdf([_voucher_out(v) for v in rows], _society(db, society_id), date_from, date_to,

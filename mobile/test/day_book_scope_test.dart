@@ -73,4 +73,41 @@ void main() {
     expect(asked.last, isNull);
     expect(find.byType(VoucherScopeChip), findsNWidgets(2));
   });
+
+  testWidgets('cancelled vouchers stay out of the Day Book until asked for', (t) async {
+    t.view.physicalSize = const Size(420, 1600);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final cancelled = Voucher.fromJson({
+      'id': 'v3',
+      'voucher_type': 'payment',
+      'voucher_number': 'PV/2026-27/0002',
+      'voucher_date': '2026-11-11',
+      'amount': '900.00',
+      'scope': 'society',
+      'is_auto': false,
+      'is_cancelled': true,
+      'entries': [
+        {'account_id': 'a1', 'account_name': 'Bank', 'debit': '0', 'credit': '900.00'},
+        {'account_id': 'a2', 'account_name': 'Ledger', 'debit': '900.00', 'credit': '0'},
+      ],
+    });
+    await t.pumpWidget(ProviderScope(
+      overrides: [
+        financialYearsProvider.overrideWith((ref, id) async => []),
+        currentUserProvider.overrideWithValue(const UserEntity(
+            id: 'u', email: 'a@t.com', fullName: 'Asha', roles: ['Manager'], societyId: 's1', termsAccepted: true)),
+        vouchersProvider.overrideWith((ref, k) async => [..._all, cancelled]),
+      ],
+      child: MaterialApp(theme: AppTheme.lightTheme, home: const DayBookScreen()),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('PV/2026-27/0002'), findsNothing);
+    expect(find.text('BV/2026-27/0001'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('show-reversed')));
+    await t.pumpAndSettle();
+    expect(find.text('PV/2026-27/0002'), findsOneWidget);
+  });
 }
