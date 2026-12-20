@@ -114,14 +114,16 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
                   selected: _allDates,
                   onSelected: (v) => setState(() => _allDates = v),
                 ),
-                const SizedBox(width: 8),
-                FilterChip(
+              ]),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilterChip(
                   key: const Key('show-reversed'),
                   label: Text(context.tr('Show cancelled & reversed')),
                   selected: _showReversed,
                   onSelected: (v) => setState(() => _showReversed = v),
                 ),
-              ]),
+              ),
               const SizedBox(height: 6),
               // Residents' vouchers (bills, what they paid, anything against a flat) and the society's own operations.
               Wrap(spacing: 8, runSpacing: 8, children: [
