@@ -245,6 +245,7 @@ const Map<String, Map<String, String>> kTranslations = {
   'Each is reversed and stays on record as reversed, with this reason. Balances and bills go back. Nothing is deleted.': {'hi': 'हर एक रिवर्स होकर इस कारण के साथ रिकॉर्ड में रहता है। बैलेंस और बिल वापस हो जाते हैं। कुछ भी हटाया नहीं जाता।', 'mr': 'प्रत्येक उलट होऊन या कारणासह नोंदीत राहते. शिल्लक आणि बिले परत येतात. काहीही हटवले जात नाही.'},
   'They stay as they are and stop being flagged. Say why they are separate entries.': {'hi': 'वे जैसे हैं वैसे रहते हैं और फ़्लैग होना बंद हो जाता है। बताएँ कि ये अलग प्रविष्टियाँ क्यों हैं।', 'mr': 'त्या जशा आहेत तशाच राहतात आणि फ्लॅग होणे थांबते. त्या वेगळ्या नोंदी का आहेत ते सांगा.'},
   'Not a duplicate?': {'hi': 'डुप्लिकेट नहीं?', 'mr': 'डुप्लिकेट नाही?'},
+  'Show cancelled & reversed': {'hi': 'रद्द और रिवर्स की गई दिखाएँ', 'mr': 'रद्द आणि उलट केलेले दाखवा'},
   'Download Excel': {'hi': 'Excel डाउनलोड करें', 'mr': 'Excel डाउनलोड करा'},
   'Share Excel': {'hi': 'Excel साझा करें', 'mr': 'Excel शेअर करा'},
   'Chart of Accounts': {'hi': 'खातों की सूची', 'mr': 'खात्यांची यादी'},

@@ -2,6 +2,14 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-20 (Day Book hides reversed entries)
+
+### fix: cancelled and reversed vouchers are out of the Day Book by default
+
+- The Day Book no longer lists cancelled vouchers, originals reversed in a closed year, or their reversal entries, and
+  its totals count only what is in the books. A **Show cancelled & reversed** chip brings them back for audit.
+- The printed Day Book follows the same choice (`include_reversed` on the PDF endpoint).
+
 ## 2026-12-20 (Desktop forms open full screen)
 
 ### feat: every form and detail sheet opens full screen on a computer

@@ -34,6 +34,9 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
   String? _scope; // null: every voucher; members: the residents'; society: the society's own (operations)
   late DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   bool _allDates = false; // the whole financial year, not one month of it
+  // Cancelled vouchers, and those reversed in a closed year with their reversal entries, are out of the list, its figures
+  // and the printout unless asked for: they are not in the books.
+  bool _showReversed = false;
   String _q = '';
 
   @override
@@ -54,19 +57,22 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
     final mayMark = ref.watch(currentUserProvider)?.isAdmin ?? false;
     final desktop = isDesktopLayout(context);
     final q = _q.toLowerCase();
+    bool reversed(Voucher v) => v.isCancelled || v.isReversed || v.reversalOfId != null;
     bool matches(Voucher v) =>
-        q.isEmpty ||
+        (_showReversed || !reversed(v)) &&
+        (q.isEmpty ||
         v.voucherNumber.toLowerCase().contains(q) ||
         (v.narration ?? '').toLowerCase().contains(q) ||
         (v.reference ?? '').toLowerCase().contains(q) ||
         (v.vendorName ?? '').toLowerCase().contains(q) ||
-        v.entries.any((e) => e.title.toLowerCase().contains(q));
+        v.entries.any((e) => e.title.toLowerCase().contains(q)));
 
     return VoucherHotkeys(child: AppPage(
       title: 'Day Book',
       actions: [
         PdfActions(
-          load: () => ref.read(accountsApiProvider).dayBookPdf(societyId, type: _type, scope: _scope, from: from, to: to),
+          load: () => ref.read(accountsApiProvider).dayBookPdf(societyId,
+              type: _type, scope: _scope, from: from, to: to, showReversed: _showReversed),
           fileName: 'Day-Book${_scope == null ? '' : '-$_scope'}-${_allDates ? 'FY-${period.isCustom ? 'dates' : period.fyLabel}' : apiDate(month).substring(0, 7)}.pdf',
           subject: 'Day Book — ${_allDates ? (period.isCustom ? 'selected dates' : 'FY ${period.fyLabel}') : _monthLabel(month)}',
         ),
@@ -109,6 +115,15 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
                   onSelected: (v) => setState(() => _allDates = v),
                 ),
               ]),
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilterChip(
+                  key: const Key('show-reversed'),
+                  label: Text(context.tr('Show cancelled & reversed')),
+                  selected: _showReversed,
+                  onSelected: (v) => setState(() => _showReversed = v),
+                ),
+              ),
               const SizedBox(height: 6),
               // Residents' vouchers (bills, what they paid, anything against a flat) and the society's own operations.
               Wrap(spacing: 8, runSpacing: 8, children: [
@@ -151,7 +166,7 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
                       ),
                     ];
                   }
-                  final live = rows.where((v) => !v.isCancelled);
+                  final live = rows.where((v) => !reversed(v)); // what is in the books
                   final total = live.fold<double>(0, (s, v) => s + v.amount);
                   return [
                     Padding(
