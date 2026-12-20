@@ -2,6 +2,14 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-20 (Only Bank Reconciliation sheets open full screen)
+
+### fix: forms are side panels again; Bank Reconciliation sheets stay full screen
+
+- Reverses the "every form full screen" change below: on a computer, forms open as the right-hand side panel again.
+- Only the sheets inside *Accounts → Bank Reconciliation* open full screen: a report's view, opening uncleared items,
+  and matching a bank row. Phones are unchanged.
+
 ## 2026-12-20 (Day Book hides reversed entries)
 
 ### fix: cancelled and reversed vouchers are out of the Day Book by default

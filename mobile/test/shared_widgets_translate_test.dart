@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -83,7 +82,7 @@ void main() {
     });
   }
 
-  testWidgets('a desktop form fills the window with its body centred and closes by its button or Esc; a phone sheet by the barrier', (t) async {
+  testWidgets('the side panel keeps its width and closes by its button or the barrier; a phone sheet by the barrier', (t) async {
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     late BuildContext ctx;
@@ -99,16 +98,14 @@ void main() {
     }
 
     await open(1440);
-    final sheet = t.getRect(find.ancestor(of: find.text('sheet body'), matching: find.byType(Material)).first);
-    expect(sheet, const Rect.fromLTWH(0, 0, 1440, 900));
-    final body = t.getRect(find.text('sheet body'));
-    expect(body.center.dx, 720);
+    final panel = t.getRect(find.ancestor(of: find.text('sheet body'), matching: find.byType(Material)).first);
+    expect((panel.width, panel.right, panel.height), (520.0, 1440.0, 900.0));
     await t.tap(find.byTooltip('Close'));
     await t.pumpAndSettle();
     expect(find.text('sheet body'), findsNothing);
 
     await open(1440);
-    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.tapAt(const Offset(100, 450));
     await t.pumpAndSettle();
     expect(find.text('sheet body'), findsNothing);
 
@@ -117,5 +114,32 @@ void main() {
     await t.tapAt(const Offset(195, 50));
     await t.pumpAndSettle();
     expect(find.text('sheet body'), findsNothing);
+  });
+
+  testWidgets('a full-screen sheet fills the desktop window with its body centred; a phone still gets the bottom sheet', (t) async {
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    late BuildContext ctx;
+    Future<void> open(double width) async {
+      t.view.physicalSize = Size(width, 900);
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(_app(Builder(builder: (c) {
+        ctx = c;
+        return const SizedBox();
+      })));
+      showAppSheet<void>(context: ctx, fullScreen: true, builder: (_) => const SizedBox(height: 200, child: Text('sheet body')));
+      await t.pumpAndSettle();
+    }
+
+    await open(1440);
+    final sheet = t.getRect(find.ancestor(of: find.text('sheet body'), matching: find.byType(Material)).first);
+    expect(sheet, const Rect.fromLTWH(0, 0, 1440, 900));
+    expect(t.getRect(find.text('sheet body')).center.dx, 720);
+    await t.tap(find.byTooltip('Close'));
+    await t.pumpAndSettle();
+    expect(find.text('sheet body'), findsNothing);
+
+    await open(390);
+    expect(t.getRect(find.byType(BottomSheet)).bottom, 900);
   });
 }

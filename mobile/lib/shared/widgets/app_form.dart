@@ -514,7 +514,7 @@ class FormDateField extends StatelessWidget {
   }
 }
 
-/// The body of a form that opens in a sheet (a bottom sheet on a phone, full screen on a computer): a header with
+/// The body of a form that opens in a sheet (a bottom sheet on a phone, a side panel on a computer): a header with
 /// the title and what the sheet is for, a rule, then the fields. Used by every `showAppSheet` form so they look
 /// like one product; fields inside should use [FormFieldBox] (label above) like the full-page forms.
 class AppSheetFrame extends StatelessWidget {
@@ -546,7 +546,7 @@ class AppSheetFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final desktop = isDesktopLayout(context);
     final header = Padding(
-      // On a computer the sheet's close button sits at the right.
+      // On a computer the panel's close button sits at the right.
       padding: EdgeInsets.fromLTRB(desktop ? 28 : 20, desktop ? 24 : 6, desktop ? 64 : 20, 16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(context.tr(title),

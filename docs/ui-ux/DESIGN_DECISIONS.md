@@ -460,14 +460,13 @@ and 6 was added (an addition, not an assertion change).
 - Affects: `bank_reconciliation_statement_screen.dart`, `bank_reconciliation_api.dart`, `translations.dart`,
   `bank_reconciliation_statement_test.dart`; backend `bank_reconciliation_reports.py`, `accounts.py` (report route).
 
-## DD-037 — Desktop forms open full screen (APPROVED 2026-12-20; implemented, awaiting CI)
+## DD-037 — Full-screen sheets on desktop, Bank Reconciliation only (APPROVED 2026-12-20, revised the same day)
 
-- **What:** on desktop widths every sheet opened with `showAppSheet` (about 106 forms, pickers and detail sheets) fills
-  the window instead of sliding in as a 520 px right-hand panel. The body is centred at a maximum of 1,100 px
-  (`desktopFormMaxWidth`), the Close button stays top-right, Esc closes it, and it fades and slides up slightly as it opens.
-- **Why:** the user said the side-panel forms did not look proper and asked for them full screen.
-- **Alternatives considered:** a wider panel with a full-screen button (offered; the user chose "Always full screen").
-- **Approved by:** user, 2026-12-20 ("Always full screen", for all side panels/forms).
-- Phones are unchanged (bottom sheet). `panelWidth` is still accepted but ignored. Clicking outside no longer applies
-  because nothing is outside the sheet. Existing components and tokens only (`AppTheme.cardBg`, `AppSheetFrame`).
-- Affects: `mobile/lib/core/layout/app_sheet.dart`, `mobile/test/shared_widgets_translate_test.dart`.
+- **What:** `showAppSheet(fullScreen: true)` opens the sheet over the whole window on desktop widths, its body centred at
+  up to 1,100 px (`desktopFormMaxWidth`), Close top-right, Esc closes. Only the Bank Reconciliation screen uses it (report
+  view, opening uncleared items, match a bank row). Every other form keeps the 520 px side panel; phones keep the bottom sheet.
+- **Why:** the user asked for full-screen forms ("Always full screen", #424), then narrowed it: "only Bank Reconcile form
+  should be in full mode". Those sheets hold wide tables that the side panel cramped.
+- **Alternatives considered:** every form full screen (shipped in #424, reversed); wider panel with a full-screen button.
+- **Approved by:** user, 2026-12-20.
+- Affects: `app_sheet.dart`, `bank_reconciliation_statement_screen.dart`, `shared_widgets_translate_test.dart`.
