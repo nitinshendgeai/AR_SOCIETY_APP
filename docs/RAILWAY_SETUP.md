@@ -57,3 +57,9 @@ The Accounts Agent analyses vouchers in a **separate process**. The web service 
 4. Useful one-offs: `python -m app.modules.accounts_agent.worker --once` (drain the queue and exit) and `--scan` (run the due compliance scans).
 5. Optional, off by default: `ACCOUNTS_AGENT_AUTO_CORRECTION=true` **on the worker service** allows the agent's controlled automatic correction, and only for
    societies the platform administrator has switched on. See `docs/ACCOUNTS_AGENT_AUTO_CORRECTION.md`.
+
+## Accounts Agent AI assistant (optional, API service only)
+
+Off unless **both** are set on the **web/API service** (not needed on the worker, never in Flutter or any public build config):
+`ACCOUNTS_AGENT_AI_ENABLED=true` and `OPENAI_API_KEY=<secret>`. `OPENAI_MODEL` (default `gpt-5.4-mini`) and the timeout/limit variables are listed in
+`docs/ACCOUNTS_AGENT_ASSISTANT.md`. Check `GET /api/v1/accounts-agent/chat/status` while signed in. Monitoring, findings and alerts work without it.

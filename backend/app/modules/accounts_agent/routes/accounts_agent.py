@@ -135,6 +135,9 @@ def run_learning(society_id: Optional[UUID] = None, db: Session = Depends(get_db
     sid = _sid(user, society_id)
     try:
         run = learning.learn_society(db, sid, triggered_by=user.id)
+        # The informational alert joins the SAME transaction as the run (like the worker's first run), recorded first, so
+        # whatever is committed (even the "keep the run" commit below) carries both or neither. `_send` never raises.
+        notify.notify_learning_complete(db, sid, run, commit=False)
         audit.record(db, sid, "learning_completed", "learning_run", run.id, user.id,
                      {"vouchers": run.voucher_count, "confidence": run.confidence_label})
         db.commit()
@@ -145,7 +148,7 @@ def run_learning(society_id: Optional[UUID] = None, db: Session = Depends(get_db
             db.rollback()
         raise HTTPException(500, "Learning could not be completed; see the learning history.")
     try:
-        notify.notify_learning_complete(db, sid, run)
+        notify.deliver_pending(db)            # best effort, after the commit; the worker delivers it otherwise
     except Exception:  # noqa: BLE001
         db.rollback()
     return queries.run_dict(run)

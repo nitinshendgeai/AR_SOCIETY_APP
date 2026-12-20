@@ -101,6 +101,8 @@ import 'package:ar_society_app/features/accounts_agent/presentation/screens/agen
 import 'package:ar_society_app/features/accounts_agent/presentation/screens/agent_findings_screen.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/screens/agent_learning_screen.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/screens/agent_ask_screen.dart';
+import 'package:ar_society_app/features/accounts_agent/presentation/screens/agent_chat_list_screen.dart';
+import 'package:ar_society_app/features/accounts_agent/presentation/screens/agent_chat_screen.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/screens/agent_entry_draft_screen.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/screens/agent_notice_draft_screen.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/screens/compliance_hub_screen.dart';
@@ -320,6 +322,8 @@ class AppRoutes {
   static const accountsAgentStatutory    = '/accounts-agent/statutory';
   static const accountsAgentRecovery     = '/accounts-agent/recovery';
   static const accountsAgentAsk          = '/accounts-agent/ask';
+  static const accountsAgentChat         = '/accounts-agent/chat';
+  static const accountsAgentChatOne      = '/accounts-agent/chat/:id';
   static const accountsAgentEntryDraft   = '/accounts-agent/draft-entry';
   static const accountsAgentNotices      = '/accounts-agent/notices';
   static const accountsVoucherNew = '/accounts/vouchers/new';
@@ -1063,6 +1067,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             (AppRoutes.accountsAgentStatutory, (_) => const StatutoryCalendarScreen()),
             (AppRoutes.accountsAgentRecovery, (_) => const RecoveryScreen()),
             (AppRoutes.accountsAgentAsk, (_) => const AgentAskScreen()),
+            (AppRoutes.accountsAgentChat, (_) => const AgentChatListScreen()),
+            (AppRoutes.accountsAgentChatOne, (s) => AgentChatScreen(key: ValueKey('chat/${s.pathParameters['id']}'), conversationId: s.pathParameters['id']!)),
             (AppRoutes.accountsAgentEntryDraft, (_) => const AgentEntryDraftScreen()),
             (AppRoutes.accountsAgentNotices, (_) => const AgentNoticeDraftScreen()),
             (AppRoutes.accountsVoucherNew, (s) {

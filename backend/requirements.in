@@ -41,3 +41,5 @@ openpyxl
 pdfminer.six
 # Claude API: optional bye-law answers and entry drafting in the Accounts Agent (off unless ANTHROPIC_API_KEY is set)
 anthropic>=2.13,<3
+# OpenAI API: the Accounts Agent's conversational assistant (off unless ACCOUNTS_AGENT_AI_ENABLED and OPENAI_API_KEY are set)
+openai>=3,<4

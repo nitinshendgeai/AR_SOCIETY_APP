@@ -2,6 +2,14 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-20 (OpenAI conversational assistant — Prompt 6)
+
+### feat: a read-only, source-citing assistant for the Accounts Agent
+- Backend: `chat/` (OpenAI Responses client with bounded transient retries, ten read-only functions over existing services, conversation service), `routes/chat.py` (`/accounts-agent/chat/*`), tables `accounts_agent_chat_conversations/_messages` (migration `e8a0c2d4f6b5`), settings `ACCOUNTS_AGENT_AI_ENABLED`, `OPENAI_*`, `CHAT_*`; `openai>=3,<4` added to the hash-pinned locks. Off by default; the deterministic agent never depends on it. Plan entitlement and token budget reuse `assist/entitlement` and `token_guard`.
+- Flutter: Assistant conversation list and chat screens (citations, finding/proposal links, retry, unavailable state) under Accounts Agent.
+- Fix (Prompt 4A carry-forward): manual **Run Learning** now records its informational alert in the same transaction as the run.
+- Unchanged: accounting/posting, maker-checker, auto-correction allowlist, notification routing and outbox, knowledge approval, Anthropic features. See `docs/ACCOUNTS_AGENT_ASSISTANT.md`.
+
 ## 2026-12-20 (Approved Markdown knowledge base — Prompt 5)
 
 ### feat: the Accounts Agent can retrieve approved reference material, with citations

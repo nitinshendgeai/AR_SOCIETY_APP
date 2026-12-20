@@ -170,3 +170,10 @@ A read-only retrieval layer over approved Markdown documents of the Legal Librar
 (`accounts_agent_knowledge_documents/_chunks/_events`), an indexer driven by `legal/documents.verify`, and
 `knowledge/retrieval.search` (society-scoped in SQL, citations, "no supporting reference" when unsupported). It never posts,
 approves or edits anything and makes no AI call. Details: `docs/ACCOUNTS_AGENT_KNOWLEDGE_BASE.md`.
+
+
+## 13. Conversational assistant (Prompt 6)
+
+An OpenAI-backed explainer over the deterministic agent: `chat/` package, `/accounts-agent/chat/*`, owner-only conversations, ten read-only
+functions, server-made citations, no write path. Optional and isolated (nothing outside `chat/` and its route imports it). Details, configuration,
+Railway steps and limits: `docs/ACCOUNTS_AGENT_ASSISTANT.md`.

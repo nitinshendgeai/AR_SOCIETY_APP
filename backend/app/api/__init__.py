@@ -48,6 +48,7 @@ from app.modules.accounts_agent.routes.accounts_agent import router as accounts_
 from app.modules.accounts_agent.routes.legal import router as accounts_agent_legal_router
 from app.modules.accounts_agent.routes.assist import router as accounts_agent_assist_router
 from app.modules.accounts_agent.routes.contracts import router as accounts_agent_contracts_router
+from app.modules.accounts_agent.routes.chat import router as accounts_agent_chat_router
 
 api_router = APIRouter()
 api_router.include_router(auth.router)
@@ -104,3 +105,4 @@ api_router.include_router(accounts_agent_router)
 api_router.include_router(accounts_agent_legal_router)
 api_router.include_router(accounts_agent_assist_router)
 api_router.include_router(accounts_agent_contracts_router)
+api_router.include_router(accounts_agent_chat_router)
