@@ -4,13 +4,20 @@ import 'package:ar_society_app/core/layout/app_shell.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 
 /// Opens a form/detail sheet the way the current screen size expects:
-/// a bottom sheet on phones, and on desktop widths a full-height side panel
-/// sliding in from the right (the web ERP pattern for create/edit forms —
-/// the list stays visible behind it, Esc or a click outside closes it).
+/// a bottom sheet on phones, and on desktop widths a full-screen form
+/// (DD-037): the sheet fills the window, its body is centred at a readable
+/// width ([desktopFormMaxWidth]) and the Close button sits top-right.
+/// Esc or the Close button closes it.
 ///
 /// Drop-in for `showModalBottomSheet(isScrollControlled: true,
 /// backgroundColor: Colors.transparent, ...)`: the same [builder] is used
 /// in both cases and `Navigator.pop(context, result)` returns [T] either way.
+///
+/// [panelWidth] is kept so older call sites still compile; desktop forms
+/// are always full screen now, so it is ignored.
+/// The widest a desktop form body grows to inside its full-screen sheet.
+const double desktopFormMaxWidth = 1100;
+
 Future<T?> showAppSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -35,27 +42,32 @@ Future<T?> showAppSheet<T>({
     barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
     barrierColor: AppTheme.scrim,
     transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (ctx, _, __) => Align(
-      alignment: Alignment.centerRight,
-      child: SizedBox(
-        width: panelWidth,
-        height: double.infinity,
-        child: Material(
-          color: AppTheme.cardBg,
-          elevation: 16,
-          shadowColor: AppTheme.overlayShadow.first.color,
+    pageBuilder: (ctx, _, __) => SizedBox.expand(
+      child: Material(
+        color: AppTheme.cardBg,
+        child: SafeArea(
           child: Stack(children: [
             // The sheet bodies size themselves to their content and pin to
-            // the bottom on phones; in a panel they read top-down.
+            // the bottom on phones; full screen they read top-down, centred
+            // at a width a form can still be scanned at.
             Positioned.fill(
-              child: Align(alignment: Alignment.topCenter, child: Builder(builder: builder)),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Align(
+                  alignment: Alignment.topCenter,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: desktopFormMaxWidth),
+                    child: Builder(builder: builder),
+                  ),
+                ),
+              ),
             ),
             Positioned(
-              top: 10,
-              right: 10,
+              top: 12,
+              right: 12,
               child: IconButton(
                 tooltip: ctx.tr('Close'),
-                icon: const Icon(Icons.close_rounded, size: 20),
+                icon: const Icon(Icons.close_rounded, size: 22),
                 onPressed: () => Navigator.of(ctx).maybePop(),
               ),
             ),
@@ -63,10 +75,15 @@ Future<T?> showAppSheet<T>({
         ),
       ),
     ),
-    transitionBuilder: (_, animation, __, child) => SlideTransition(
-      position: Tween(begin: const Offset(1, 0), end: Offset.zero)
-          .animate(CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
-      child: child,
-    ),
+    transitionBuilder: (_, animation, __, child) {
+      final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+      return FadeTransition(
+        opacity: curved,
+        child: SlideTransition(
+          position: Tween(begin: const Offset(0, 0.03), end: Offset.zero).animate(curved),
+          child: child,
+        ),
+      );
+    },
   );
 }

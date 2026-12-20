@@ -2,6 +2,15 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-20 (Desktop forms open full screen)
+
+### feat: every form and detail sheet opens full screen on a computer
+
+- On desktop widths (1024 px and up) the forms that used to slide in as a 520 px side panel (add/edit forms, pickers,
+  detail sheets, everything opened through `showAppSheet`) now fill the window. The form is centred at up to 1,100 px
+  so fields stay readable; the Close button is top-right, and Esc also closes it.
+- Phones and the field APK keep the bottom sheet. No form code changed: the one shared opener (`app_sheet.dart`) does it.
+
 ## 2026-12-19 (Receipts Register: Wing, Flat No., Name, Amount, Cheque / UTR No., Date)
 
 ### feat: the receipts register in the treasurer's columns
