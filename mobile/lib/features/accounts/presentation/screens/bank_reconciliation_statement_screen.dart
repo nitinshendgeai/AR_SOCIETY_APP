@@ -721,6 +721,7 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
         subtitle: Text(hint, style: const TextStyle(fontSize: 12)),
         onTap: () => showAppSheet(
             context: context,
+            fullScreen: true,
             builder: (_) => _ReportSheet(
                 load: () => api.report(societyId, kind, accountId: accountId, asOn: asOn),
                 pdf: () => api.reportFile(societyId, kind, 'pdf', accountId: accountId, asOn: asOn),
@@ -753,7 +754,7 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
   Future<void> _openOpeningItems(String societyId) async {
     final accountId = _accountId;
     if (accountId == null) return;
-    await showAppSheet(context: context, builder: (_) => _OpeningItemsSheet(societyId: societyId, accountId: accountId));
+    await showAppSheet(context: context, fullScreen: true, builder: (_) => _OpeningItemsSheet(societyId: societyId, accountId: accountId));
     if (mounted) _refresh(societyId);
   }
 
@@ -761,6 +762,7 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
     if (row.isUnmatched) {
       await showAppSheet(
         context: context,
+        fullScreen: true,
         builder: (_) => _RowSheet(societyId: societyId, row: row, onChanged: () => _refresh(societyId)),
       );
       return;
