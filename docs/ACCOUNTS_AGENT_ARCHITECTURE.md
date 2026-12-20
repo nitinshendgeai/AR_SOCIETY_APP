@@ -162,3 +162,11 @@ auto-prepared; a finding that already had any proposal (even a rejected one) is 
 (`accounts_agent_settings.auto_prepare_corrections`). Approval is unchanged: one authorised person, explicit confirmation, fingerprint
 check, closed-year locks, audit log.
 
+
+
+## 12. Approved knowledge base (Prompt 5)
+
+A read-only retrieval layer over approved Markdown documents of the Legal Library: derived index tables
+(`accounts_agent_knowledge_documents/_chunks/_events`), an indexer driven by `legal/documents.verify`, and
+`knowledge/retrieval.search` (society-scoped in SQL, citations, "no supporting reference" when unsupported). It never posts,
+approves or edits anything and makes no AI call. Details: `docs/ACCOUNTS_AGENT_KNOWLEDGE_BASE.md`.

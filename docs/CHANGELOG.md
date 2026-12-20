@@ -2,6 +2,13 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-20 (Approved Markdown knowledge base — Prompt 5)
+
+### feat: the Accounts Agent can retrieve approved reference material, with citations
+- Reuses the Legal Library for upload, approval, versions and isolation; adds `.md` uploads, five knowledge categories (new document types `SOCIETY_POLICY`, `ACCOUNTING_GUIDANCE`, `COMPLIANCE_REFERENCE`, `AGENT_OPERATIONAL_DOC`), a sanitising heading-aware chunker, an indexer that follows approval, and `POST /accounts-agent/knowledge/search`. Migration `d7f9b1c3e5a4` (three new tables; Legal Library rows untouched).
+- Only approved, in-effect, non-superseded documents are returned; society isolation and approval are enforced in the SQL; prompt-injection-like passages are quarantined; nothing is executed. No answer when no approved source supports the question; clause numbers are never invented. No accounting, notification, auto-correction or maker-checker change; no AI call. See `docs/ACCOUNTS_AGENT_KNOWLEDGE_BASE.md`.
+- New: `GET /knowledge/documents`, `POST /knowledge/documents/{id}/reindex`, `POST /knowledge/supersede`, `POST /legal/jurisdiction-documents/{id}/verify` (platform admin).
+
 ## 2026-12-19 (Durable notification outbox — Prompt 4A, corrects Prompt 4)
 
 ### fix: Accounts Agent alerts are no longer lost if the process dies
