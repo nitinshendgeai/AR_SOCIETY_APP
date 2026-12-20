@@ -459,3 +459,15 @@ and 6 was added (an addition, not an assertion change).
 - Hindi and Marathi drafts for the main labels; the rest of the screen's text was already English-only and stays so for now.
 - Affects: `bank_reconciliation_statement_screen.dart`, `bank_reconciliation_api.dart`, `translations.dart`,
   `bank_reconciliation_statement_test.dart`; backend `bank_reconciliation_reports.py`, `accounts.py` (report route).
+
+## DD-037 — Desktop forms open full screen (APPROVED 2026-12-20; implemented, awaiting CI)
+
+- **What:** on desktop widths every sheet opened with `showAppSheet` (about 106 forms, pickers and detail sheets) fills
+  the window instead of sliding in as a 520 px right-hand panel. The body is centred at a maximum of 1,100 px
+  (`desktopFormMaxWidth`), the Close button stays top-right, Esc closes it, and it fades and slides up slightly as it opens.
+- **Why:** the user said the side-panel forms did not look proper and asked for them full screen.
+- **Alternatives considered:** a wider panel with a full-screen button (offered; the user chose "Always full screen").
+- **Approved by:** user, 2026-12-20 ("Always full screen", for all side panels/forms).
+- Phones are unchanged (bottom sheet). `panelWidth` is still accepted but ignored. Clicking outside no longer applies
+  because nothing is outside the sheet. Existing components and tokens only (`AppTheme.cardBg`, `AppSheetFrame`).
+- Affects: `mobile/lib/core/layout/app_sheet.dart`, `mobile/test/shared_widgets_translate_test.dart`.
