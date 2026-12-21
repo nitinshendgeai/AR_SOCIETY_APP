@@ -47,9 +47,6 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
   Map<String, String> _answers = {};
   EntryDraftResult? _result;
   bool _busy = false;
-  /// Fields the agent filled in from the description and the person has not touched since: a new reading may replace
-  /// them, but whatever the person typed or picked is never overwritten.
-  final Set<String> _auto = {};
 
   @override
   void dispose() {
@@ -81,50 +78,12 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
     try {
       final r = await ref.read(assistApiProvider).draftEntry(payload);
       if (!mounted) return;
-      setState(() {
-        _result = r;
-        if (!r.saved) _applyReading(r);
-      });
+      setState(() => _result = r);
       if (r.saved) AppToast.success(context, '${r.voucherNumber} saved — waiting for approval');
     } catch (e) {
       if (mounted) showErrorToast(context, e);
     } finally {
       if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  /// Fill the form's own fields from what the agent read (amount, date, reference, bank / cash, vendor). The person can
-  /// change every one of them; the ledger stays "chosen by the agent" until the person picks one.
-  void _applyReading(EntryDraftResult r) {
-    final f = r.reading;
-    if (f == null) return;
-    bool free(String key, bool empty) => empty || _auto.contains(key);
-    final amount = f.text('amount');
-    if (amount != null && free('amount', _amount.text.trim().isEmpty)) {
-      _amount.text = amount;
-      _auto.add('amount');
-    }
-    final reference = f.text('reference');
-    if (reference != null && free('reference', _reference.text.trim().isEmpty)) {
-      _reference.text = reference;
-      _auto.add('reference');
-    }
-    final date = DateTime.tryParse(f.text('voucher_date') ?? '');
-    if (date != null && !date.isAfter(DateTime.now()) && free('date', _date == null)) {
-      _date = date;
-      _auto.add('date');
-    }
-    final money = f.text('money_account');
-    if ((money == 'bank' || money == 'cash') && free('money', false)) {
-      _money = money!;
-      _auto.add('money');
-    }
-    final vendorId = f.refId('vendor');
-    final sid = ref.read(currentUserProvider)?.societyId;
-    final known = sid == null ? false : (ref.read(_vendorsProvider(sid)).valueOrNull?.any((v) => v.id == vendorId) ?? false);
-    if (vendorId != null && known && _type != 'receipt' && free('vendor', _vendorId == null)) {
-      _vendorId = vendorId;
-      _auto.add('vendor');
     }
   }
 
@@ -222,16 +181,13 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
             ],
             const SizedBox(height: 12),
             Wrap(spacing: 12, runSpacing: 12, children: [
-              SizedBox(width: 220, child: TextField(controller: _amount, onChanged: (_) => _auto.remove('amount'), keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount (₹)'))),
-              SizedBox(width: 220, child: TextField(controller: _reference, onChanged: (_) => _auto.remove('reference'), decoration: const InputDecoration(labelText: 'Bill / cheque / UPI reference'))),
+              SizedBox(width: 220, child: TextField(controller: _amount, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Amount (₹)'))),
+              SizedBox(width: 220, child: TextField(controller: _reference, decoration: const InputDecoration(labelText: 'Bill / cheque / UPI reference'))),
               OutlinedButton.icon(
                 onPressed: () async {
                   final now = DateTime.now();
                   final d = await showDatePicker(context: context, initialDate: _date ?? now, firstDate: DateTime(now.year - 2), lastDate: now);
-                  if (d != null) {
-                    _auto.remove('date');
-                    setState(() => _date = d);
-                  }
+                  if (d != null) setState(() => _date = d);
                 },
                 icon: const Icon(Icons.event_outlined, size: 18),
                 label: Text(_date == null ? 'Date: today' : 'Date: ${day(_date!)}'),
@@ -239,10 +195,7 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
               SegmentedButton<String>(
                 segments: const [ButtonSegment(value: 'bank', label: Text('Bank')), ButtonSegment(value: 'cash', label: Text('Cash'))],
                 selected: {_money},
-                onSelectionChanged: (s) => setState(() {
-                  _money = s.first;
-                  _auto.remove('money');
-                }),
+                onSelectionChanged: (s) => setState(() => _money = s.first),
               ),
             ]),
             const SizedBox(height: 12),
@@ -250,21 +203,15 @@ class _AgentEntryDraftScreenState extends ConsumerState<AgentEntryDraftScreen> {
               vendors.when(
                 loading: () => const LinearProgressIndicator(),
                 error: (_, __) => const SizedBox.shrink(),
-                data: (vs) => KeyedSubtree(
-                  key: ValueKey('vendor-$_vendorId'),                // shows a vendor the agent filled in
-                  child: DropdownButtonFormField<String?>(
-                    initialValue: vs.any((v) => v.id == _vendorId) ? _vendorId : null,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Vendor (optional)'),
-                    items: [
-                      const DropdownMenuItem<String?>(value: null, child: Text('No vendor')),
-                      for (final v in vs) DropdownMenuItem<String?>(value: v.id, child: Text(v.companyName, overflow: TextOverflow.ellipsis)),
-                    ],
-                    onChanged: (v) => setState(() {
-                      _vendorId = v;
-                      _auto.remove('vendor');
-                    }),
-                  ),
+                data: (vs) => DropdownButtonFormField<String?>(
+                  initialValue: _vendorId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Vendor (optional)'),
+                  items: [
+                    const DropdownMenuItem<String?>(value: null, child: Text('No vendor')),
+                    for (final v in vs) DropdownMenuItem<String?>(value: v.id, child: Text(v.companyName, overflow: TextOverflow.ellipsis)),
+                  ],
+                  onChanged: (v) => setState(() => _vendorId = v),
                 ),
               ),
             const SizedBox(height: 12),

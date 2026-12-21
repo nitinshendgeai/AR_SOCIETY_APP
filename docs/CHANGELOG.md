@@ -9,7 +9,7 @@ Format: `[YYYY-MM-DD] type: description`
 - Reads "20 December" style dates; a description's words ("Received … rent") decide the direction before a ledger name that merely shares a word.
 - Learning: new `narration_ledger` pattern in the existing learning run (approved, person-entered, single-ledger payments and receipts only; rejected / cancelled / reversed / app-posted vouchers are never examples).
 - New table `accounts_agent_entry_drafts` (migration `f1a3c5e7b9d2`) and `GET /accounts-agent/entries/draft-record/{voucher_id}`: what the agent read, recommended and warned about, for the approver. Information only.
-- Flutter: the draft screen fills its own fields from the reading (all editable), shows the ledger recommendation, totals and warnings, and disables Save unless balanced; the Approvals screen shows the agent's panel.
+- Flutter: the draft screen shows the ledger recommendation, totals and warnings, and disables Save unless balanced; the Approvals screen shows the agent's panel.
 - Not changed: posting engine, maker-checker, approval, billing / vendor hand-offs. GST is never computed; no ledger is ever created.
 
 ## 2026-12-20 (OpenAI conversational assistant — Prompt 6)
