@@ -15,16 +15,21 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import require_admin_committee, require_manager_above, require_platform_admin
+from app.core.dependencies import (
+    _user_has_permission, require_admin_committee, require_manager_above, require_platform_admin,
+)
 from app.core.tenant_scope import resolve_create_society_id
 from app.db.session import get_db
 from app.models.user import User
 from app.modules.accounts.models.accounts import Account
 from app.modules.accounts_agent.legal import assistant, calendar as cal, compliance, documents, recovery, registry, sections
+from app.modules.accounts_agent.knowledge import categories as knowledge_categories
+from app.modules.accounts_agent.knowledge import indexer as knowledge_indexer
+from app.modules.accounts_agent.knowledge import retrieval as knowledge_retrieval
 from app.modules.accounts_agent.legal import resolutions as res_svc
 from app.modules.accounts_agent.legal.models import (
-    OPEN_REVIEW_STATUSES, SOURCE_LEVELS, VERIFIED, BudgetLine, ComplianceItem, LegalClause, LegalDocument,
-    LegalProfile, LegalReview, LegalRule, SocietyResolution,
+    OPEN_REVIEW_STATUSES, SOURCE_LEVELS, VERIFIED, BudgetLine, ComplianceItem, KnowledgeDocument, LegalClause,
+    LegalDocument, LegalProfile, LegalReview, LegalRule, SocietyResolution,
 )
 from app.modules.accounts_agent.models.agent import OPEN_FINDING_STATUSES, UNIFIED_CLASS, AgentFinding, AgentProposal
 from app.modules.accounts_agent.services import audit, notify
@@ -336,6 +341,101 @@ def verify_document(doc_id: UUID, data: DocVerifyIn, society_id: Optional[UUID] 
     return documents.document_dict(d)
 
 
+@router.post("/legal/jurisdiction-documents/{doc_id}/verify")
+def verify_jurisdiction_document(doc_id: UUID, data: DocVerifyIn, db: Session = Depends(get_db),
+                                 user: User = Depends(require_platform_admin)):
+    """Global (Maharashtra-wide) law and reference material is approved by a platform administrator only."""
+    d = db.get(LegalDocument, doc_id)
+    if d is None or d.society_id is not None:
+        raise HTTPException(404, "Document not found")
+    documents.verify(db, d, user, **data.model_dump())
+    db.commit()
+    return documents.document_dict(d)
+
+
+# ── Knowledge base (approved Markdown reference material) ─────────────────────────────────────────────────────────
+# Approval stays in the Legal Library above; these routes only search what is approved and manage its index.
+
+class KnowledgeSearchIn(BaseModel):
+    query: str = Field(..., min_length=2, max_length=500)
+    categories: Optional[List[str]] = Field(None, max_length=5)
+    limit: int = Field(5, ge=1, le=10)
+
+
+class SupersedeIn(BaseModel):
+    old_document_id: UUID
+    replacement_document_id: UUID
+    note: Optional[str] = Field(None, max_length=200)
+
+
+def _knowledge_doc(db: Session, user: User, doc_id: UUID, society_id: Optional[UUID]) -> LegalDocument:
+    """A knowledge document the caller may manage: a society's own (committee), or a global one (platform admin)."""
+    d = db.get(LegalDocument, doc_id)
+    if d is not None and d.society_id is None:
+        if not user.is_superadmin:
+            raise HTTPException(403, "Global reference material is managed by a platform administrator")
+        return d
+    return _visible_doc(db, _sid(user, society_id), doc_id)
+
+
+@router.post("/knowledge/search")
+def knowledge_search(data: KnowledgeSearchIn, society_id: Optional[UUID] = None, db: Session = Depends(get_db),
+                     user: User = Depends(require_manager_above)):
+    """Approved passages for this society (its own approved documents + global Maharashtra references), with sources."""
+    sid = _sid(user, society_id)
+    try:
+        out = knowledge_retrieval.search(
+            db, society_id=sid, query=data.query, categories=data.categories, limit=data.limit, actor_id=user.id,
+            allow_internal=_user_has_permission(user, "admin_committee") or bool(user.is_superadmin))
+    except knowledge_retrieval.KnowledgeAccessError as exc:
+        raise HTTPException(403, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    db.commit()
+    return out
+
+
+@router.get("/knowledge/documents")
+def knowledge_documents(society_id: Optional[UUID] = None, db: Session = Depends(get_db),
+                        user: User = Depends(require_manager_above)):
+    sid = _sid(user, society_id)
+    internal = _user_has_permission(user, "admin_committee") or bool(user.is_superadmin)
+    rows = (db.query(LegalDocument, KnowledgeDocument)
+            .outerjoin(KnowledgeDocument, KnowledgeDocument.document_id == LegalDocument.id)
+            .filter((LegalDocument.society_id == sid) | LegalDocument.society_id.is_(None))
+            .order_by(LegalDocument.created_at.desc()).limit(500).all())
+    out = []
+    for d, kd in rows:
+        if not knowledge_indexer.is_knowledge_document(d):
+            continue
+        if knowledge_categories.category_of(d.document_type) in knowledge_categories.INTERNAL_CATEGORIES and not internal:
+            continue
+        out.append({**documents.document_dict(d), "category": knowledge_categories.category_of(d.document_type),
+                    "index": knowledge_indexer.index_dict(kd)})
+    return out
+
+
+@router.post("/knowledge/documents/{doc_id}/reindex")
+def knowledge_reindex(doc_id: UUID, society_id: Optional[UUID] = None, db: Session = Depends(get_db),
+                      user: User = Depends(require_admin_committee)):
+    d = _knowledge_doc(db, user, doc_id, society_id)
+    if not knowledge_indexer.is_knowledge_document(d):
+        raise HTTPException(422, "Only Markdown knowledge documents are indexed")
+    res = knowledge_indexer.sync(db, d, user.id, force=True, why="manual_reindex")
+    db.commit()
+    return res
+
+
+@router.post("/knowledge/supersede")
+def knowledge_supersede(data: SupersedeIn, society_id: Optional[UUID] = None, db: Session = Depends(get_db),
+                        user: User = Depends(require_admin_committee)):
+    old = _knowledge_doc(db, user, data.old_document_id, society_id)
+    new = _knowledge_doc(db, user, data.replacement_document_id, society_id)
+    res = knowledge_indexer.supersede(db, old, new, user.id, note=data.note or "")
+    db.commit()
+    return res
+
+
 # ── Rule registry ──────────────────────────────────────────────────────────────────────────────────────────────────
 
 def _visible_rule(db: Session, sid: UUID, rule_id: UUID) -> LegalRule:
@@ -608,13 +708,14 @@ def scan(society_id: Optional[UUID] = None, db: Session = Depends(get_db), user:
     sid = _sid(user, society_id)
     out = compliance.run_scan(db, sid, actor_id=user.id)
     created = out.pop("_created")
-    db.commit()
-    try:
+    try:                                                    # the alerts join the scan's transaction (durable jobs)
         if out.get("status") == "partial":
-            notify.notify_scan_incomplete(db, sid, out["failed_checks"])
-        notify.notify_findings(db, sid, created)
+            notify.notify_scan_incomplete(db, sid, out["failed_checks"], commit=False)
+        notify.notify_findings(db, sid, created, commit=False)
     except Exception:  # noqa: BLE001 — a notification failure never undoes the scan
-        db.rollback()
+        pass
+    db.commit()
+    notify.deliver_pending(db)                              # best effort; the worker delivers whatever does not go out now
     return out
 
 

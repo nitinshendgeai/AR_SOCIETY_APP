@@ -71,6 +71,11 @@ DOCUMENT_TYPES = {
     "LEGAL_OPINION": ("G", "society"),
     "AUDIT_REPORT": ("G", "society"),
     "MODEL_BYELAWS": ("H", "jurisdiction"),
+    # Knowledge-base reference material (Markdown). A category is derived from the type (see knowledge/categories.py).
+    "SOCIETY_POLICY": ("G", "society"),
+    "ACCOUNTING_GUIDANCE": ("G", "either"),
+    "COMPLIANCE_REFERENCE": ("G", "either"),
+    "AGENT_OPERATIONAL_DOC": ("G", "jurisdiction"),
     "OTHER": ("G", "society"),
 }
 
@@ -370,3 +375,67 @@ class ContractReview(Base, TimestampMixin):
     summary            = Column(JSON, nullable=True)
     ai_used            = Column(Boolean, nullable=False, default=False)
     ai_note            = Column(String(400), nullable=True)
+
+
+class KnowledgeDocument(Base, TimestampMixin):
+    """The knowledge index's record of one Legal Library document: which version of the text is indexed, its hash, and
+    whether it is `active` in retrieval. The approval itself stays on the LegalDocument (status / verification_status):
+    this row never approves anything. History is kept: a retired row stays, with when and why."""
+    __tablename__ = "accounts_agent_knowledge_documents"
+    __table_args__ = (UniqueConstraint("document_id", name="uq_agent_knowledge_document"),
+                      Index("ix_agent_knowledge_docs_scope", "society_id", "category", "state"))
+
+    document_id     = Column(UUID(as_uuid=True), ForeignKey("accounts_agent_legal_documents.id", ondelete="CASCADE"),
+                             nullable=False)
+    society_id      = _soc(nullable=True)                         # NULL: global (jurisdiction) knowledge
+    jurisdiction    = Column(String(20), nullable=False, default=JURISDICTION_MH)
+    category        = Column(String(30), nullable=False)
+    doc_version     = Column(Integer, nullable=False, default=1)  # 1 for the first text, +1 for each replacement
+    replaces_document_id = Column(UUID(as_uuid=True), ForeignKey("accounts_agent_legal_documents.id",
+                                                                 ondelete="SET NULL"), nullable=True)
+    content_hash    = Column(String(64), nullable=False)          # SHA-256 of the sanitised text that was chunked
+    indexer_version = Column(Integer, nullable=False, default=1)
+    state           = Column(String(12), nullable=False, default="active")      # active | retired
+    chunk_count     = Column(Integer, nullable=False, default=0)
+    quarantined_count = Column(Integer, nullable=False, default=0)
+    indexed_at      = Column(DateTime, nullable=True)
+    retired_at      = Column(DateTime, nullable=True)
+    retired_reason  = Column(String(200), nullable=True)
+    indexed_by      = _user()
+
+
+class KnowledgeChunk(Base, TimestampMixin):
+    """One retrievable passage. Carries society_id / category / state itself so retrieval filters in the query."""
+    __tablename__ = "accounts_agent_knowledge_chunks"
+    __table_args__ = (Index("ix_agent_knowledge_chunks_scope", "society_id", "category", "active"),
+                      Index("ix_agent_knowledge_chunks_doc", "document_id", "active"))
+
+    document_id  = Column(UUID(as_uuid=True), ForeignKey("accounts_agent_legal_documents.id", ondelete="CASCADE"),
+                          nullable=False)
+    society_id   = _soc(nullable=True)
+    jurisdiction = Column(String(20), nullable=False, default=JURISDICTION_MH)
+    category     = Column(String(30), nullable=False)
+    doc_version  = Column(Integer, nullable=False, default=1)
+    ordinal      = Column(Integer, nullable=False)                 # position in the document
+    chunk_hash   = Column(String(64), nullable=False)
+    heading      = Column(String(300), nullable=True)
+    heading_path = Column(JSON, nullable=True)                     # ["Title", "Part", "Section"]
+    clause_ref   = Column(String(60), nullable=True)               # only when written in the heading / first line
+    start_line   = Column(Integer, nullable=True)
+    end_line     = Column(Integer, nullable=True)
+    text         = Column(Text, nullable=False)                    # sanitised: no HTML / scripts
+    suspicious   = Column(Boolean, nullable=False, default=False)  # looks like an instruction to the agent: quarantined
+    active       = Column(Boolean, nullable=False, default=True)
+
+
+class KnowledgeEvent(Base, TimestampMixin):
+    """Append-only history of knowledge actions, including global ones (which the per-society audit log cannot hold).
+    document_id is not a foreign key so the history survives a document's deletion. Never holds document text."""
+    __tablename__ = "accounts_agent_knowledge_events"
+    __table_args__ = (Index("ix_agent_knowledge_events_doc", "document_id", "created_at"),)
+
+    document_id = Column(UUID(as_uuid=True), nullable=True)
+    society_id  = Column(UUID(as_uuid=True), nullable=True, index=True)
+    actor_id    = Column(UUID(as_uuid=True), nullable=True)
+    action      = Column(String(40), nullable=False)
+    details     = Column(JSON, nullable=True)

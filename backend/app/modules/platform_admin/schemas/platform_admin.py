@@ -94,3 +94,7 @@ class SocietyAiOverride(BaseModel):
     # "plan": follow the society's plan; "on" / "off": switch AI on or off for this society whatever its plan.
     mode: str = Field(..., pattern="^(plan|on|off)$")
     tokens: Optional[int] = Field(None, ge=0, le=100_000_000)   # its own monthly allowance; None = the plan's
+
+
+class AutoCorrectionSwitch(BaseModel):
+    enabled: bool

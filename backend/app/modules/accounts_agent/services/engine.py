@@ -11,7 +11,7 @@ from app.modules.accounts.models.accounts import Voucher
 from app.modules.accounts_agent.models.agent import (
     SEVERITY_RANK, AgentEvent, AgentFinding, AgentSettings, OPEN_FINDING_STATUSES,
 )
-from app.modules.accounts_agent.services import audit
+from app.modules.accounts_agent.services import audit, remarks
 from app.modules.accounts_agent.services.anomaly import STATISTICAL
 from app.modules.accounts_agent.services.context import SNAPSHOT_KEY, Ctx, Draft, voucher_snapshot
 from app.modules.accounts_agent.services.learning import Profile, account_meta
@@ -121,6 +121,7 @@ def store_findings(db: Session, voucher: Voucher, drafts: List[Draft], profile_l
             continue
         audit.record(db, voucher.society_id, "finding_created", "finding", f.id,
                      details={"rule": d.rule_code, "severity": d.severity, "voucher": voucher.voucher_number})
+        remarks.finding_detected(db, f)
         created.append(f)
     return created
 
@@ -152,9 +153,19 @@ def resolve_cleared(db: Session, voucher: Voucher, drafts: List[Draft], reason: 
             note = _closing_note(f, drafts, reason)
             f.status, f.resolved_at, f.resolution_note = "RESOLVED", datetime.utcnow(), note
             audit.record(db, f.society_id, "finding_auto_resolved", "finding", f.id, details={"reason": note})
+            remarks.finding_auto_resolved(db, f, note)
             _stale_pending_proposals(db, f, note)
             n += 1
     return n
+
+
+def _tell_stale(db: Session, p, reason: str) -> None:
+    """The Treasurer hears that a waiting proposal was withdrawn by the system. Inside the worker's transaction (savepoint, no commit)."""
+    try:
+        from app.modules.accounts_agent.services import notify
+        notify.notify_proposal_stale(db, p.society_id, p, reason or "the finding was closed", commit=False)
+    except Exception:  # noqa: BLE001
+        logger.exception("[accounts-agent] could not notify about a stale proposal")
 
 
 def _stale_pending_proposals(db: Session, f: AgentFinding, note: str) -> None:
@@ -164,6 +175,8 @@ def _stale_pending_proposals(db: Session, f: AgentFinding, note: str) -> None:
         p.status, p.decided_at = "STALE", datetime.utcnow()
         p.decision_note = f"Not applied: the finding was closed ({note})."
         audit.record(db, p.society_id, "proposal_stale", "proposal", p.id, details={"reason": note})
+        remarks.proposal_stale(db, p, p.decision_note)
+        _tell_stale(db, p, p.decision_note)
 
 
 def reanalyse_related(db: Session, changed: Voucher, settings: AgentSettings, profile: Profile) -> int:
@@ -217,13 +230,29 @@ def resolve_twin_duplicates(db: Session, cancelled: Voucher) -> int:
         f.resolution_note = f"Its duplicate {cancelled.voucher_number} was cancelled; this voucher is now the only copy"
         audit.record(db, f.society_id, "finding_auto_resolved", "finding", f.id,
                      details={"reason": "duplicate twin cancelled", "twin": cancelled.voucher_number})
+        remarks.finding_auto_resolved(db, f, f.resolution_note)
         for p in db.query(AgentProposal).filter(AgentProposal.society_id == f.society_id, AgentProposal.finding_id == f.id,
                                                 AgentProposal.status == "PENDING"):
             p.status, p.decided_at = "STALE", datetime.utcnow()
             p.decision_note = f"Not applied: its duplicate {cancelled.voucher_number} was already cancelled."
             audit.record(db, p.society_id, "proposal_stale", "proposal", p.id, details={"reason": "duplicate twin cancelled"})
+            remarks.proposal_stale(db, p, p.decision_note, duplicate=True)
+            _tell_stale(db, p, p.decision_note)
         n += 1
     return n
+
+
+def _enqueue_alert(db: Session, event: AgentEvent, new: List[AgentFinding]) -> None:
+    """The alert for these findings is recorded in the SAME transaction as the findings and the event's `done` state: if the
+    worker dies after the commit, the alert is still owed (and recovered); if it dies before, none of the three exist. It is
+    born leased to this worker, which delivers it after preparing any corrections. Never breaks monitoring."""
+    if not new:
+        return
+    from app.modules.accounts_agent.services import notify
+    try:
+        notify.enqueue_findings(db, event.society_id, new, token=f"{event.id}:{event.attempts}", lease_from=event)
+    except Exception:  # noqa: BLE001
+        logger.exception("[accounts-agent] could not record the alert for new findings society=%s", event.society_id)
 
 
 def process_event(db: Session, event: AgentEvent) -> List[AgentFinding]:
@@ -242,11 +271,13 @@ def process_event(db: Session, event: AgentEvent) -> List[AgentFinding]:
                                                AgentFinding.status.in_(("NEW", "UNDER_REVIEW"))):
             f.status, f.resolved_at, f.resolution_note = "RESOLVED", datetime.utcnow(), "Voucher was cancelled"
             audit.record(db, f.society_id, "finding_auto_resolved", "finding", f.id, details={"reason": "voucher cancelled"})
+            remarks.finding_auto_resolved(db, f, "the voucher was cancelled")
         resolve_twin_duplicates(db, voucher)
     elif event.event_type in ANALYSED_EVENTS and not (event.event_type == "voucher.approval_changed" and voucher.approval_status == "rejected"):
         profile = Profile(db, voucher.society_id)
         drafts = analyse(db, voucher, event.event_type, settings, profile)
         new = store_findings(db, voucher, drafts, profile.label, event)
+        _enqueue_alert(db, event, new)
         if drafts.failed:
             # Not verified. Keep what the working rules found, close NOTHING (a rule that did not run cannot say that a
             # finding is gone), record it, and fail the event so it is retried and, if it keeps failing, parked as dead.

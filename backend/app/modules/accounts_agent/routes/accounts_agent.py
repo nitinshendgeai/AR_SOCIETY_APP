@@ -21,7 +21,7 @@ from app.modules.accounts_agent.models.agent import (
 from app.modules.accounts_agent.schemas.agent import (
     FindingReview, MonitoringToggle, ProposalApprove, ProposalReject, SettingsUpdate,
 )
-from app.modules.accounts_agent.services import audit, learning, llm, notify, proposals, queries
+from app.modules.accounts_agent.services import audit, learning, llm, notify, proposals, queries, remarks
 from app.modules.accounts_agent.services.engine import get_settings
 from app.utils.local_time import society_today
 
@@ -135,6 +135,9 @@ def run_learning(society_id: Optional[UUID] = None, db: Session = Depends(get_db
     sid = _sid(user, society_id)
     try:
         run = learning.learn_society(db, sid, triggered_by=user.id)
+        # The informational alert joins the SAME transaction as the run (like the worker's first run), recorded first, so
+        # whatever is committed (even the "keep the run" commit below) carries both or neither. `_send` never raises.
+        notify.notify_learning_complete(db, sid, run, commit=False)
         audit.record(db, sid, "learning_completed", "learning_run", run.id, user.id,
                      {"vouchers": run.voucher_count, "confidence": run.confidence_label})
         db.commit()
@@ -145,7 +148,7 @@ def run_learning(society_id: Optional[UUID] = None, db: Session = Depends(get_db
             db.rollback()
         raise HTTPException(500, "Learning could not be completed; see the learning history.")
     try:
-        notify.notify_learning_complete(db, sid, run)
+        notify.deliver_pending(db)            # best effort, after the commit; the worker delivers it otherwise
     except Exception:  # noqa: BLE001
         db.rollback()
     return queries.run_dict(run)
@@ -228,7 +231,18 @@ def finding_detail(finding_id: UUID, society_id: Optional[UUID] = None, db: Sess
     d["proposals"] = [queries.proposal_dict(p) for p in f.proposals]
     s = get_settings(db, sid)
     d["ai_explanation"] = llm.explain_finding(s.llm_provider, d)
+    d["remarks"] = remarks.list_for(db, sid, finding_id=f.id)        # deterministic, append-only (never LLM-written)
     return d
+
+
+@router.get("/findings/{finding_id}/remarks")
+def finding_remarks(finding_id: UUID, society_id: Optional[UUID] = None, db: Session = Depends(get_db),
+                    user: User = Depends(require_manager_above)):
+    """Every remark about the finding and its proposals, oldest first. Read-only: remarks are written only by the agent's
+    own logic as events happen; there is no endpoint to create, edit or delete one."""
+    sid = _sid(user, society_id)
+    f = _finding(db, sid, finding_id)
+    return remarks.list_for(db, sid, finding_id=f.id)
 
 
 @router.post("/findings/{finding_id}/review")
@@ -255,6 +269,16 @@ def create_proposal(finding_id: UUID, society_id: Optional[UUID] = None, db: Ses
     return queries.proposal_dict(proposals.create_proposal(db, _sid(user, society_id), finding_id, user))
 
 
+@router.get("/auto-corrections")
+def auto_corrections(society_id: Optional[UUID] = None, db: Session = Depends(get_db), user: User = Depends(require_manager_above)):
+    """The society's automatic-correction view: whether it is effectively on, the eligibility matrix, and every automatic or
+    blocked correction with its execution, verification and remarks. Read-only; the switch is the platform administrator's."""
+    from app.modules.accounts_agent.services import auto_correction
+    out = auto_correction.overview(db, _sid(user, society_id))
+    db.commit()
+    return out
+
+
 @router.get("/proposals")
 def list_proposals(society_id: Optional[UUID] = None, status: Optional[str] = None, page: int = Query(1, ge=1),
                    page_size: int = Query(25, ge=1, le=100), db: Session = Depends(get_db), user: User = Depends(require_manager_above)):
@@ -274,7 +298,7 @@ def proposal_detail(proposal_id: UUID, society_id: Optional[UUID] = None, db: Se
     p = db.query(AgentProposal).filter(AgentProposal.id == proposal_id, AgentProposal.society_id == sid).first()
     if not p:
         raise HTTPException(404, "Proposal not found")
-    return queries.proposal_dict(p)
+    return {**queries.proposal_dict(p), "remarks": remarks.list_for(db, sid, proposal_id=p.id)}
 
 
 @router.post("/proposals/{proposal_id}/approve")
@@ -324,6 +348,27 @@ def acknowledge_event(event_id: UUID, data: EventAcknowledge, society_id: Option
                       db: Session = Depends(get_db), user: User = Depends(require_admin_committee)):
     from app.modules.accounts_agent.services import event_recovery
     return event_recovery.event_dict(event_recovery.acknowledge(db, _sid(user, society_id), event_id, user, data.note))
+
+
+# ── Notification delivery: alerts that could not be delivered (dead-letter visibility and recovery) ──────────────────
+
+@router.get("/notification-jobs")
+def notification_jobs(society_id: Optional[UUID] = None, status: Optional[str] = None, db: Session = Depends(get_db),
+                      user: User = Depends(require_admin_committee)):
+    """Alerts that are failing or parked, with their state only (never the text or the recipients)."""
+    from app.modules.accounts_agent.services import notify_outbox
+    if status is not None and status not in ("pending", "processing", "failed", "sent", "dead"):
+        raise HTTPException(422, "Unknown status")
+    sid = _sid(user, society_id)
+    return {"items": notify_outbox.list_jobs(db, sid, status), **notify_outbox.counts(db, sid), "max_requeues": notify_outbox.MAX_REQUEUES}
+
+
+@router.post("/notification-jobs/{job_id}/requeue")
+def requeue_notification_job(job_id: UUID, society_id: Optional[UUID] = None, db: Session = Depends(get_db),
+                             user: User = Depends(require_admin_committee)):
+    from app.modules.accounts_agent.services import notify_outbox
+    sid = _sid(user, society_id)
+    return notify_outbox.job_dict(db, notify_outbox.requeue(db, sid, job_id, user))
 
 
 @router.get("/audit-logs")

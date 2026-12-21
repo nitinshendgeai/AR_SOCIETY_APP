@@ -50,7 +50,7 @@ def list_dead(db: Session, society_id: UUID, include_acknowledged: bool = True) 
     return [event_dict(e) for e in q.order_by(AgentEvent.created_at.desc()).limit(200)]
 
 
-def requeue(db: Session, society_id: UUID, event_id: UUID, user) -> AgentEvent:
+def requeue(db: Session, society_id: UUID, event_id: UUID, user, commit: bool = True) -> AgentEvent:
     e = _get(db, society_id, event_id, lock=True)
     if e.status != "dead":
         raise HTTPException(409, f"Only a failed (dead) event can be requeued; this one is {e.status}.")
@@ -61,10 +61,11 @@ def requeue(db: Session, society_id: UUID, event_id: UUID, user) -> AgentEvent:
     e.locked_until = e.locked_by = None
     e.requeue_count = (e.requeue_count or 0) + 1
     e.acknowledged_at = e.acknowledged_by = e.acknowledge_note = None
-    audit.record(db, society_id, "event_requeued", "event", e.id, user.id,
+    audit.record(db, society_id, "event_requeued", "event", e.id, user.id if user is not None else None,     # None: the agent itself
                  {"voucher_id": str(e.voucher_id), "event_type": e.event_type, "requeue_count": e.requeue_count,
                   "last_error": (e.last_error or "")[:200]})
-    db.commit()
+    if commit:
+        db.commit()
     return e
 
 

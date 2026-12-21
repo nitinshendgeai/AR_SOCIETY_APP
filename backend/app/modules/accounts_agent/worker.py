@@ -26,7 +26,7 @@ from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from app.modules.accounts_agent.models.agent import AgentEvent, AgentLearningRun, AgentSettings
-from app.modules.accounts_agent.services import audit, notify, proposals
+from app.modules.accounts_agent.services import audit, notify, notify_outbox, proposals
 from app.modules.accounts_agent.services.engine import DetectorFailure, get_settings, process_event
 from app.modules.accounts_agent.services.learning import learn_society
 
@@ -74,7 +74,7 @@ def claim_batch(db: Session, worker_id: str, limit: int = BATCH_SIZE, now: Optio
         if e.attempts > MAX_ATTEMPTS:
             e.status, e.last_error, e.locked_until = "dead", (e.last_error or "gave up after repeated crashes"), None
             e.dead_at = now
-            notify.notify_job_failure(db, e.society_id, e.id, e.attempts - 1)
+            notify.notify_job_failure(db, e.society_id, e.id, e.attempts - 1, commit=False)      # committed with the dead state
             continue
         e.status, e.locked_by, e.locked_until = "processing", worker_id, now + timedelta(seconds=LEASE_SECONDS)
         ids.append(e.id)
@@ -109,9 +109,9 @@ def _ensure_profile(db: Session, society_id: UUID, done: set) -> None:
             run = learn_society(db, society_id)
             audit.record(db, society_id, "learning_completed", "learning_run", run.id,
                          details={"vouchers": run.voucher_count, "confidence": run.confidence_label})
-            db.commit()
             if last is None:
-                notify.notify_learning_complete(db, society_id, run)
+                notify.notify_learning_complete(db, society_id, run, commit=False)        # committed with the learning run
+            db.commit()
         except Exception:  # noqa: BLE001 — a failed learning run must not stop monitoring
             try:
                 db.commit()                   # keep the run's "failed" record in the learning history
@@ -135,7 +135,7 @@ def _fail(db: Session, event_id: UUID, exc: Exception) -> None:
     e.locked_until = None
     if e.attempts >= MAX_ATTEMPTS:
         e.status, e.dead_at = "dead", datetime.utcnow()
-        notify.notify_job_failure(db, e.society_id, e.id, e.attempts)
+        notify.notify_job_failure(db, e.society_id, e.id, e.attempts, commit=False)       # committed with the dead state
     else:
         e.status, e.next_attempt_at = "failed", datetime.utcnow() + backoff(e.attempts)
     try:
@@ -186,15 +186,16 @@ def run_once(db: Session, worker_id: Optional[str] = None, limit: int = BATCH_SI
             logger.warning("[accounts-agent] event %s failed: %s", eid, type(exc).__name__)
             _fail(db, eid, exc)
             out["failed"] += 1
-    for sid, findings in by_society.items():          # notifications after the findings are safely committed
+    for sid, findings in by_society.items():
         try:
-            # A certain error gets its correction prepared at once, and is announced together with it; the rest are
-            # announced as findings.
-            prepared = {p.finding_id for p in proposals.auto_prepare(db, sid, findings)}
-            notify.notify_findings(db, sid, [f for f in findings if f.id not in prepared])
+            # A certain error gets its correction prepared at once, and is announced together with it (that alert is recorded
+            # with the proposal). The findings' own alerts were recorded with the findings and are delivered below, so
+            # a crash here loses nothing: the alert is a durable job.
+            proposals.auto_prepare(db, sid, findings)
         except Exception:  # noqa: BLE001
             db.rollback()
-            logger.exception("[accounts-agent] notification failed society=%s", sid)
+            logger.exception("[accounts-agent] could not prepare the corrections society=%s", sid)
+    out["notified"] = notify_outbox.deliver_due(db, worker_id)
     return out
 
 
@@ -256,6 +257,13 @@ def scan_due(db: Session, limit: int = 20) -> int:
         try:
             out = compliance.run_scan(db, sid)
             created = out.pop("_created")
+            # The alerts join the scan's transaction (durable jobs): the scan's findings and their alerts commit together.
+            try:                                           # a notification problem is not a failed scan (P1-12): the scan is kept
+                if out["status"] == "partial":
+                    notify.notify_scan_incomplete(db, sid, out["failed_checks"], parked=len(partials) + 1 >= SCAN_MAX_PARTIAL, commit=False)
+                notify.notify_findings(db, sid, created, commit=False)
+            except Exception:  # noqa: BLE001
+                logger.exception("[accounts-agent] compliance scan completed but notifying failed society=%s", sid)
             db.commit()
             done += 1
         except Exception:  # noqa: BLE001
@@ -263,13 +271,7 @@ def scan_due(db: Session, limit: int = 20) -> int:
             logger.exception("[accounts-agent] compliance scan failed society=%s", sid)
             continue
         # The scan is committed. A notification problem is not a failed scan (P1-12): log it as what it is.
-        try:
-            if out["status"] == "partial":
-                notify.notify_scan_incomplete(db, sid, out["failed_checks"], parked=len(partials) + 1 >= SCAN_MAX_PARTIAL)
-            notify.notify_findings(db, sid, created)
-        except Exception:  # noqa: BLE001
-            db.rollback()
-            logger.exception("[accounts-agent] compliance scan completed but notifying failed society=%s", sid)
+        notify.deliver_pending(db)
     return done
 
 
@@ -285,7 +287,20 @@ def maintenance(db: Session) -> int:
     n = (db.query(AgentEvent).filter(AgentEvent.status.in_(("done", "skipped")), AgentEvent.processed_at < cutoff)
          .delete(synchronize_session=False))
     db.commit()
+    notify_outbox.purge(db, RETENTION)                  # delivered notification jobs; dead and waiting ones are kept
     return n
+
+
+def auto_pass(db: Session) -> None:
+    """Controlled automatic correction (off unless the deployment and the society both switched it on), then confirm the
+    result of earlier ones. Never raises: it runs beside monitoring."""
+    from app.modules.accounts_agent.services import auto_correction
+    try:
+        auto_correction.process_dead_events(db)
+        auto_correction.verify_pending(db)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        logger.exception("[accounts-agent] automatic correction pass failed")
 
 
 def main(argv=None) -> int:
@@ -319,6 +334,8 @@ def main(argv=None) -> int:
                 logger.info("[accounts-agent] drained: %s", counts)
                 break
             counts = run_once(db, worker_id)
+            auto_pass(db)
+            notify_outbox.deliver_due(db, worker_id)        # alerts recorded by the automatic-correction pass
             if time.time() - last_maint > 3600:
                 maintenance(db)
                 scan_due(db)

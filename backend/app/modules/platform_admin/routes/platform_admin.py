@@ -15,6 +15,7 @@ from app.modules.platform_admin.schemas.platform_admin import (
     CleanDataRequest,
     AiPlanUpdate,
     SocietyAiOverride,
+    AutoCorrectionSwitch,
 )
 from app.modules.platform_admin.services.platform_admin_service import PlatformAdminService
 
@@ -214,3 +215,27 @@ def set_society_ai(society_id: UUID, data: SocietyAiOverride, db: Session = Depe
                      new_values={"event": "ai_override_changed", "mode": data.mode, "tokens": data.tokens})
     db.commit()
     return _society_ai(db, society_id)
+
+
+@router.get("/societies/{society_id}/auto-correction")
+def society_auto_correction(society_id: UUID, db: Session = Depends(get_db), admin: User = Depends(require_platform_admin)):
+    """Automatic correction of allowlisted, non-financial agent issues for one society (off unless set here AND on the server)."""
+    from app.modules.accounts_agent.services import auto_correction
+    PlatformAdminService(db)._get_society(str(society_id))
+    out = auto_correction.status(db, society_id)
+    db.commit()
+    return out
+
+
+@router.put("/societies/{society_id}/auto-correction")
+def set_society_auto_correction(society_id: UUID, data: AutoCorrectionSwitch, db: Session = Depends(get_db),
+                                admin: User = Depends(require_platform_admin)):
+    from app.models.audit_log import AuditAction
+    from app.modules.accounts_agent.services import auto_correction
+    from app.services.audit_service import AuditService
+    PlatformAdminService(db)._get_society(str(society_id))
+    out = auto_correction.set_society_enabled(db, society_id, data.enabled, admin)
+    AuditService.log(db=db, action=AuditAction.UPDATE, module="platform_admin", entity_id=str(society_id), entity_type="Society",
+                     user=admin, new_values={"event": "auto_correction_changed", "enabled": data.enabled})
+    db.commit()
+    return out

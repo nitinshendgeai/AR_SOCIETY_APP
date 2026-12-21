@@ -99,10 +99,11 @@ def status(db: Session, society_id: UUID) -> dict:
     if state == "operational" and scan["status"] == "partial":
         state = "degraded"                      # the last compliance scan could not run every check (P1-03)
     run = last_completed_run(db, society_id)
-    from app.modules.accounts_agent.services import notify
+    from app.modules.accounts_agent.services import notify, notify_outbox
     return {"state": state, "compliance_scan": scan, "no_alert_recipients": not notify.recipients(db, society_id), "monitoring_enabled": s.monitoring_enabled, "last_monitored_at": s.last_monitored_at.isoformat() if s.last_monitored_at else None,
             "pending_events": backlog, "failed_events": dead, "recent_failed_events": dc["recent"],
             "acknowledged_failed_events": dc["acknowledged"], "last_error": s.last_error,
+            "notification_jobs": notify_outbox.counts(db, society_id),          # alerts waiting, retrying or parked (no content)
             **worker_health(db, now),
             "last_learning_at": run.finished_at.isoformat() if run and run.finished_at else None,
             "learning_confidence": run.confidence_label if run else "none"}
@@ -141,6 +142,11 @@ def finding_dict(f: AgentFinding, detail: bool = False) -> dict:
     return d
 
 
+def _auto_class(action_type: str) -> dict:
+    from app.modules.accounts_agent.services.auto_correction import classify
+    return classify(action_type)
+
+
 def proposal_dict(p: AgentProposal) -> dict:
     return {"id": str(p.id), "society_id": str(p.society_id), "finding_id": str(p.finding_id), "voucher_id": str(p.voucher_id) if p.voucher_id else None,
             "action_type": p.action_type, "status": p.status, "title": p.title, "explanation": p.explanation,
@@ -148,7 +154,9 @@ def proposal_dict(p: AgentProposal) -> dict:
             "created_at": p.created_at.isoformat(), "decided_at": p.decided_at.isoformat() if p.decided_at else None,
             "decision_note": p.decision_note, "result": p.result,
             "created_by": str(p.created_by) if p.created_by else None, "decided_by": str(p.decided_by) if p.decided_by else None,
-            "requires_other_approver": p.action_type in ("cancel_voucher", "reverse_voucher", "edit_voucher")}
+            "requires_other_approver": p.action_type in ("cancel_voucher", "reverse_voucher", "edit_voucher"),
+            # why this type may or may not be applied automatically (deterministic, see services/auto_correction.py)
+            "automatic_correction": _auto_class(p.action_type), "executed_automatically": bool((p.result or {}).get("automatic"))}
 
 
 # How the findings list can be ordered. Every order ends on the same tiebreak (newest raised, then id), so a page

@@ -34,7 +34,7 @@ from app.modules.accounts_agent.services import audit
 MAX_BYTES = 15 * 1024 * 1024
 IMAGE_EXT = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg"}
 ALLOWED_EXT = {".pdf": "application/pdf", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-               ".doc": "application/msword", ".txt": "text/plain", **IMAGE_EXT}
+               ".doc": "application/msword", ".txt": "text/plain", ".md": "text/markdown", **IMAGE_EXT}
 DRAFT_MARKERS = re.compile(r"\b(draft|proposed|for discussion|not for circulation)\b|प्रारूप|मसुदा|प्रस्तावित", re.I)
 DEVANAGARI = re.compile(r"[ऀ-ॿ]")
 LATIN = re.compile(r"[A-Za-z]")
@@ -56,6 +56,9 @@ STATUS_FOR_TYPE = {
     "COMMITTEE_MINUTES": ("COMMITTEE_APPROVED",),
     "VENDOR_APPROVAL_POLICY": ("COMMITTEE_APPROVED", "GENERAL_BODY_APPROVED"),
     "ACCOUNTING_POLICY": ("COMMITTEE_APPROVED", "GENERAL_BODY_APPROVED"),
+    "SOCIETY_POLICY": ("COMMITTEE_APPROVED", "GENERAL_BODY_APPROVED"),
+    "ACCOUNTING_GUIDANCE": ("COMMITTEE_APPROVED", "GENERAL_BODY_APPROVED"),
+    "COMPLIANCE_REFERENCE": ("COMMITTEE_APPROVED", "GENERAL_BODY_APPROVED"),
 }
 JURISDICTION_OPERATIVE = ("REGISTERED",)   # law as published: recorded as REGISTERED once verified
 
@@ -386,7 +389,7 @@ def upload(db: Session, *, society_id: Optional[UUID], user, file_name: str, dat
         raise HTTPException(422, "Unknown document status")
     ext = ("." + file_name.rsplit(".", 1)[-1].lower()) if "." in file_name else ""
     if ext not in ALLOWED_EXT:
-        raise HTTPException(422, "Upload a PDF, DOCX, DOC, TXT, PNG or JPG file")
+        raise HTTPException(422, "Upload a PDF, DOCX, DOC, TXT, Markdown (.md), PNG or JPG file")
     if not data:
         raise HTTPException(422, "The file is empty")
     if len(data) > MAX_BYTES:
@@ -479,6 +482,8 @@ def verify(db: Session, doc: LegalDocument, user, *, status: str, verification_s
     if doc.society_id:
         audit.record(db, doc.society_id, "legal_document_verified", "legal_document", doc.id, user.id,
                      {"status": status, "verification": verification_status})
+    from app.modules.accounts_agent.knowledge import indexer     # approved Markdown → searchable; anything else → out
+    indexer.sync(db, doc, user.id)
     return doc
 
 
@@ -488,6 +493,7 @@ def _supersede_previous_bylaws(db: Session, doc: LegalDocument, user) -> None:
                                               LegalDocument.status == "REGISTERED"):
         old.status, old.superseded_by_id = "SUPERSEDED", doc.id
         old.effective_until = (doc.effective_from or doc.approval_date or date.today())
+        db.flush()
     prof = db.query(LegalProfile).filter(LegalProfile.society_id == doc.society_id).first()
     if prof is None:
         prof = LegalProfile(society_id=doc.society_id)

@@ -59,6 +59,24 @@ class Settings(BaseSettings):
     ASSISTANT_MAX_ANSWER_CHARS: int = 3000
     ASSISTANT_RATE_LIMIT_PER_MINUTE: int = 20
 
+    # Accounts Agent conversational assistant (OpenAI). Server-side only: the key is read here and nowhere else, never
+    # returned by an API, logged or sent to the app. Off unless ACCOUNTS_AGENT_AI_ENABLED is true AND a key is set; the
+    # deterministic Accounts Agent never depends on it. The model is a setting, not code.
+    ACCOUNTS_AGENT_AI_ENABLED: bool = False
+    OPENAI_API_KEY: str = ""
+    OPENAI_MODEL: str = "gpt-5.4-mini"
+    OPENAI_TIMEOUT_SECONDS: float = 30.0            # one request to the provider
+    OPENAI_TOTAL_TIMEOUT_SECONDS: float = 60.0      # a whole answer (retries and tool rounds included)
+    OPENAI_MAX_RETRIES: int = 2                     # extra attempts for transient failures only
+    OPENAI_MAX_OUTPUT_TOKENS: int = 1200            # per provider request
+    CHAT_MAX_TOOL_ROUNDS: int = 4
+    CHAT_MAX_MESSAGE_CHARS: int = 2000              # one question
+    CHAT_MAX_ANSWER_CHARS: int = 6000               # one answer kept and returned
+    CHAT_HISTORY_MESSAGES: int = 8                  # recent turns sent to the model
+    CHAT_HISTORY_CHARS: int = 6000                  # …and at most this many characters of them
+    CHAT_MAX_MESSAGES_PER_CONVERSATION: int = 200
+    CHAT_RATE_LIMIT_PER_MINUTE: int = 10
+
     class Config:
         env_file = ".env"
         case_sensitive = True

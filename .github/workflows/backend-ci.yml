@@ -91,6 +91,10 @@ jobs:
             --ignore=tests/accounts_agent/test_phase3_rule_coverage_pg.py \
             --ignore=tests/accounts_agent/test_phase4_remaining_pg.py \
             --ignore=tests/accounts_agent/test_phase5_posting_pg.py \
+            --ignore=tests/accounts_agent/test_controlled_auto_correction_pg.py \
+            --ignore=tests/accounts_agent/test_notification_outbox_pg.py \
+            --ignore=tests/accounts_agent/test_knowledge_base_pg.py \
+            --ignore=tests/accounts_agent/test_assistant_chat_pg.py \
             --ignore=tests/billing/test_issue_concurrency_pg.py \
             --ignore=tests/billing/test_repair_stale_issued_statuses_pg.py \
             --ignore=tests/billing/test_payment_locking_pg.py \
@@ -184,7 +188,10 @@ jobs:
       # test_issue_concurrency_pg.py 5 (bill issuing, payment date correction, savepoint helpers) and
       # test_repair_stale_issued_statuses_pg.py 4 (the status-repair script) and test_payment_locking_pg.py 8 (payments,
       # cancellation and advance set-off lock the bill) and test_receipt_numbers_pg.py 4 (receipt numbers under
-      # concurrent payments): 53, none skipped.
+      # concurrent payments) and test_notification_outbox_pg.py 27 (the durable notification outbox: atomic creation, recovery,
+      # per-recipient delivery, racing workers) and test_knowledge_base_pg.py 1 (the approved-knowledge retrieval query) and test_assistant_chat_pg.py 3 (owner-only conversations, unique request id,
+      # two simultaneous sends answered once): 86 measured
+      # in total on 20 Dec 2026 (PostgreSQL 18 locally), none skipped.
       - name: Accounts Agent PostgreSQL integration tests
         env:
           AGENT_TEST_PG_URL: postgresql://ci:ci-throwaway-password@localhost:5432/agent_test
@@ -192,9 +199,12 @@ jobs:
           python -c "import sqlalchemy as sa; e = sa.create_engine('$ADMIN_DB_URL', isolation_level='AUTOCOMMIT'); c = e.connect(); c.execute(sa.text('DROP DATABASE IF EXISTS agent_test')); c.execute(sa.text('CREATE DATABASE agent_test'))"
           python -m pytest tests/accounts_agent/test_postgres_integration.py tests/accounts_agent/test_phase2_reliability_pg.py \
             tests/accounts_agent/test_phase3_rule_coverage_pg.py tests/accounts_agent/test_phase4_remaining_pg.py \
-            tests/accounts_agent/test_phase5_posting_pg.py tests/billing/test_issue_concurrency_pg.py \
+            tests/accounts_agent/test_phase5_posting_pg.py tests/accounts_agent/test_controlled_auto_correction_pg.py \
+            tests/accounts_agent/test_notification_outbox_pg.py tests/accounts_agent/test_knowledge_base_pg.py \
+            tests/accounts_agent/test_assistant_chat_pg.py \
+            tests/billing/test_issue_concurrency_pg.py \
             tests/billing/test_repair_stale_issued_statuses_pg.py tests/billing/test_payment_locking_pg.py \
             tests/billing/test_receipt_numbers_pg.py -ra -q -o log_cli=false -p no:cacheprovider \
             --junitxml=test-results/agent-postgres.xml
-          python scripts/ci/check_test_results.py test-results/agent-postgres.xml --min-tests 53 --max-skipped 0 \
+          python scripts/ci/check_test_results.py test-results/agent-postgres.xml --min-tests 86 --max-skipped 0 \
             --title "Accounts Agent PostgreSQL tests"

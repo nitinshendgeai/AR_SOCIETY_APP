@@ -2,6 +2,21 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-20 (OpenAI conversational assistant — Prompt 6)
+
+### feat: a read-only, source-citing assistant for the Accounts Agent
+- Backend: `chat/` (OpenAI Responses client with bounded transient retries, ten read-only functions over existing services, conversation service), `routes/chat.py` (`/accounts-agent/chat/*`), tables `accounts_agent_chat_conversations/_messages` (migration `e8a0c2d4f6b5`), settings `ACCOUNTS_AGENT_AI_ENABLED`, `OPENAI_*`, `CHAT_*`; `openai>=3,<4` added to the hash-pinned locks. Off by default; the deterministic agent never depends on it. Plan entitlement and token budget reuse `assist/entitlement` and `token_guard`.
+- Flutter: Assistant conversation list and chat screens (citations, finding/proposal links, retry, unavailable state) under Accounts Agent.
+- Fix (Prompt 4A carry-forward): manual **Run Learning** now records its informational alert in the same transaction as the run.
+- Unchanged: accounting/posting, maker-checker, auto-correction allowlist, notification routing and outbox, knowledge approval, Anthropic features. See `docs/ACCOUNTS_AGENT_ASSISTANT.md`.
+
+## 2026-12-20 (Approved Markdown knowledge base — Prompt 5)
+
+### feat: the Accounts Agent can retrieve approved reference material, with citations
+- Reuses the Legal Library for upload, approval, versions and isolation; adds `.md` uploads, five knowledge categories (new document types `SOCIETY_POLICY`, `ACCOUNTING_GUIDANCE`, `COMPLIANCE_REFERENCE`, `AGENT_OPERATIONAL_DOC`), a sanitising heading-aware chunker, an indexer that follows approval, and `POST /accounts-agent/knowledge/search`. Migration `d7f9b1c3e5a4` (three new tables; Legal Library rows untouched).
+- Only approved, in-effect, non-superseded documents are returned; society isolation and approval are enforced in the SQL; prompt-injection-like passages are quarantined; nothing is executed. No answer when no approved source supports the question; clause numbers are never invented. No accounting, notification, auto-correction or maker-checker change; no AI call. See `docs/ACCOUNTS_AGENT_KNOWLEDGE_BASE.md`.
+- New: `GET /knowledge/documents`, `POST /knowledge/documents/{id}/reindex`, `POST /knowledge/supersede`, `POST /legal/jurisdiction-documents/{id}/verify` (platform admin).
+
 ## 2026-12-20 (Only Bank Reconciliation sheets open full screen)
 
 ### fix: forms are side panels again; Bank Reconciliation sheets stay full screen
@@ -26,6 +41,33 @@ Format: `[YYYY-MM-DD] type: description`
   detail sheets, everything opened through `showAppSheet`) now fill the window. The form is centred at up to 1,100 px
   so fields stay readable; the Close button is top-right, and Esc also closes it.
 - Phones and the field APK keep the bottom sheet. No form code changed: the one shared opener (`app_sheet.dart`) does it.
+
+## 2026-12-19 (Durable notification outbox — Prompt 4A, corrects Prompt 4)
+
+### fix: Accounts Agent alerts are no longer lost if the process dies
+- Prompt 4 delivered alerts in-process (three immediate tries) and described that as retry; a crash after a finding committed but before its alert lost the alert for good. Every alert is now a durable job (`accounts_agent_notification_jobs`, per-recipient `accounts_agent_notification_deliveries`; migration `c6e8a0b2d4f3`), written in the same transaction as the finding / proposal / correction step and delivered by the worker (lease, `SKIP LOCKED`, exponential back-off, 6 attempts, dead-letter, 30-day retention).
+- Recipients are chosen once (Treasurer-first, unchanged), delivered per person, retried only for those not yet told; a crash cannot duplicate an in-app notification; critical alerts nobody received escalate once; a missing recipient is never a success.
+- New: `GET /accounts-agent/notification-jobs`, `POST /accounts-agent/notification-jobs/{id}/requeue` (committee/admin of the same society, audited, idempotent, bounded), `notification_jobs` in `/status`. See `docs/ACCOUNTS_AGENT_NOTIFICATIONS.md`.
+
+## 2026-12-19 (Treasurer-first Accounts Agent notifications)
+
+### feat: Accounts Agent alerts go to the Committee Treasurer first, with a documented fallback
+- New `services/notify_routing.py`: Committee Treasurer → Acting Treasurer (a society role of that name that holds `admin_committee`) → Society Admin → Chairman → Secretary → (last resort) other `admin_committee` holders. Society-scoped, active users only, one notification per person; maker-checker excludes the people who cannot approve a correction.
+- Priorities critical/high/normal in `extra_data` (push for critical only); fallback reason recorded; 3 delivery attempts, one explicit escalation for critical items; new alerts for failed corrections, failed verification, stale proposals, blocked/applied automatic corrections and verified corrections. No migration. See `docs/ACCOUNTS_AGENT_NOTIFICATIONS.md`.
+
+## 2026-12-19 (Accounts Agent controlled automatic correction)
+
+### feat: allowlisted, non-financial automatic correction (off by default)
+- `services/auto_correction.py`: one allowlisted type, `requeue_event` (re-run the agent's own parked monitoring job, once). Every voucher/ledger/balance/bank/fund/tax type is manual-only; unknown types are manual.
+- Needs the worker env `ACCOUNTS_AGENT_AUTO_CORRECTION=true` and a platform-administrator switch per society (migration `b5d7f9a1c3e2`, column default false). Success is reported only after the worker re-processes the event (`VERIFYING` → `EXECUTED`/`FAILED`).
+- `GET /accounts-agent/auto-corrections`; `PUT /platform-admin/societies/{id}/auto-correction`. Remarks via the Prompt 2 service. No posting or maker-checker behaviour changed. See `docs/ACCOUNTS_AGENT_AUTO_CORRECTION.md`.
+
+## 2026-12-19 (Accounts Agent remarks)
+
+### feat: uniform, append-only Accounts Agent remarks
+- New table `accounts_agent_remarks` (migration `a4c6e8b0d2f1`, reversible) and `services/remarks.py`: a plain-language remark for every finding and every correction step (proposed, approved/rejected, blocked, executed, failed, stale, verified).
+- Written by deterministic application logic in the same transaction as the event; never by an LLM. Append-only (edit/delete refused), idempotent per event, society-scoped.
+- Read-only API: `GET /accounts-agent/findings/{id}/remarks`; remarks are also in the finding and proposal detail responses. No accounting, posting or approval behaviour changed.
 
 ## 2026-12-19 (Receipts Register: Wing, Flat No., Name, Amount, Cheque / UTR No., Date)
 

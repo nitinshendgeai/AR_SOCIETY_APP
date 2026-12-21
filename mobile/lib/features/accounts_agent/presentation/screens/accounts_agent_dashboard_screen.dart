@@ -147,6 +147,7 @@ class _Body extends StatelessWidget {
           cmd(Icons.approval_outlined, 'Proposals', 'Corrections awaiting approval', AppRoutes.accountsAgentApprovals, color: Hud.violetText),
           cmd(Icons.gavel_rounded, 'Bye-law & compliance', 'Rules, deadlines, recovery', AppRoutes.accountsAgentCompliance),
           cmd(Icons.menu_book_outlined, 'Ask about bye-laws', 'Answers with clause references', AppRoutes.accountsAgentAsk, color: Hud.green),
+          cmd(Icons.forum_outlined, 'Assistant', 'Explains findings, proposals and approved references', AppRoutes.accountsAgentChat, color: Hud.cyan),
           cmd(Icons.edit_note_rounded, 'Draft an entry', 'A voucher prepared for approval', AppRoutes.accountsAgentEntryDraft, color: Hud.green),
           cmd(Icons.campaign_outlined, 'Notices & agendas', 'Meeting notices and dues reminders', AppRoutes.accountsAgentNotices, color: Hud.green),
           cmd(Icons.school_outlined, 'Learning & settings', 'What the agent learned, AI wording', AppRoutes.accountsAgentLearning, color: Hud.violetText),

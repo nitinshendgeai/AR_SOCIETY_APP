@@ -70,6 +70,9 @@ future pathways are covered automatically. `grep "Voucher("` confirms `build_vou
 * `accounts_agent_findings` — structured findings; unique `(society_id, dedupe_key)`.
 * `accounts_agent_proposals` — correction proposals with `voucher_fingerprint`, before/after JSON, status.
 * `accounts_agent_audit_logs` — append-only trail of every agent/user action.
+* `accounts_agent_remarks` — append-only, deterministic plain-language remarks on findings and corrections (see `docs/ACCOUNTS_AGENT_REMARKS.md`).
+* Notifications are Treasurer-first (`services/notify_routing.py`) and durable: an alert is a row in `accounts_agent_notification_jobs` (per-recipient state in `accounts_agent_notification_deliveries`), written in the same transaction as the event that caused it and delivered by the worker with lease, back-off, dead-letter and retention (`services/notify_outbox.py`). Not the same table as `accounts_agent_events`. See `docs/ACCOUNTS_AGENT_NOTIFICATIONS.md`.
+* `accounts_agent_settings.auto_correction_enabled` — platform-administrator-only switch for controlled automatic correction (see `docs/ACCOUNTS_AGENT_AUTO_CORRECTION.md`).
 
 No accounting table is altered. No notification table is added.
 
@@ -159,3 +162,18 @@ auto-prepared; a finding that already had any proposal (even a rejected one) is 
 (`accounts_agent_settings.auto_prepare_corrections`). Approval is unchanged: one authorised person, explicit confirmation, fingerprint
 check, closed-year locks, audit log.
 
+
+
+## 12. Approved knowledge base (Prompt 5)
+
+A read-only retrieval layer over approved Markdown documents of the Legal Library: derived index tables
+(`accounts_agent_knowledge_documents/_chunks/_events`), an indexer driven by `legal/documents.verify`, and
+`knowledge/retrieval.search` (society-scoped in SQL, citations, "no supporting reference" when unsupported). It never posts,
+approves or edits anything and makes no AI call. Details: `docs/ACCOUNTS_AGENT_KNOWLEDGE_BASE.md`.
+
+
+## 13. Conversational assistant (Prompt 6)
+
+An OpenAI-backed explainer over the deterministic agent: `chat/` package, `/accounts-agent/chat/*`, owner-only conversations, ten read-only
+functions, server-made citations, no write path. Optional and isolated (nothing outside `chat/` and its route imports it). Details, configuration,
+Railway steps and limits: `docs/ACCOUNTS_AGENT_ASSISTANT.md`.

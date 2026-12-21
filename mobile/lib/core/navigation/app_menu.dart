@@ -340,6 +340,7 @@ String? subPageLabel(String path) {
     AppRoutes.accountsAgentStatutory: 'Statutory Calendar',
     AppRoutes.accountsAgentRecovery: 'Dues Recovery',
     AppRoutes.accountsAgentAsk: 'Ask the Agent',
+    AppRoutes.accountsAgentChat: 'Assistant',
     AppRoutes.accountsAgentEntryDraft: 'Draft an Entry',
     AppRoutes.accountsAgentNotices: 'Notices & Agendas',
   };
