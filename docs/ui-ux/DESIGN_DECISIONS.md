@@ -433,3 +433,40 @@ and 6 was added (an addition, not an assertion change).
 - **API:** `GET /dashboard/society/{id}?cycle_id=` (optional; another society's or unknown cycle is a 404). The reply adds `cycles` (newest first, up to 36) and `selected_cycle_id`.
 - Applies to committee officers in the Android app too (shared overview). Manager and Resident dashboards unchanged. Hindi/Marathi strings are drafts for native review.
 
+## DD-036 — Duplicate Check: find, highlight and reverse duplicate entries (APPROVED 2026-12-19; implemented, awaiting CI)
+
+- **What:** a "Duplicate Check" screen (Accounts → Review & setup, Society Admin only) lists groups of entries that look repeated: payments received, vouchers, vendor bills and vendor payments. Each group says why (confirmed: same reference / bill number / source posted twice; possible: only amount and date match).
+- **Reverse, never delete:** the Society Admin ticks the extra entries and reverses them with a reason. The original stays on record as reversed (a payment becomes rejected and its bills are freed; a voucher is cancelled, or mirrored in the open year if its year is closed; a vendor bill or payment is cancelled/reversed). A voucher posted from a bill or payment is reversed through that bill or payment. A payment matched to a bank statement row is refused until unmatched.
+- **Select yourself:** an administrator can mark any Day Book voucher as a duplicate (row button on the desktop table, long-press on the phone list) and can say "Not a duplicate" so it stops being flagged. Both are recorded with a reason and the person.
+- **Highlighted by default:** flagged rows carry a "Duplicate / Possible duplicate / Marked duplicate" tag (words, not colour alone) and a light tint in the Day Book and the Receipts Register. The Receipts Register gets a "Duplicate?" column (only when something is flagged) which also appears in its PDF and CSV exports. Everyone who can open those registers sees the highlight; only a Society Admin can act on it.
+- **Rights:** Society Admin and Platform Admin only (server-enforced). Existing cancel/reverse buttons elsewhere keep their current rights. Not in the Android field app.
+- **API:** `GET /duplicates/{society}` (admin), `GET /duplicates/{society}/flags` (manager and above), `POST /duplicates/{society}/mark | dismiss | unmark | reverse` (admin). New table `duplicate_marks` (migration `a1d7c3e9b5f2`). Voucher groups reuse the Accounts Agent's own duplicate rules.
+- **Not covered yet:** highlight in the other registers and the vendor bill / payment lists (they appear in Duplicate Check); marking payments or vendor entries by hand (only vouchers can be marked from a list); a "Duplicate?" column in the Excel report.
+
+## DD-036 — Bank Reconciliation: Bank Receipts / Bank Payments / BRS Summary (APPROVED 2026-12-19; implemented, awaiting CI)
+
+- **What:** the four tabs (Statement, Match, Bank rows, Cleared) become three — Bank Receipts, Bank Payments, BRS Summary —
+  under one row of actions (Upload bank statement, Auto reconcile, Start over). Receipts and payments tabs each pair the
+  books (blue, left) with the bank statement (purple, right; stacked on a phone), with Pending / Cleared / All chips and a
+  search per side. The tally reports (BRS statement, uncleared items, bank entries not in books, monthly tally) sit on BRS
+  Summary with PDF and Excel.
+- **Why:** the user found the screen too complicated: duplicated buttons and receipts mixed with payments.
+- **Alternatives considered:** keeping the Match tab with a receipts/payments toggle (one more control); a separate reports
+  screen (one more menu entry).
+- **Approved by:** user, 2026-12-19 ("Build screen and reports", to the written proposal).
+- Access unchanged: same route, form code and server checks. Existing components only (`AppPage`, `AppSheetFrame`,
+  `RegisterTotals`, `StatusPill`); no new breakpoint (the 720 px side-by-side split was already there).
+- Hindi and Marathi drafts for the main labels; the rest of the screen's text was already English-only and stays so for now.
+- Affects: `bank_reconciliation_statement_screen.dart`, `bank_reconciliation_api.dart`, `translations.dart`,
+  `bank_reconciliation_statement_test.dart`; backend `bank_reconciliation_reports.py`, `accounts.py` (report route).
+
+## DD-037 — Full-screen sheets on desktop, Bank Reconciliation only (APPROVED 2026-12-20, revised the same day)
+
+- **What:** `showAppSheet(fullScreen: true)` opens the sheet over the whole window on desktop widths, its body centred at
+  up to 1,100 px (`desktopFormMaxWidth`), Close top-right, Esc closes. Only the Bank Reconciliation screen uses it (report
+  view, opening uncleared items, match a bank row). Every other form keeps the 520 px side panel; phones keep the bottom sheet.
+- **Why:** the user asked for full-screen forms ("Always full screen", #424), then narrowed it: "only Bank Reconcile form
+  should be in full mode". Those sheets hold wide tables that the side panel cramped.
+- **Alternatives considered:** every form full screen (shipped in #424, reversed); wider panel with a full-screen button.
+- **Approved by:** user, 2026-12-20.
+- Affects: `app_sheet.dart`, `bank_reconciliation_statement_screen.dart`, `shared_widgets_translate_test.dart`.

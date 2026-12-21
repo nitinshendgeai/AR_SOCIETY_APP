@@ -11,10 +11,18 @@ import 'package:ar_society_app/core/theme/app_theme.dart';
 /// Drop-in for `showModalBottomSheet(isScrollControlled: true,
 /// backgroundColor: Colors.transparent, ...)`: the same [builder] is used
 /// in both cases and `Navigator.pop(context, result)` returns [T] either way.
+///
+/// [fullScreen] (desktop only, DD-037): the sheet fills the window instead
+/// of the side panel, its body centred at up to [desktopFormMaxWidth]. Used
+/// for the Bank Reconciliation sheets, which hold wide tables.
+/// The widest a full-screen desktop sheet's body grows to.
+const double desktopFormMaxWidth = 1100;
+
 Future<T?> showAppSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   double panelWidth = 520,
+  bool fullScreen = false,
   BoxConstraints? constraints,
 }) {
   if (!isDesktopLayout(context)) {
@@ -28,6 +36,8 @@ Future<T?> showAppSheet<T>({
       builder: builder,
     );
   }
+
+  if (fullScreen) return _showFullScreenSheet<T>(context, builder);
 
   return showGeneralDialog<T>(
     context: context,
@@ -70,3 +80,51 @@ Future<T?> showAppSheet<T>({
     ),
   );
 }
+
+Future<T?> _showFullScreenSheet<T>(BuildContext context, WidgetBuilder builder) => showGeneralDialog<T>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: AppTheme.scrim,
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (ctx, _, __) => SizedBox.expand(
+        child: Material(
+          color: AppTheme.cardBg,
+          child: SafeArea(
+            child: Stack(children: [
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: desktopFormMaxWidth),
+                      child: Builder(builder: builder),
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 12,
+                right: 12,
+                child: IconButton(
+                  tooltip: ctx.tr('Close'),
+                  icon: const Icon(Icons.close_rounded, size: 22),
+                  onPressed: () => Navigator.of(ctx).maybePop(),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+      transitionBuilder: (_, animation, __, child) {
+        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+        return FadeTransition(
+          opacity: curved,
+          child: SlideTransition(
+            position: Tween(begin: const Offset(0, 0.03), end: Offset.zero).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    );

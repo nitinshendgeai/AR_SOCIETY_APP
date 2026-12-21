@@ -1188,8 +1188,10 @@ class AccountsApi {
         if (vendorId != null) 'vendor_id': vendorId,
       });
 
-  Future<Uint8List> dayBookPdf(String societyId, {String? type, DateTime? from, DateTime? to, String? scope}) =>
+  Future<Uint8List> dayBookPdf(String societyId,
+          {String? type, DateTime? from, DateTime? to, String? scope, bool showReversed = true}) =>
       _pdf('/accounts/day-book/$societyId/pdf', {
+        if (!showReversed) ...{'include_cancelled': false, 'include_reversed': false},
         if (type != null) 'voucher_type': type,
         if (scope != null) 'scope': scope,
         if (from != null) 'date_from': apiDate(from),

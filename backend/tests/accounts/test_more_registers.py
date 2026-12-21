@@ -88,6 +88,10 @@ def test_receipts_register_shows_each_payment_what_it_settled_and_the_advance(cl
     reg = client.get(f"{A}/receipts/{sid}", headers=h).json()
     assert reg["kind"] == "receipts" and reg["uses_period"] is True and len(reg["rows"]) == 1
     row = reg["rows"][0]
+    # the treasurer's columns first: Wing, Flat No., Name, Amount, Cheque / UTR No., Date
+    assert [c["label"] for c in reg["columns"]][:6] == ["Wing", "Flat No.", "Name", "Amount Rs.", "Cheque / UTR No.",
+                                                        "Date"]
+    assert row["wing"] == flat1.wing.name and row["flat_no"] == flat1.flat_number and row["member"]
     assert row["amount"] == "10000.00" and row["mode"] == "Cash" and row["status"] == "Reconciled"
     assert bill1.invoice_number in row["applied_to"]                     # the bill it settled
     assert Decimal(row["advance"]) > 0                                   # ₹10,000 is more than the bill: the rest is advance
@@ -100,6 +104,12 @@ def test_receipts_register_shows_each_payment_what_it_settled_and_the_advance(cl
                       headers=h).json()["rows"] == []
     assert client.get(f"{A}/receipts/{sid}", params={"status": "pending"}, headers=h).json()["rows"] == []
     assert len(client.get(f"{A}/receipts/{sid}", params={"q": row["receipt_no"]}, headers=h).json()["rows"]) == 1
+    cheque = client.post("/api/v1/billing/online-payments", headers=h, data={
+        "flat_id": str(flat2.id), "amount": "2500.00", "payment_date": str(local_today(zone(None))),
+        "payment_mode": "cheque", "transaction_ref": "004512", "bank_name": "UBI"})
+    assert cheque.status_code == 201, cheque.text
+    found = client.get(f"{A}/receipts/{sid}", params={"q": "004512"}, headers=h).json()["rows"]
+    assert [r["cheque_no"] for r in found] == ["004512"]                 # the cheque number, and searchable by it
 
 
 # ── Staff attendance register ─────────────────────────────────────────────────

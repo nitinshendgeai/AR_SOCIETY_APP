@@ -61,6 +61,9 @@ def test_scope_works_with_the_other_filters_and_on_the_printed_day_book(client, 
     assert _list(client, h, sid, scope="members", voucher_type="payment") == []
     assert client.get(f"{API}/day-book/{sid}/pdf", params={"scope": "members"}, headers=h).status_code == 200
     assert client.get(f"{API}/day-book/{sid}/pdf", params={"scope": "society"}, headers=h).status_code == 200
+    # the printed copy can leave out cancelled and reversed vouchers too
+    assert client.get(f"{API}/day-book/{sid}/pdf",
+                      params={"include_cancelled": False, "include_reversed": False}, headers=h).status_code == 200
 
 
 def test_an_unknown_scope_is_refused(client, db):

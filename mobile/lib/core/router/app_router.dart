@@ -79,6 +79,7 @@ import 'package:ar_society_app/features/users/presentation/screens/password_rese
 import 'package:ar_society_app/features/users/presentation/screens/edit_user_screen.dart';
 import 'package:ar_society_app/features/users/presentation/screens/role_assignment_screen.dart';
 import 'package:ar_society_app/features/users/presentation/screens/roles_screen.dart';
+import 'package:ar_society_app/features/duplicates/presentation/duplicate_check_screen.dart';
 import 'package:ar_society_app/features/users/presentation/screens/permission_matrix_screen.dart';
 import 'package:ar_society_app/features/users/presentation/screens/forms_matrix_screen.dart';
 import 'package:ar_society_app/features/staff/presentation/screens/checklist_templates_screen.dart';
@@ -306,6 +307,7 @@ class AppRoutes {
   static const accountsReceivable = '/accounts/outstanding/receivable';
   static const accountsPayable    = '/accounts/outstanding/payable';
   static const accountsApprovals  = '/accounts/approvals';
+  static const duplicateCheck         = '/duplicate-check';
   static const accountsAgent          = '/accounts-agent';
   static const accountsAgentFindings  = '/accounts-agent/findings';
   static const accountsAgentFinding   = '/accounts-agent/findings/:id';
@@ -922,6 +924,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               return null;
             },
             builder: (_, __) => const RolesScreen(),
+          ),
+          GoRoute(
+            // Society Admin only: it reverses entries. Everyone else is sent home.
+            path: AppRoutes.duplicateCheck,
+            redirect: (_, __) {
+              if (authState is AuthAuthenticated) {
+                final user = (authState as AuthAuthenticated).user;
+                if (!user.isAdmin) return userRoleHome(user);
+              }
+              return null;
+            },
+            builder: (_, __) => const DuplicateCheckScreen(),
           ),
           GoRoute(
             path: AppRoutes.permissionMatrix,

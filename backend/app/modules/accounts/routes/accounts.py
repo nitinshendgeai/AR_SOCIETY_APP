@@ -574,13 +574,17 @@ def next_voucher_number(society_id: UUID, voucher_type: str, on: Optional[date] 
 @router.get("/day-book/{society_id}/pdf")
 def day_book_pdf(society_id: UUID, voucher_type: Optional[str] = None,
                  date_from: Optional[date] = None, date_to: Optional[date] = None,
-                 include_cancelled: bool = True, scope: Optional[str] = Query(None, pattern="^(members|society)$"),
+                 include_cancelled: bool = True, include_reversed: bool = True,
+                 scope: Optional[str] = Query(None, pattern="^(members|society)$"),
                  db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """The printed day book: every voucher of the period, oldest first,
-    with its lines."""
+    """The printed day book: every voucher of the period, oldest first, with its lines. `include_cancelled=false` leaves
+    out cancelled vouchers; `include_reversed=false` leaves out vouchers reversed in a closed year and their reversal
+    entries (the screen hides all of these by default)."""
     assert_society_access(user, society_id)
     svc = AccountsService(db)
     rows = svc.list_vouchers(society_id, voucher_type, date_from, date_to, include_cancelled, 0, None, None, scope)
+    if not include_reversed:
+        rows = [v for v in rows if v.reversed_at is None and v.reversal_of_id is None]
     rows.sort(key=lambda v: (v.voucher_date, v.created_at or datetime.min))
     label = VOUCHER_TYPES[voucher_type][1] if voucher_type in VOUCHER_TYPES else None
     pdf = render_day_book_pdf([_voucher_out(v) for v in rows], _society(db, society_id), date_from, date_to,
@@ -1068,6 +1072,28 @@ def bank_reconciliation_auto_match(society_id: UUID, account_id: Optional[UUID] 
     """Match every statement row that can only mean one line of the books; the rest are left for a person."""
     assert_society_access(user, society_id)
     return BankReconciliationService(db).auto_match(society_id, account_id, user)
+
+
+@router.get("/bank-reconciliation/{society_id}/report/{kind}")
+def bank_reconciliation_report(society_id: UUID, kind: str, account_id: Optional[UUID] = None,
+                               as_on: Optional[date] = None, date_from: Optional[date] = None,
+                               format: str = Query("json", pattern="^(json|pdf|xlsx)$"),
+                               db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The reports the bank is tallied with (kind: brs, uncleared, bank-only, monthly) as on a date, in the shared
+    register shape; ?format=pdf prints it, ?format=xlsx gives an Excel sheet."""
+    from app.modules.accounts.services.bank_reconciliation_reports import BankReconciliationReports, register_xlsx
+    assert_society_access(user, society_id)
+    reg = BankReconciliationReports(db).build(kind, society_id, account_id, as_on, date_from)
+    db.commit()                                   # the standard chart, if this was the first visit
+    name = f"{_slug(reg['title'])}-{reg['as_on']}"
+    if format == "pdf":
+        return _pdf(render_register_pdf(reg, _society(db, society_id)), f"{name}.pdf")
+    if format == "xlsx":
+        society = _society(db, society_id)
+        return Response(register_xlsx(reg, society.name if society else ""),
+                        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        headers={"Content-Disposition": f"attachment; filename={name}.xlsx"})
+    return reg
 
 
 # ── Financial statements & year-end closing ───────────────────────────────────

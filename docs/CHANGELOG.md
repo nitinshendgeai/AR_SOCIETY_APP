@@ -17,6 +17,31 @@ Format: `[YYYY-MM-DD] type: description`
 - Only approved, in-effect, non-superseded documents are returned; society isolation and approval are enforced in the SQL; prompt-injection-like passages are quarantined; nothing is executed. No answer when no approved source supports the question; clause numbers are never invented. No accounting, notification, auto-correction or maker-checker change; no AI call. See `docs/ACCOUNTS_AGENT_KNOWLEDGE_BASE.md`.
 - New: `GET /knowledge/documents`, `POST /knowledge/documents/{id}/reindex`, `POST /knowledge/supersede`, `POST /legal/jurisdiction-documents/{id}/verify` (platform admin).
 
+## 2026-12-20 (Only Bank Reconciliation sheets open full screen)
+
+### fix: forms are side panels again; Bank Reconciliation sheets stay full screen
+
+- Reverses the "every form full screen" change below: on a computer, forms open as the right-hand side panel again.
+- Only the sheets inside *Accounts → Bank Reconciliation* open full screen: a report's view, opening uncleared items,
+  and matching a bank row. Phones are unchanged.
+
+## 2026-12-20 (Day Book hides reversed entries)
+
+### fix: cancelled and reversed vouchers are out of the Day Book by default
+
+- The Day Book no longer lists cancelled vouchers, originals reversed in a closed year, or their reversal entries, and
+  its totals count only what is in the books. A **Show cancelled & reversed** chip brings them back for audit.
+- The printed Day Book follows the same choice (`include_reversed` on the PDF endpoint).
+
+## 2026-12-20 (Desktop forms open full screen)
+
+### feat: every form and detail sheet opens full screen on a computer
+
+- On desktop widths (1024 px and up) the forms that used to slide in as a 520 px side panel (add/edit forms, pickers,
+  detail sheets, everything opened through `showAppSheet`) now fill the window. The form is centred at up to 1,100 px
+  so fields stay readable; the Close button is top-right, and Esc also closes it.
+- Phones and the field APK keep the bottom sheet. No form code changed: the one shared opener (`app_sheet.dart`) does it.
+
 ## 2026-12-19 (Durable notification outbox — Prompt 4A, corrects Prompt 4)
 
 ### fix: Accounts Agent alerts are no longer lost if the process dies
@@ -43,6 +68,41 @@ Format: `[YYYY-MM-DD] type: description`
 - New table `accounts_agent_remarks` (migration `a4c6e8b0d2f1`, reversible) and `services/remarks.py`: a plain-language remark for every finding and every correction step (proposed, approved/rejected, blocked, executed, failed, stale, verified).
 - Written by deterministic application logic in the same transaction as the event; never by an LLM. Append-only (edit/delete refused), idempotent per event, society-scoped.
 - Read-only API: `GET /accounts-agent/findings/{id}/remarks`; remarks are also in the finding and proposal detail responses. No accounting, posting or approval behaviour changed.
+
+## 2026-12-19 (Receipts Register: Wing, Flat No., Name, Amount, Cheque / UTR No., Date)
+
+### feat: the receipts register in the treasurer's columns
+
+- *Accounts → Registers → Receipts Register* (every payment from members: cash, cheque and online) now starts with
+  **Wing, Flat No., Name, Amount, Cheque / UTR No., Date**, wing and flat in separate columns so the Excel/CSV can be
+  filtered by wing. Receipt No., mode, what it settled, advance, status and who recorded it follow.
+- The search also finds a cheque / UTR number or an amount. On a phone each card is headed by the name and shows the
+  six columns.
+
+## 2026-12-19 (Bank reconciliation made simple: Bank Receipts, Bank Payments, BRS Summary, tally reports)
+
+### feat: one row of actions, receipts and payments apart, and reports to tally the bank
+
+- The screen had four tabs (Statement, Match, Bank rows, Cleared) with Upload and Auto reconcile twice. Now there is one
+  row of actions (Upload bank statement, Auto reconcile, Start over) and three tabs: **Bank Receipts** (receipts in the
+  books next to bank credits), **Bank Payments** (payments next to bank debits) and **BRS Summary**.
+- Each Receipts / Payments tab has Pending / Cleared / All and a search box on each side; Match for an entry and its bank
+  row, Mark cleared for entries alone, Undo and take-back in Cleared.
+- New reports on BRS Summary, each on screen, as PDF and as Excel: Bank Reconciliation Statement, Uncleared items (with
+  age), Bank entries not in books, Monthly bank tally. API: `GET /accounts/bank-reconciliation/{society}/report/{kind}`.
+- Hindi and Marathi drafts for the new labels (to be reviewed, DD-008).
+
+## 2026-12-19 (Receipts Register hides reversed receipts)
+
+### fix: a reversed (rejected) receipt no longer shows in the Receipts Register
+- It is out of the rows, the "Receipts" count and the PDF/CSV exports unless the "Rejected" status is picked. Money reports were already unaffected by a reversal (checked for payments, vouchers, vendor bills and payments).
+
+## 2026-12-19 (Duplicate Check)
+
+### feat: find, highlight and reverse duplicate entries (Society Admin)
+- New `duplicates` module: `GET /duplicates/{society_id}`, `/flags`, `POST .../mark | dismiss | unmark | reverse`; table `duplicate_marks` (migration `a1d7c3e9b5f2`).
+- Detects duplicate payments received, vouchers (the Accounts Agent's R-DUP rules), vendor bills and vendor payments. Reversal keeps the original on record and goes through the owning module's own reversal; admin-only on the server.
+- Day Book and Receipts Register highlight flagged rows; the Receipts Register (and its PDF/CSV) gets a "Duplicate?" column when anything is flagged.
 
 ## 2026-12-17 (Dashboard billing-cycle selector)
 

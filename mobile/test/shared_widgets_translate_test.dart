@@ -115,4 +115,31 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('sheet body'), findsNothing);
   });
+
+  testWidgets('a full-screen sheet fills the desktop window with its body centred; a phone still gets the bottom sheet', (t) async {
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    late BuildContext ctx;
+    Future<void> open(double width) async {
+      t.view.physicalSize = Size(width, 900);
+      await t.pumpWidget(const SizedBox());
+      await t.pumpWidget(_app(Builder(builder: (c) {
+        ctx = c;
+        return const SizedBox();
+      })));
+      showAppSheet<void>(context: ctx, fullScreen: true, builder: (_) => const SizedBox(height: 200, child: Text('sheet body')));
+      await t.pumpAndSettle();
+    }
+
+    await open(1440);
+    final sheet = t.getRect(find.ancestor(of: find.text('sheet body'), matching: find.byType(Material)).first);
+    expect(sheet, const Rect.fromLTWH(0, 0, 1440, 900));
+    expect(t.getRect(find.text('sheet body')).center.dx, 720);
+    await t.tap(find.byTooltip('Close'));
+    await t.pumpAndSettle();
+    expect(find.text('sheet body'), findsNothing);
+
+    await open(390);
+    expect(t.getRect(find.byType(BottomSheet)).bottom, 900);
+  });
 }
