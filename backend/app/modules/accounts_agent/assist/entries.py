@@ -340,6 +340,9 @@ def prepare(db: Session, society_id: UUID, data: dict, settings) -> dict:
     if vendor_id and str(vendor_id) not in vendor_ids:
         vendor_id = None                                         # a vendor the reading made up is dropped
     money_key = data.get("money_account") or (parsed.money_account if parsed else None) or "bank"
+    chart, bank_note = _bank_named_in_text(db, society_id, chart, text, answers, money_key)
+    if bank_note:
+        basis.append(bank_note)
     money_acc = chart.get(MONEY_KEYS.get(money_key, "bank"))
     if money_acc is None or not money_acc.is_active:
         raise HTTPException(422, "The society has no active bank/cash ledger set up.")
@@ -469,6 +472,45 @@ def prepare(db: Session, society_id: UUID, data: dict, settings) -> dict:
         agent_ledger_id=agent_ledger_id, skill_key=skill_info["key"], interpreted_by=read_by or "the app")
 
 
+_BANK_MOVES = re.compile(r"\b(withdr\w+|deposit\w*|transfer\w*)\b", re.IGNORECASE)
+
+
+def _bank_named_in_text(db: Session, society_id: UUID, chart: dict, text: str, answers: dict, money_key: str):
+    """A bank the description names must be one of the society's own bank ledgers; the default bank is never used in its
+    place without saying so. Returns (the chart with "bank" pointing at the right ledger, a note for the basis).
+
+    * the person answered "which bank account": that one (it must be an active bank ledger of this society);
+    * one bank named and exactly one bank ledger carries that name: that ledger, and the basis says so;
+    * a bank named that no bank ledger carries (or several do): the agent ASKS, listing the society's bank ledgers; it never
+      creates a ledger and never falls back to the default;
+    * no bank named: the chart's own bank ledger, as before."""
+    rows = (db.query(Account.id, Account.name, Account.bank_name)
+            .filter(Account.society_id == society_id, Account.is_active == True, Account.is_bank == True)  # noqa: E712
+            .order_by(Account.name).all())
+    banks = [{"id": str(i), "name": n, "bank_name": b} for i, n, b in rows]
+    chosen = (answers or {}).get("bank_account_id")
+    if chosen:
+        hit = next((b for b in banks if b["id"] == str(chosen)), None)
+        if hit is None:
+            raise HTTPException(422, "Choose an active bank ledger of this society.")
+        return {**chart, "bank": db.get(Account, UUID(hit["id"]))}, f"Bank: {hit['name']} (chosen by you)."
+    names = entry_checks.named_banks(text)
+    if not names or not (money_key == "bank" or _BANK_MOVES.search(text or "")):
+        return chart, None
+    matched = {b["id"]: b for n in names for b in entry_checks.banks_matching(n, banks)}
+    if len(names) == 1 and len(matched) == 1:
+        hit = next(iter(matched.values()))
+        return {**chart, "bank": db.get(Account, UUID(hit["id"]))}, f"Bank: {hit['name']} (named in your description)."
+    shown = ", ".join(n.upper() if len(n) <= 5 else n.title() for n in names)
+    why = (f"Your description names {shown}, but several of the society's bank ledgers fit that." if len(matched) > 1 else
+           f"Your description names {shown}, but the society has no bank ledger of that name (the agent does not create "
+           "ledgers: add it in Chart of Accounts first, or pick the account actually used).")
+    raise accounting_skill.NeedsAnswers({
+        "message": why, "treatment": None,
+        "questions": [accounting_skill._choice("bank_account_id", "Which bank account was used?",
+                                               [(b["id"], b["name"]) for b in (list(matched.values()) or banks)])]})
+
+
 def ledgers_all(*groups) -> List[dict]:
     return [x for g in groups for x in g]
 
@@ -565,8 +607,11 @@ def draft(db: Session, society_id: UUID, user, data: dict, settings, save: bool)
     if not save:
         return out
     svc = AccountsService(db)
+    _serialize_saves(db, society_id)                          # one agent save at a time per society (see below)
     again = _same_draft_just_saved(db, society_id, user, p)
     if again is not None:                                    # a double tap / retry: the first voucher stands, no second one
+        _store_record(db, society_id, user, again, p)        # a retry after a failure completes what the failure left out
+        db.commit()
         out.update({"saved": True, "voucher_id": str(again.id), "voucher_number": again.voucher_number,
                     "approval_status": again.approval_status, "already_saved": True})
         return out
@@ -575,7 +620,29 @@ def draft(db: Session, society_id: UUID, user, data: dict, settings, save: bool)
         "narration": p["narration"], "reference": p["reference"], "vendor_id": p["vendor_id"],
         "entries": p["entries"]}, user, keep_pending=True,
         approval_note="Drafted by the Accounts Agent: check it, then another admin or committee member approves it.")
-    # What the agent worked out, kept for the approver (information only: approving never reads it).
+    _store_record(db, society_id, user, v, p)
+    db.commit()
+    out.update({"saved": True, "voucher_id": str(v.id), "voucher_number": v.voucher_number,
+                "approval_status": v.approval_status})
+    return out
+
+
+def _serialize_saves(db: Session, society_id: UUID) -> None:
+    """On PostgreSQL, take a transaction-level advisory lock for this society, held until the voucher is committed, so
+    two Saves at the same moment run one after the other: the second then sees the first's voucher (and returns it when it
+    is the same entry) instead of racing it, and the two can never be handed the same voucher number. Other databases
+    (the SQLite used in tests) are single-writer already."""
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy import text
+        key = (society_id.int ^ 0x5EA5ED17F0A1C0DE) & 0x7FFFFFFFFFFFFFFF            # a signed 63-bit key for this society
+        db.execute(text("SELECT pg_advisory_xact_lock(:k)"), {"k": key})
+
+
+def _store_record(db: Session, society_id: UUID, user, v: Voucher, p: dict) -> None:
+    """What the agent worked out for this voucher, kept for the approver, plus the audit line. Idempotent: a voucher that
+    already has its record (a retry) gets neither again. Information only: approving never reads it."""
+    if db.query(AgentEntryDraft.id).filter(AgentEntryDraft.voucher_id == v.id).first() is not None:
+        return
     db.add(AgentEntryDraft(
         society_id=society_id, voucher_id=v.id, created_by=user.id, original_text=p.get("original_text"),
         reading=p.get("read"), read_by=((p.get("read") or {}).get("by") or p.get("interpreted_by")),
@@ -587,10 +654,6 @@ def draft(db: Session, society_id: UUID, user, data: dict, settings, save: bool)
                   "entry_type": (p.get("skill") or {}).get("key"),
                   "duplicate_warnings": [d["voucher_number"] for d in p.get("duplicates") or []],
                   "gst_review": bool(p.get("gst")), "changed_by_preparer": [e["field"] for e in p.get("edits") or []]})
-    db.commit()
-    out.update({"saved": True, "voucher_id": str(v.id), "voucher_number": v.voucher_number,
-                "approval_status": v.approval_status})
-    return out
 
 
 DOUBLE_SAVE_SECONDS = 120

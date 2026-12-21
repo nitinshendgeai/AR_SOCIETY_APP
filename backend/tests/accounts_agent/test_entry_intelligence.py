@@ -339,3 +339,138 @@ def test_vouchers_the_app_posted_itself_and_multi_ledger_entries_do_not_teach_de
     rig.db.commit()
     rig.learn()
     assert Profile(rig.db, rig.sid).get("narration_ledger", "quokka") is None
+
+
+# ── Legitimate repeats are not duplicates ───────────────────────────────────────────────────────────────────────────
+
+def test_two_saves_with_different_references_are_two_vouchers_with_no_warning(rig):
+    a = draft(rig, _body(rig, reference="INV-1"), save=True)
+    pre = draft(rig, _body(rig, reference="INV-2"))
+    assert pre["duplicates"] == []
+    b = draft(rig, _body(rig, reference="INV-2"), save=True)
+    assert b["voucher_id"] != a["voucher_id"] and not b.get("already_saved") and b["duplicates"] == []
+
+
+def test_a_repeat_with_a_reference_where_the_first_had_none_is_warned_but_saved(rig):
+    a = draft(rig, _body(rig), save=True)
+    pre = draft(rig, _body(rig, reference="CHQ-7"))
+    assert [d["voucher_number"] for d in pre["duplicates"]] == [a["voucher_number"]]
+    b = draft(rig, _body(rig, reference="CHQ-7"), save=True)
+    assert b["saved"] is True and b["voucher_id"] != a["voucher_id"] and not b.get("already_saved")
+
+
+def test_the_same_amount_on_a_different_day_outside_the_window_or_to_another_vendor_is_not_flagged(rig):
+    rig.vendor("One Co")
+    two = rig.vendor("Two Co")
+    first = draft(rig, _body(rig, vendor_id=rig.db.query(type(two)).filter_by(company_name="One Co").one().id), save=True)
+    assert draft(rig, _body(rig, vendor_id=two.id))["duplicates"] == []                         # another vendor
+    far = get_settings(rig.db, rig.sid).duplicate_window_days + 5
+    assert draft(rig, _body(rig, voucher_date=rig.today - timedelta(days=far)))["duplicates"] == []
+    assert first["saved"]
+
+
+# ── GST: what is mentioned, what the vendor has, and when a person must look ────────────────────────────────────────
+
+def test_gst_conditions_are_reported_separately(rig):
+    reg, plain = rig.vendor("RegCo"), rig.vendor("PlainCo")
+    reg.gst_number = "27ABCDE1234F1Z5"
+    rig.db.commit()
+    led = rig.chart["office_expenses"].id
+    # 1. vendor has a GSTIN, the description says nothing about GST
+    g = draft(rig, {"amount": "100", "vendor_id": reg.id, "ledger_id": led})["gst"]
+    assert (g["gst_mentioned"], g["vendor_has_gstin"], g["vendor_gstin_valid"], g["needs_manual_review"]) == (False, True, True, True)
+    assert g["review_reasons"] == ["vendor_registered"]
+    # 2. GST mentioned, the vendor has none on file
+    g = draft(rig, {"amount": "100", "vendor_id": plain.id, "ledger_id": led, "narration": "bill with GST"})["gst"]
+    assert g is None                                                      # narration is not the description: only `text` is read
+    g = draft(rig, {"text": "Paid 100 to PlainCo for stationery incl GST", "vendor_id": plain.id})["gst"]
+    assert (g["gst_mentioned"], g["vendor_has_gstin"], g["vendor_gstin_valid"]) == (True, False, None)
+    assert g["review_reasons"] == ["gst_mentioned", "vendor_gstin_missing"]
+    # 3. both
+    g = draft(rig, {"text": "Paid 100 to RegCo for stationery incl GST", "vendor_id": reg.id})["gst"]
+    assert g["review_reasons"] == ["gst_mentioned", "vendor_registered"]
+    # 4. a GSTIN in the description that is not the vendor's
+    g = draft(rig, {"text": "Paid 100 to RegCo stationery GSTIN 29ABCDE1234F1Z5", "vendor_id": reg.id})["gst"]
+    assert g["gstin_in_description"] == ["29ABCDE1234F1Z5"] and "gstin_mismatch" in g["review_reasons"]
+    # 5. nothing about GST anywhere: no flag, and no GST figure of any kind
+    assert draft(rig, {"amount": "100", "vendor_id": plain.id, "ledger_id": led})["gst"] is None
+
+
+def test_a_receipt_is_flagged_only_when_it_mentions_gst_and_challans_never(rig):
+    assert draft(rig, {"text": "Received 8,000 hall rent from an outside party"})["gst"] is None
+    g = draft(rig, {"text": "Received 8,000 hall rent from an outside party plus GST"})["gst"]
+    assert g["gst_mentioned"] is True and g["needs_manual_review"] is True and g["vendor_has_gstin"] is False
+    assert draft(rig, {"text": "Paid ₹9,000 GST challan on the portal"})["gst"] is None
+
+
+# ── A bank the description names ────────────────────────────────────────────────────────────────────────────────────
+
+def _bank_ledger(rig, name, bank_name=None):
+    svc = AccountsService(rig.db)
+    return svc.create_account({"society_id": rig.sid, "group_id": rig.chart["bank"].group_id, "name": name, "is_bank": True,
+                               "bank_name": bank_name}, rig.admin["user"])
+
+
+def test_a_named_bank_that_the_society_has_no_ledger_for_is_asked_not_replaced_by_the_default(rig):
+    out = draft(rig, {"text": "Paid ₹15,000 to ABC Electricals for lift repair through HDFC Bank"})
+    assert out["lines"] == [] and out["saved"] is False
+    q = out["questions"]["questions"][0]
+    assert q["id"] == "bank_account_id" and "HDFC" in out["questions"]["message"] and "does not create" in out["questions"]["message"]
+    assert {o["label"] for o in q["options"]} == {rig.chart["bank"].name}
+    saved = draft(rig, {"text": "Paid ₹15,000 for lift repair through HDFC Bank"}, save=True)       # nothing is saved either
+    assert saved["saved"] is False and rig.db.query(Voucher).filter(Voucher.society_id == rig.sid).count() == 0
+
+
+def test_a_named_bank_is_mapped_to_the_societys_own_ledger_of_that_name(rig):
+    hdfc = _bank_ledger(rig, "HDFC Bank - Current A/c", "HDFC Bank")
+    out = draft(rig, {"text": "Paid ₹15,000 for lift repair through HDFC Bank"})
+    assert out["lines"][1]["account"] == "HDFC Bank - Current A/c" and out["lines"][1]["credit"] == "15000.00"
+    assert any("HDFC Bank - Current A/c" in b and "named in your description" in b for b in out["basis"])
+    s = draft(rig, {"text": "Paid ₹15,000 for lift repair through HDFC Bank"}, save=True)
+    v = rig.db.get(Voucher, uuid.UUID(s["voucher_id"]))
+    assert {e.account_id for e in v.entries} == {rig.chart["lift_maintenance"].id, hdfc.id} and v.approval_status == "pending"
+
+
+def test_the_person_can_answer_which_bank_and_only_an_active_bank_ledger_of_this_society_is_accepted(rig, db):
+    hdfc = _bank_ledger(rig, "HDFC Current", "HDFC Bank")
+    _bank_ledger(rig, "HDFC Savings", "HDFC Bank")
+    ask = draft(rig, {"text": "Paid 500 for lift repair via HDFC Bank"})
+    assert "several" in ask["questions"]["message"] and len(ask["questions"]["questions"][0]["options"]) == 2
+    ok = draft(rig, {"text": "Paid 500 for lift repair via HDFC Bank", "answers": {"bank_account_id": str(hdfc.id)}})
+    assert ok["lines"][1]["account"] == "HDFC Current"
+    for bad in (rig.chart["cash"].id, rig.chart["housekeeping"].id, LRig(db, "eint9").chart["bank"].id, uuid.uuid4()):
+        with pytest.raises(HTTPException) as e:
+            draft(rig, {"text": "Paid 500 for lift repair via HDFC Bank", "answers": {"bank_account_id": str(bad)}})
+        assert e.value.status_code == 422
+
+
+def test_no_bank_named_keeps_the_existing_behaviour_and_generic_bank_words_are_not_names(rig):
+    for text in ("Paid 500 for lift repair", "Paid bank charges 500", "Received savings bank interest 1850",
+                 "Paid 500 by UPI for stationery", "Paid 500 from the bank for lift repair"):
+        out = draft(rig, {"text": text})
+        assert "questions" not in out or out["questions"]["questions"][0]["id"] != "bank_account_id", text
+    assert draft(rig, {"text": "Paid 500 for lift repair"})["lines"][1]["account"] == rig.chart["bank"].name
+    assert draft(rig, {"text": "Deposited 25000 cash in the bank"})["lines"][0]["account"] == rig.chart["bank"].name
+    assert draft(rig, {"text": "Paid ₹500 cash for stationery from the HDFC Bank branch"})["lines"][1]["account"] == rig.chart["cash"].name
+
+
+def test_two_banks_named_at_once_is_asked_and_a_bank_move_names_the_right_ledger(rig):
+    _bank_ledger(rig, "ICICI Current", "ICICI Bank")
+    assert draft(rig, {"text": "Paid 500 for lift repair from HDFC and ICICI"})["questions"]["questions"][0]["id"] == "bank_account_id"
+    out = draft(rig, {"text": "Withdrew 10000 cash from the ICICI Bank"})
+    assert [l["account"] for l in out["lines"]] == [rig.chart["cash"].name, "ICICI Current"]
+
+
+# ── Authorization of the approver endpoint ──────────────────────────────────────────────────────────────────────────
+
+def test_the_approver_endpoint_needs_a_signed_in_manager_of_the_vouchers_own_society(client, rig, db):
+    s = draft(rig, _body(rig), save=True)
+    url = f"{API}/entries/draft-record/{s['voucher_id']}"
+    assert client.get(url).status_code in (401, 403)                                    # not signed in
+    assert client.get(url, headers=rig.manager["headers"]).status_code == 200           # a manager of the same society
+    assert client.get(url, headers=rig.chair["headers"]).json()["record"]["voucher_id"] == s["voucher_id"]
+    other = LRig(db, "eint5")
+    r = client.get(url, headers=other.admin["headers"])
+    assert r.status_code == 403 and "record" not in r.text                              # another society's admin: nothing leaks
+    # asking for the society explicitly cannot widen access either
+    assert client.get(url, headers=other.admin["headers"], params={"society_id": str(rig.sid)}).status_code == 403

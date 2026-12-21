@@ -263,30 +263,92 @@ _GSTIN_FORMAT = re.compile(r"^\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]$")
 
 
 def gst_review(*, text: str, vendor: Optional[dict], vtype: str, skill_key: Optional[str]) -> Optional[dict]:
-    """GST on a drafted entry. This voucher form records ONE expense amount: it has no taxable value, no CGST / SGST /
-    IGST split and no input-tax-credit treatment, so none of those is guessed. When GST may be involved the entry is
-    flagged for manual review. Returns None when GST is not relevant. `vendor`: {"name", "gst"} or None."""
-    if skill_key in ("gst_deposit", "tds_deposit") or vtype != "payment":
+    """GST on a drafted entry. This voucher form records ONE amount: it has no taxable value, no CGST / SGST / IGST split
+    and no input-tax-credit treatment, so none of those is guessed. Three things are reported separately:
+
+    * gst_mentioned   — the description itself says GST (gst, cgst, sgst, igst, itc, input credit, tax invoice, gstin);
+    * vendor_has_gstin — the vendor master holds a GSTIN for the vendor (and whether it is a valid GSTIN format);
+    * needs_manual_review — a person must check the tax invoice. True when GST is mentioned, when the vendor is
+      GST-registered (the payment may include GST that this entry does not show), when the vendor's GSTIN on file is
+      malformed, or when a GSTIN in the description is not the vendor's. `review_reasons` says which.
+
+    Returns None when GST is not relevant: a GST / TDS challan entry, or a receipt that does not mention GST (a receipt's
+    output GST is not worked out here either). `vendor`: {"name", "gst"} or None."""
+    if skill_key in ("gst_deposit", "tds_deposit"):
         return None
     mentioned = bool(_GST_WORDS.search(text or ""))
-    gstin = (vendor or {}).get("gst") or None
-    in_text = [g for g in GSTIN_RE.findall((text or "").upper())]
-    flags: List[str] = []
-    if mentioned:
-        flags.append("The description mentions GST.")
-    if vendor and gstin:
-        if not _GSTIN_FORMAT.match(gstin.strip().upper()):
-            flags.append(f"The GSTIN on file for {vendor['name']} ('{gstin}') is not a valid GSTIN format: correct it in the vendor master.")
-        else:
-            flags.append(f"{vendor['name']} is GST-registered ({gstin.strip().upper()}): the payment may include GST.")
-    elif vendor and mentioned:
-        flags.append(f"No GSTIN is on file for {vendor['name']}: ask for the tax invoice and add it to the vendor master.")
-    for g in in_text:
-        if gstin and g != gstin.strip().upper():
-            flags.append(f"The GSTIN in the description ({g}) differs from the one on file for the vendor.")
-    if not flags:
+    if vtype != "payment" and not mentioned:
         return None
-    return {"needs_manual_review": True, "vendor_gstin": gstin.strip().upper() if gstin else None, "flags": flags,
+    gstin = ((vendor or {}).get("gst") or "").strip().upper() or None
+    valid = bool(_GSTIN_FORMAT.match(gstin)) if gstin else None
+    in_text = list(dict.fromkeys(GSTIN_RE.findall((text or "").upper())))
+    mismatch = bool(gstin and in_text and any(g != gstin for g in in_text))
+    reasons: List[str] = []
+    flags: List[str] = []
+    name = (vendor or {}).get("name") or "the vendor"
+    if mentioned:
+        reasons.append("gst_mentioned")
+        flags.append("The description mentions GST.")
+    if vendor and gstin and valid:
+        reasons.append("vendor_registered")
+        flags.append(f"{name} is GST-registered ({gstin}): the payment may include GST that this entry does not show.")
+    if vendor and gstin and not valid:
+        reasons.append("vendor_gstin_invalid")
+        flags.append(f"The GSTIN on file for {name} ('{gstin}') is not a valid GSTIN format: correct it in the vendor master.")
+    if vendor and not gstin and mentioned:
+        reasons.append("vendor_gstin_missing")
+        flags.append(f"No GSTIN is on file for {name}: ask for the tax invoice and add the GSTIN to the vendor master.")
+    if mismatch:
+        reasons.append("gstin_mismatch")
+        flags.append(f"The GSTIN in the description ({', '.join(in_text)}) is not the one on file for {name}.")
+    if not reasons:
+        return None
+    return {"gst_mentioned": mentioned, "vendor_has_gstin": bool(gstin), "vendor_gstin": gstin, "vendor_gstin_valid": valid,
+            "gstin_in_description": in_text, "needs_manual_review": True, "review_reasons": reasons, "flags": flags,
             "message": ("GST is not split in this entry: the full amount is booked as one expense. Check the vendor's tax "
                         "invoice for the taxable value, CGST / SGST / IGST and whether input tax credit may be claimed, and "
                         "have the books treated accordingly before approving. The agent does not assume a rate or eligibility.")}
+
+
+# ── A bank the description names ("through HDFC Bank") ──────────────────────────────────────────────────────────────
+
+_BANKS = ("hdfc", "icici", "sbi", "kotak", "pnb", "canara", "idbi", "indusind", "bandhan", "saraswat", "cosmos", "baroda",
+          "bob", "rbl", "svc", "dcb", "uco", "bom")
+_BANK_AFTER = re.compile(r"\b(axis|union|federal|yes|state|central|punjab|karnataka|south indian|city union|equitas|ujjivan|"
+                         r"au small finance|jana|csb|tmb|nsdl|dhanlaxmi)\s+bank\b", re.IGNORECASE)
+_BANK_ALIASES = {"sbi": "state bank of india", "bob": "bank of baroda", "pnb": "punjab national", "boi": "bank of india"}
+_NOT_A_NAME = {"the", "my", "our", "a", "an", "this", "that", "your", "his", "her", "cash", "savings", "saving", "current",
+               "paid", "pay", "received", "for", "from", "in", "into", "to", "by", "via", "through", "of", "at", "on", "and",
+               "or", "with", "other", "another", "same", "society", "societys", "joint", "main", "new", "old", "co-operative",
+               "cooperative", "sbi"}
+
+
+def named_banks(text: str) -> List[str]:
+    """The bank names a description mentions ("HDFC", "Axis Bank", a capitalised "Saraswat Bank"), lower-case, in order.
+    Generic words ("the bank", "bank charges", "savings bank") are not names."""
+    low = (text or "").lower()
+    found: List[str] = []
+
+    def add(n: str) -> None:
+        n = n.strip().lower()
+        if n and n not in found:
+            found.append(n)
+    for m in re.finditer(r"\b(" + "|".join(_BANKS) + r")\b", low):
+        add(m.group(1))
+    for m in _BANK_AFTER.finditer(text or ""):
+        add(m.group(1))
+    # A capitalised word right before "Bank", not the first word of the description ("Paid Bank charges").
+    for m in re.finditer(r"(?<!^)(?<![.!?]\s)\b([A-Z][A-Za-z&.]{2,20})\s+[Bb]ank\b", text or ""):
+        if m.start() > 0 and m.group(1).lower() not in _NOT_A_NAME:
+            add(m.group(1))
+    return found
+
+
+def _bank_haystack(name: str, bank_name: Optional[str]) -> str:
+    return f"{name or ''} {bank_name or ''}".lower()
+
+
+def banks_matching(token: str, banks: List[dict]) -> List[dict]:
+    """The society's bank ledgers ({"id","name","bank_name"}) whose name or bank name carries this bank's name."""
+    keys = {token} | ({_BANK_ALIASES[token]} if token in _BANK_ALIASES else set())
+    return [b for b in banks if any(re.search(rf"\b{re.escape(k)}", _bank_haystack(b["name"], b.get("bank_name"))) for k in keys)]
