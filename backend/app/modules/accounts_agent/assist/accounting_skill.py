@@ -676,6 +676,10 @@ def decide(ctx: Ctx):
                 kind = "receipt"
             elif ctx.vendor_id:
                 kind = "payment"
+            elif said.has(_RECEIPT_WORDS) != said.has(_PAYMENT_WORDS):
+                # "Received … rent": the words say which way the money went, so a ledger whose name merely shares a word
+                # ("Lease Rent", an expense) does not turn a receipt into a payment.
+                kind = "receipt" if said.has(_RECEIPT_WORDS) else "payment"
             elif ctx.parsed_ledger_id and str(ctx.parsed_ledger_id) in ctx.expense_ids:
                 kind = "payment"
             elif ctx.parsed_ledger_id and str(ctx.parsed_ledger_id) in ctx.income_ids:

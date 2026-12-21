@@ -65,6 +65,61 @@ void main() {
     expect(r.lines.first.debit, 12000);
   });
 
+  test('a preview carries the reading, the ledger recommendation, totals and warnings', () async {
+    final seen = <RequestOptions>[];
+    final r = await AssistApi(dio: _server(seen, {
+      'voucher_type': 'payment', 'voucher_date': '2026-12-20', 'amount': '15000.00', 'saved': false, 'basis': [], 'unclear': [],
+      'lines': [
+        {'account': 'Lift Maintenance', 'debit': '15000.00', 'credit': '0.00'},
+        {'account': 'Bank Account', 'debit': '0.00', 'credit': '15000.00'},
+      ],
+      'read': {'by': 'the app', 'fields': {'amount': '15000', 'vendor': {'id': 'V1', 'name': 'ABC Electricals'}, 'money_account': 'bank'}},
+      'ledger_suggestion': {
+        'ledger_id': 'L1', 'ledger': 'Lift Maintenance', 'source': 'vendor_history', 'reason': '4 of 4 approved payments',
+        'confidence': 'high', 'alternatives': [{'ledger_id': 'L2', 'ledger': 'Repairs', 'reason': 'name matches'}],
+        'agent_recommended': null, 'followed_recommendation': null,
+      },
+      'balance': {'debit': '15000.00', 'credit': '15000.00', 'balanced': true},
+      'duplicates': [
+        {'voucher_id': 'X', 'voucher_number': 'PV/1', 'voucher_date': '2026-12-20', 'amount': '15000.00',
+         'approval_status': 'pending', 'level': 'likely', 'reasons': ['same amount', 'same vendor']},
+      ],
+      'gst': {'needs_manual_review': true, 'vendor_gstin': '27ABCDE1234F1Z5', 'flags': ['GST-registered'], 'message': 'Check the invoice'},
+      'edits': [{'field': 'amount', 'agent': '₹4,500.00', 'you': '₹5,000.00'}],
+    })).draftEntry(entryDraftPayload(text: 'Paid 15,000 to ABC Electricals', save: false));
+    expect(r.reading!.text('amount'), '15000');
+    expect(r.reading!.refId('vendor'), 'V1');
+    expect(r.suggestion!.confidence, 'high');
+    expect(r.suggestion!.alternatives.single.ledger, 'Repairs');
+    expect(r.balance!.balanced, isTrue);
+    expect(r.duplicates.single.voucherNumber, 'PV/1');
+    expect(r.gst!.flags, ['GST-registered']);
+    expect(r.edits.single.field, 'amount');
+  });
+
+  test('an older server reply without the new parts still reads, and balance defaults to unknown', () async {
+    final r = await AssistApi(dio: _server([], {
+      'voucher_type': 'payment', 'voucher_date': '2026-11-03', 'amount': '100.00', 'saved': false, 'basis': [], 'unclear': [],
+      'lines': [{'account': 'Office', 'debit': '100.00', 'credit': '0'}],
+    })).draftEntry(entryDraftPayload(amount: '100', save: false));
+    expect(r.balance, isNull);
+    expect(r.duplicates, isEmpty);
+    expect(r.suggestion, isNull);
+  });
+
+  test('the approver record is null for a voucher the agent did not draft', () async {
+    final seen = <RequestOptions>[];
+    final none = await AssistApi(dio: _server(seen, {'record': null})).draftRecord('V9');
+    expect(seen.single.path, '/accounts-agent/entries/draft-record/V9');
+    expect(none, isNull);
+    final rec = await AssistApi(dio: _server([], {
+      'record': {'original_text': 'Paid 100', 'read_by': 'the app', 'changed_by_preparer': [{'field': 'ledger', 'agent': 'A', 'you': 'B'}],
+                 'duplicates': [], 'documents': [{'file_name': 'bill.pdf'}]},
+    })).draftRecord('V1');
+    expect(rec!.changedByPreparer.single.you, 'B');
+    expect(rec.documents, ['bill.pdf']);
+  });
+
   test('notice form payloads', () {
     expect(() => noticeDraftPayload(kind: 'SGM', save: false), throwsFormatException);
     expect(

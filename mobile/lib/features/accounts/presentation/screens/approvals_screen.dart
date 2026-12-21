@@ -6,6 +6,7 @@ import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/accounts_api.dart';
 import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart';
 import 'package:ar_society_app/features/accounts/presentation/widgets/accounts_widgets.dart';
+import 'package:ar_society_app/features/accounts_agent/presentation/widgets/agent_entry_checks.dart' show AgentDraftPanel;
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
@@ -171,6 +172,7 @@ class _ApprovalCard extends StatelessWidget {
             padding: const EdgeInsets.only(top: 4),
             child: Text('Reference ${v.reference}', style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary)),
           ),
+        if (mayApprove) AgentDraftPanel(voucherId: v.id),           // how the agent read it, if the agent drafted it
         const SizedBox(height: 12),
         if (v.needsTreasurer && !(mayApprove && v.canApprove))
           Text('Entered by accounts data entry: waiting for the Committee Treasurer to approve.',
