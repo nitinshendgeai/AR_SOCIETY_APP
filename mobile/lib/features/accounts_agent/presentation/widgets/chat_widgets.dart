@@ -63,6 +63,17 @@ class ChatBubble extends StatelessWidget {
                 ]),
               ],
               if (!mine && message.citations.isNotEmpty) ChatCitations(citations: message.citations),
+              if (!mine && !failed && message.answeredBy != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    message.answeredBy == 'local'
+                        ? context.tr('Answered without AI · 0 tokens')
+                        : context.trf('AI-assisted · {n} tokens', {'n': formatTokens(message.totalTokens ?? 0)}),
+                    key: ValueKey('answer-source-${message.id}'),
+                    style: theme.bodySmall!.copyWith(color: AppTheme.textSecondary),
+                  ),
+                ),
             ]),
           ),
         ),
@@ -130,6 +141,63 @@ class _CitationCard extends StatelessWidget {
           Text('${context.tr('Source')}: ${c.sourceRef}', style: theme.bodySmall!.copyWith(color: AppTheme.textSecondary)),
         const SizedBox(height: 6),
         SelectableText(c.excerpt, style: theme.bodySmall!.copyWith(color: AppTheme.textPrimary, height: 1.4)),
+      ]),
+    );
+  }
+}
+
+/// 12345 → "12,345".
+String formatTokens(int n) {
+  final s = n.abs().toString();
+  final b = StringBuffer(n < 0 ? '-' : '');
+  for (var i = 0; i < s.length; i++) {
+    if (i > 0 && (s.length - i) % 3 == 0) b.write(',');
+    b.write(s[i]);
+  }
+  return b.toString();
+}
+
+/// Compact usage: this conversation, this month and the latest answer. Shown above the question box. The server enforces
+/// every limit; this only tells the reader where they stand.
+class ChatUsageStrip extends StatelessWidget {
+  final ChatMonthlyUsage? month;
+  final ChatConversationUsage? conversation;
+  final ChatLastAnswer? last;
+  const ChatUsageStrip({super.key, this.month, this.conversation, this.last});
+
+  @override
+  Widget build(BuildContext context) {
+    if (month == null && conversation == null) return const SizedBox.shrink();
+    final style = Theme.of(context).textTheme.bodySmall!.copyWith(color: AppTheme.textSecondary);
+    final c = conversation;
+    final m = month;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      color: AppTheme.surface,
+      child: Wrap(spacing: 16, runSpacing: 2, children: [
+        if (c != null)
+          Text(
+            context.trf('This conversation: {used} / {limit} tokens · {q} / {ql} questions',
+                {'used': formatTokens(c.tokens), 'limit': formatTokens(c.tokenLimit), 'q': c.questions, 'ql': c.questionLimit}),
+            key: const ValueKey('usage-session'),
+            style: style,
+          ),
+        if (m != null && m.budget > 0)
+          Text(
+            context.trf('This month: {used} / {budget} tokens · {left} left',
+                {'used': formatTokens(m.spent), 'budget': formatTokens(m.budget), 'left': formatTokens(m.remaining)}),
+            key: const ValueKey('usage-month'),
+            style: style,
+          ),
+        if (last != null && last!.source != null)
+          Text(
+            last!.source == 'local'
+                ? context.tr('Latest answer: from your records · 0 tokens')
+                : context.trf('Latest answer: {n} tokens', {'n': formatTokens(last!.tokens)}),
+            key: const ValueKey('usage-last'),
+            style: style,
+          ),
       ]),
     );
   }

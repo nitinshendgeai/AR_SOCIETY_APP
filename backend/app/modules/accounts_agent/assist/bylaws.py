@@ -160,12 +160,13 @@ def _ai_answer(db: Session, society_id: UUID, q: "prompt_opt.OptimizedQuery", fo
             pass
     estimate = token_guard.estimate_tokens(claude.BYLAW_SYSTEM, claude.bylaw_prompt(q.text, payload),
                                            reply=claude.BYLAW_MAX_TOKENS // 2)
-    ok, why, message = token_guard.check(db, society_id, settings, estimate)
-    if not ok:
+    sent, ai, why, message = token_guard.reserved_call(
+        db, society_id, settings, FEATURE, estimate,
+        lambda: claude.answer_bylaw_question(q.text, payload, None), claude.take_usage,
+        submitted_of=claude.was_submitted, hold=estimate + claude.BYLAW_MAX_TOKENS // 2)               # others see the most this request can use
+    if not sent:
         token_guard.note(db, society_id, FEATURE, why)
         return None, "library", message, key
-    ai = claude.answer_bylaw_question(q.text, payload, None)
-    token_guard.record_call(db, society_id, FEATURE, claude.take_usage(), ok=ai is not None)
     return ai, "ai", None, key
 
 

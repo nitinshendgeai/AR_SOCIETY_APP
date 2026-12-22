@@ -298,3 +298,19 @@ def notify_scan_incomplete(db: Session, society_id: UUID, failed_checks: List[st
     return _send(db, society_id, "Accounts Agent: compliance scan incomplete",
                  f"{n} compliance check(s) could not run. Your existing findings were left unchanged and the scan will be "
                  "retried automatically.", f"scan-incomplete:{society_id}", priority="high", category="monitoring")
+
+
+def notify_ai_budget(db: Session, society_id: UUID, level: int, month: str, spent: int, budget: int, commit: bool = True) -> int:
+    """The AI allowance has passed 75%, 90% or 100% of the month's budget. One job per society, month and level (the token makes
+    it idempotent), so the same warning is never sent twice."""
+    pct = {75: "75%", 90: "90%", 100: "100%"}.get(level, f"{level}%")
+    if level >= 100:
+        title = "Accounts Agent: AI allowance used up"
+        body = (f"The AI allowance for {month} is used up ({spent:,} of {budget:,} tokens). AI answers pause until it renews or "
+                "is raised; monitoring, findings and answers from your own records keep working.")
+    else:
+        title = f"Accounts Agent: {pct} of the AI allowance used"
+        body = (f"{spent:,} of {budget:,} tokens of the {month} AI allowance are used ({pct} reached). "
+                "The committee can adjust its monthly budget in Learning & settings.")
+    return _send(db, society_id, title, body, f"ai-budget:{month}:{level}", ntype=NotificationType.INFO, commit=commit,
+                 priority="high" if level >= 90 else "normal", category="monitoring", token=f"{month}:{level}")

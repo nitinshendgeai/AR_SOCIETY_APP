@@ -27,6 +27,11 @@ no name, email, society name or id is sent. Text a user types goes to the provid
 | `CHAT_HISTORY_MESSAGES` / `CHAT_HISTORY_CHARS` | 8 / 6000 | Recent turns sent to the model (no summaries: older turns are dropped). |
 | `CHAT_MAX_MESSAGES_PER_CONVERSATION` | 200 | Then "start a new conversation". |
 | `CHAT_RATE_LIMIT_PER_MINUTE` | 10 | Per user, per process. |
+| `CHAT_MAX_INPUT_TOKENS_PER_QUESTION` | 8000 | Estimated input (instructions, function list, recent turns, passages, question). Older turns, then passages, are dropped to fit; a question that cannot fit alone is refused (422). |
+| `CHAT_MAX_OUTPUT_TOKENS_PER_QUESTION` | 2000 | Output ADDED UP over every provider request of one question (each request is also capped by `OPENAI_MAX_OUTPUT_TOKENS`). |
+| `CHAT_MAX_TOKENS_PER_QUESTION` | 10000 | Input + output over every round of one question; also the most one question reserves. |
+| `CHAT_MAX_TOKENS_PER_CONVERSATION` / `CHAT_MAX_QUESTIONS_PER_CONVERSATION` | 30000 / 20 | One conversation. Tokens block AI questions (local answers continue); the question count blocks everything. |
+| `CHAT_RESERVATION_SECONDS` | 150 | A reservation of a question that never finished (a crash) is ignored after this. |
 
 The assistant is available to a society only when **all** hold: the switch is on, a key is set, the society's plan includes AI (existing
 `assist/entitlement.py`, set by the platform administrator), and tokens remain in the plan allowance and in the committee's own monthly
@@ -96,3 +101,19 @@ would break those features. The new assistant uses OpenAI only; the two share th
 - The assistant cannot see vouchers beyond what findings/proposals expose, and has no tool for general ledger questions.
 - Unverified live behaviour: no real OpenAI call was made in tests (all provider responses are mocked); validate the model name and a real
   tool-calling round trip in staging before relying on it.
+
+## Local-first answers and token controls
+
+**Order of work for every question** (`chat/service.py::send_message`): (1) a request to change records is refused with the workflow (no tokens, as before); (2) `chat/local.py` classifies the question with fixed patterns and, if it clearly asks for a status, a count, a list, a finding or proposal by id, the automatic-correction setting, alert delivery state or the AI usage, answers it from the same read-only functions the model could call, with deterministic wording: **no provider call, 0 tokens, and it works when AI is off, not in the plan, or over allowance**; (3) anything else (explanations, reasons, comparisons, bye-law interpretation, "should we…", anything over 300 characters) goes to the provider path: approved passages are retrieved first, permissions and society isolation apply as before, the input is fitted to the per-question limit, the allowance is **reserved**, then the provider is asked. Whether a model is needed is never decided by a model.
+
+**Usage** is recorded per answer (`input_tokens`, `output_tokens`, summed over every tool round; a failed question keeps whatever the provider reported before failing; the sources record the estimate, the reservation and the rounds), per conversation (`accounts_agent_chat_conversations`: tokens, questions, local and AI-assisted answers) and per month (`accounts_agent_ai_usage`, feature `chat`; local answers count under `answered_locally` with zero tokens). `GET /status` and every send return a `usage` block: the month (budget = the LOWER of the plan allowance and the committee budget, spent, remaining, % used, warning level), the conversation (tokens, questions, limits, local/AI counts) and the latest answer (tokens, source, estimate).
+
+**Concurrency (one allowance for every AI feature).** `token_guard.reserved_tokens()` is the sum of every unexpired hold on the society's allowance. The assistant holds its share on its pending message (`reserved_tokens` / `reserved_until`); bye-law answers, entry reading (Draft an Entry) and contract review hold theirs on their usage row through `token_guard.reserved_call()` (admitted when the estimate fits, held at the most the request can use: its input plus its whole reply cap, 5 minutes at most). Both are committed under a row lock on the society's agent settings, so a simultaneous request of ANY feature sees them and cannot spend the same remainder; the hold is replaced by the provider's reported usage when the request finishes, fails or raises. Usage counters are incremented by the database (`col = col + n`), and the month's first usage row is created safely under a race.
+
+**Provider usage and retries.** Usage the provider reports is counted once, also for a response that failed (`status: failed`) or could not be read, and across retried attempts. An attempt that fails with no usage report cannot be priced: it is counted apart (`unknown_usage_calls` on the usage row, `unknown_usage_attempts` in the audit) and never assumed to be free. A request answered with no usage block is counted the same way.
+
+**Natural wording.** The local router accepts short factual phrasings ("How is monitoring?", "Any open findings?", "Show pending approvals", "How many proposals are waiting?", "Any failed notifications?", "Is auto correction on?"). A list or count narrowed by something it cannot apply (a vendor, a flat, a date, a topic) and anything asking for an explanation, comparison or opinion goes to the provider path.
+
+**Warnings.** When the month's allowance passes 75%, 90% and 100% one notification job is queued per society, month and level (idempotent), through the existing outbox and Treasurer-first routing. At 100% AI answers pause; findings, monitoring, approvals and local answers keep working.
+
+**Known limits.** The input estimate is about three characters per token (conservative for English, rough for Devanagari); the provider's own count replaces it afterwards, so a request can overshoot its reservation by the estimation error (at most one request). An attempt that failed without any usage report is counted as unknown usage, not priced. Rate limiting stays per process. The 8,000 / 2,000 / 10,000 per-question and 30,000 / 20 per-conversation limits apply to the assistant; the other AI features keep their own fixed input and reply caps and share the allowance.

@@ -285,6 +285,25 @@ class AgentAiUsage(Base, TimestampMixin):
     over_budget       = Column(Integer, default=0, nullable=False)       # AI wanted but the month's budget was used up
     not_included      = Column(Integer, default=0, nullable=False)       # AI wanted but the subscription has no AI
     failed_calls      = Column(Integer, default=0, nullable=False)
+    unknown_usage_calls = Column(Integer, default=0, nullable=False)    # sent, but the provider reported no usage: cost unknown
+    unsent_calls      = Column(Integer, default=0, nullable=False)       # allowed and held, but never submitted to the provider
+
+
+class AgentAiReservation(Base, TimestampMixin):
+    """One hold on the society's AI allowance for ONE request (bye-law answer, entry reading, contract review). The id is the
+    request's ownership: it is settled or released by that id only, once. status: held -> settled | released, or held ->
+    expired (its time ran out; the tokens are free for others, but a late settlement of THIS request still records its usage)."""
+    __tablename__ = "accounts_agent_ai_reservations"
+    __table_args__ = (Index("ix_agent_ai_reservation_live", "society_id", "status", "expires_at"),)
+
+    society_id    = Column(UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=False, index=True)
+    feature       = Column(String(30), nullable=False)
+    tokens        = Column(Integer, nullable=False)
+    status        = Column(String(10), default="held", nullable=False)
+    expires_at    = Column(DateTime, nullable=False)
+    settled_at    = Column(DateTime, nullable=True)
+    input_tokens  = Column(Integer, nullable=True)
+    output_tokens = Column(Integer, nullable=True)
 
 
 class AgentAiAnswer(Base, TimestampMixin):

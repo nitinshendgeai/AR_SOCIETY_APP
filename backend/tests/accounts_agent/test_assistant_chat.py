@@ -124,11 +124,11 @@ def test_every_endpoint_needs_a_signed_in_user_with_the_agent_permission(client,
 def test_a_conversation_is_created_continued_listed_renamed_archived_and_deleted(client, rig, db, ai_on):
     cid = start(client, rig)
     ai_on.then(say("Monitoring is operational."), say("No findings are open."))
-    ask(client, rig, cid, "Is monitoring healthy?")
-    ask(client, rig, cid, "Any open findings?")
+    ask(client, rig, cid, "Explain whether monitoring is healthy")
+    ask(client, rig, cid, "Explain the open findings")
     conv = client.get(f"{API}/conversations/{cid}", headers=rig.manager["headers"]).json()
     assert [m["role"] for m in conv["messages"]] == ["user", "assistant", "user", "assistant"]
-    assert conv["conversation"]["title"] == "Is monitoring healthy?" and conv["conversation"]["message_count"] == 4
+    assert conv["conversation"]["title"] == "Explain whether monitoring is healthy" and conv["conversation"]["message_count"] == 4
     h = rig.manager["headers"]
     assert client.patch(f"{API}/conversations/{cid}", json={"title": "Monitoring Q&A"}, headers=h).json()["title"] == "Monitoring Q&A"
     assert client.patch(f"{API}/conversations/{cid}", json={"status": "archived"}, headers=h).json()["status"] == "archived"
@@ -146,7 +146,7 @@ def test_a_conversation_is_created_continued_listed_renamed_archived_and_deleted
 def test_messages_record_model_tokens_sources_and_usage_is_counted(client, rig, db, ai_on):
     ai_on.then(say("All good.", i=300, o=40))
     cid = start(client, rig)
-    out = ask(client, rig, cid, "How is monitoring?").json()
+    out = ask(client, rig, cid, "Explain how monitoring is doing").json()
     m = out["assistant_message"]
     assert (m["model"], m["input_tokens"], m["output_tokens"], m["status"]) == ("test-model", 300, 40, "ok")
     row = db.query(AgentAiUsage).filter(AgentAiUsage.society_id == rig.sid, AgentAiUsage.feature == "chat").one()
@@ -264,7 +264,7 @@ def test_listing_proposals_remarks_and_auto_correction_status(client, rig, db, a
 def test_monitoring_summary_and_status_use_the_agents_own_queries(client, rig, db, ai_on):
     finding(db, rig)
     ai_on.then(call("get_accounts_agent_status"), call("get_monitoring_summary"), say("Operational."))
-    ask(client, rig, start(client, rig), "How is the agent doing?")
+    ask(client, rig, start(client, rig), "Explain how the agent is doing")
     sent = ai_on.last_input_text()
     assert "worker" in sent and "open_findings_by_severity" in sent and '\\"HIGH\\": 1' in sent
 
@@ -482,8 +482,8 @@ def test_provider_failures_become_safe_messages_and_the_question_is_kept_for_a_r
 def test_a_repeated_send_is_answered_once(client, rig, ai_on):
     ai_on.then(say("Once."))
     cid = start(client, rig)
-    first = ask(client, rig, cid, "How is monitoring?", rid="req-dup-0001").json()
-    again = ask(client, rig, cid, "How is monitoring?", rid="req-dup-0001").json()
+    first = ask(client, rig, cid, "Explain how monitoring is doing", rid="req-dup-0001").json()
+    again = ask(client, rig, cid, "Explain how monitoring is doing", rid="req-dup-0001").json()
     assert ai_on.calls == 1 and again["repeated"] is True
     assert again["assistant_message"]["id"] == first["assistant_message"]["id"]
 
@@ -501,34 +501,34 @@ def test_a_send_still_in_progress_is_not_started_twice(client, rig, db, ai_on):
 
 def test_a_failed_provider_call_is_counted_but_costs_nothing_extra(client, rig, db, ai_on):
     ai_on.then(ProviderError("unavailable"))
-    ask(client, rig, start(client, rig), "How is monitoring?", expect=503)
+    ask(client, rig, start(client, rig), "Explain how monitoring is doing", expect=503)
     row = db.query(AgentAiUsage).filter(AgentAiUsage.feature == "chat").one()
     assert (row.ai_calls, row.failed_calls) == (1, 1)
 
 
 def test_a_plan_without_ai_or_an_ended_subscription_gets_no_provider_call(client, db, ai_on):
     starter = make_rig(db, "chS", plan="starter")
-    ask_ = ask(client, starter, start(client, starter), "How is monitoring?").json()
+    ask_ = ask(client, starter, start(client, starter), "Explain how monitoring is doing").json()
     assert ask_["ai_available"] is False and ask_["code"] == "not_included"
     from app.models.society import AccountStatus
     expired = make_rig(db, "chE")
     expired.society.account_status = AccountStatus.EXPIRED
     db.commit()
-    assert ask(client, expired, start(client, expired), "How is monitoring?").json()["code"] == "not_included"
+    assert ask(client, expired, start(client, expired), "Explain how monitoring is doing").json()["code"] == "not_included"
     assert ai_on.calls == 0
 
 
 def test_the_committees_own_budget_and_the_plan_allowance_are_enforced(client, rig, db, ai_on):
     get_settings(db, rig.sid).ai_monthly_token_budget = 0
     db.commit()
-    out = ask(client, rig, start(client, rig), "How is monitoring?").json()
+    out = ask(client, rig, start(client, rig), "Explain how monitoring is doing").json()
     assert out["ai_available"] is False and out["code"] == "over_budget" and ai_on.calls == 0
     get_settings(db, rig.sid).ai_monthly_token_budget = 10_000_000
     db.commit()
     row = token_guard._row(db, rig.sid, "chat")
     row.ai_calls, row.input_tokens, row.output_tokens = 1, 299_000, 2_000
     db.commit()                                                                    # growth plan: 300,000 a month
-    assert ask(client, rig, start(client, rig), "How is monitoring?").json()["code"] == "over_budget"
+    assert ask(client, rig, start(client, rig), "Explain how monitoring is doing").json()["code"] == "over_budget"
 
 
 def test_the_chat_rate_limit_applies_per_user(client, rig, ai_on, monkeypatch):
@@ -546,7 +546,7 @@ def test_the_chat_rate_limit_applies_per_user(client, rig, ai_on, monkeypatch):
 def test_tool_rounds_are_bounded(client, rig, ai_on, monkeypatch):
     monkeypatch.setattr(settings, "CHAT_MAX_TOOL_ROUNDS", 3)
     ai_on.then(call("get_accounts_agent_status"), call("get_accounts_agent_status"), say("Final."))
-    out = ask(client, rig, start(client, rig), "How is monitoring?").json()["assistant_message"]
+    out = ask(client, rig, start(client, rig), "Explain how monitoring is doing").json()["assistant_message"]
     assert ai_on.calls == 3 and ai_on.requests[-1]["tools"] is None and out["content"] == "Final."
 
 

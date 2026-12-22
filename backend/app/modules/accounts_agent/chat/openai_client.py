@@ -33,6 +33,11 @@ class ProviderError(Exception):
     def __init__(self, kind: str, status: Optional[int] = None, retry_after: Optional[float] = None):
         super().__init__(kind)               # never the provider's message: it could echo request content
         self.kind, self.status, self.retry_after = kind, status, retry_after
+        # What the provider reported for a response that arrived but could not be used (usage it charged for), and how many
+        # attempts failed without any usage report (cost unknown: counted apart, never assumed to be zero).
+        self.input_tokens = self.output_tokens = 0
+        self.unknown_attempts = 0
+        self.attempts: Optional[int] = None      # requests actually submitted to the provider (None: not known by the caller)
 
 
 @dataclass
@@ -51,6 +56,8 @@ class Turn:
     output_tokens: int = 0
     model: str = ""
     truncated: bool = False                                # the reply hit the output cap
+    unknown_attempts: int = 0                              # earlier attempts of this step that failed with no usage report
+    attempts: int = 1                                      # requests submitted for this step (the last one succeeded)
 
 
 def configured() -> bool:
@@ -103,10 +110,19 @@ def _classify(exc: Exception) -> ProviderError:
     return ProviderError("provider_error", status)
 
 
+def _usage_of(resp) -> tuple:
+    usage = getattr(resp, "usage", None)
+    if usage is None:
+        return 0, 0
+    return int(getattr(usage, "input_tokens", 0) or 0), int(getattr(usage, "output_tokens", 0) or 0)
+
+
 def _parse(resp) -> Turn:
     turn = Turn(model=str(getattr(resp, "model", "") or settings.OPENAI_MODEL))
     if getattr(resp, "status", "completed") == "failed":
-        raise ProviderError("provider_error")
+        err = ProviderError("provider_error")
+        err.input_tokens, err.output_tokens = _usage_of(resp)           # a failed response may still have been charged
+        raise err
     for item in getattr(resp, "output", None) or []:
         if getattr(item, "type", "") == "function_call":
             turn.calls.append(ToolCall(item.call_id, item.name, item.arguments or "{}"))
@@ -126,33 +142,67 @@ def _parse(resp) -> Turn:
 
 
 def respond(*, instructions: str, input_items: list, tools: Optional[list] = None, tool_choice: str = "auto",
-            user_key: str, deadline: float) -> Turn:
+            user_key: str, deadline: float, max_output_tokens: Optional[int] = None) -> Turn:
     """One model step with bounded retries. `deadline` is a time.monotonic() value for the whole answer."""
     if not configured():
         raise ProviderError("not_configured")
     kwargs = dict(model=settings.OPENAI_MODEL, instructions=instructions, input=input_items, store=False,
-                  max_output_tokens=settings.OPENAI_MAX_OUTPUT_TOKENS, safety_identifier=user_key)
+                  max_output_tokens=max(16, min(settings.OPENAI_MAX_OUTPUT_TOKENS,
+                                                       max_output_tokens or settings.OPENAI_MAX_OUTPUT_TOKENS)),
+                  safety_identifier=user_key)
     if tools:
         kwargs.update(tools=tools, tool_choice=tool_choice, parallel_tool_calls=False)
     attempts = max(0, int(settings.OPENAI_MAX_RETRIES)) + 1
     last: Optional[ProviderError] = None
+    unknown = 0                      # attempts that failed with no usage report; their cost cannot be known
+    submitted = 0                    # requests that actually left for the provider
+    spent_in = spent_out = 0         # usage reported by attempts that were then retried (each attempt counted once)
+
+    def _tagged(err: ProviderError) -> ProviderError:
+        err.input_tokens += spent_in
+        err.output_tokens += spent_out
+        err.unknown_attempts = unknown
+        err.attempts = submitted
+        return err
+
     for n in range(attempts):
         remaining = deadline - time.monotonic()
         if remaining <= 1.0:
-            raise last or ProviderError("timeout")
+            raise _tagged(last or ProviderError("timeout"))
+        resp = None
         try:
             kwargs["timeout"] = min(settings.OPENAI_TIMEOUT_SECONDS, remaining)
-            return _parse(_client().responses.create(**kwargs))
-        except ProviderError:
-            raise
+            client = _client()
+            submitted += 1                             # counted as submitted from the moment the request is made
+            resp = client.responses.create(**kwargs)
+            turn = _parse(resp)
+            turn.input_tokens += spent_in
+            turn.output_tokens += spent_out
+            turn.unknown_attempts = unknown
+            turn.attempts = submitted
+            return turn
+        except ProviderError as err:
+            if resp is not None and not (err.input_tokens or err.output_tokens):
+                unknown += 1                           # a response arrived and said nothing about its cost
+            raise _tagged(err)
         except Exception as exc:  # noqa: BLE001 — reduced to a generic kind; the message is never kept
             last = _classify(exc)
+            if resp is not None:                       # a response arrived but could not be read: it was still charged
+                i, o = _usage_of(resp)
+                last.input_tokens, last.output_tokens = i, o
+                if not (i or o):
+                    unknown += 1
+            else:
+                unknown += 1
             logger.warning("[accounts-agent] assistant provider request failed: kind=%s status=%s attempt=%s",
                            last.kind, last.status, n + 1)
+            spent_in += last.input_tokens
+            spent_out += last.output_tokens
+            last.input_tokens = last.output_tokens = 0         # carried in spent_*; _tagged adds them back exactly once
             if last.kind not in TRANSIENT or n + 1 >= attempts:
-                raise last
+                raise _tagged(last)
             wait = min(last.retry_after, _MAX_RETRY_AFTER) if last.retry_after else _BACKOFF[min(n, len(_BACKOFF) - 1)]
             if deadline - time.monotonic() <= wait + 1.0:
-                raise last
+                raise _tagged(last)
             _sleep(wait)
-    raise last or ProviderError("provider_error")
+    raise _tagged(last or ProviderError("provider_error"))

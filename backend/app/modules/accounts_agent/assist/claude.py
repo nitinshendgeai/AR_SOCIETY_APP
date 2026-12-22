@@ -42,6 +42,11 @@ def take_usage() -> dict | None:
     return u
 
 
+def was_submitted() -> bool:
+    """Did the last request on this thread actually reach the provider's API (as opposed to failing before it was sent)?"""
+    return bool(getattr(_last, "submitted", False))
+
+
 def _keep_usage(response) -> None:
     u = getattr(response, "usage", None)
     if u is None:
@@ -80,10 +85,12 @@ def _parse(system: str, user: str, schema, max_tokens: int = BYLAW_MAX_TOKENS):
     rejects the fallbacks option itself, the call is repeated once without it rather than silently losing the feature."""
     import anthropic
     _last.usage = None
+    _last.submitted = False
     kwargs = dict(model=MODEL, max_tokens=max_tokens, system=system, output_config={"effort": EFFORT},
                   messages=[{"role": "user", "content": user}], output_format=schema)
     client = _client()
     try:
+        _last.submitted = True                       # from here the request may have been charged, whatever happens next
         try:
             response = client.beta.messages.parse(betas=["server-side-fallback-2026-07-01"], fallbacks="default",
                                                   **kwargs)

@@ -2,13 +2,24 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-21 (Accounts Agent assistant: local-first answers and token controls)
+
+### feat: plain questions are answered from the app's own records, and AI use is bounded
+- Backend: `chat/local.py` (deterministic classification; status, counts, lists, finding/proposal by id, auto-correction, alert delivery state and AI usage answered from the existing read-only functions with no provider call and 0 tokens), `chat/limits.py` (per-question 8,000 input / 2,000 output (all rounds) / 10,000 total; per-conversation 30,000 tokens and 20 questions; reservation of the allowance before a provider request), `token_guard` (held reservations count as spent; `remaining()`; 75/90/100% warning levels; database-side counters; safe creation of the month's first usage row), warning notification through the existing outbox.
+- Migration `b9e1c3a5d7f0`: columns only (conversation counters; message `reserved_tokens` / `reserved_until`).
+- Flutter: Assistant shows the month's and the conversation's usage, the latest answer's tokens, a "from your records" mark, and a "start a new conversation" state at the limits.
+- Fix: two answers finishing together could fail (unique key) or lose a usage count; counters are now incremented by the database.
+- Final verification: natural wording for local answers ("How is monitoring?", "Any open findings?", "Show pending approvals" …); provider usage kept for failed or unreadable responses and counted apart when unreported (`unknown_usage_calls`); bye-law answers, Draft an Entry reading and contract review now hold their share of the SAME allowance (`token_guard.reserved_call`) so no two features, or two requests, can spend the same remainder. Migration `b9e1c3a5d7f0` also adds `unknown_usage_calls`, `reserved_tokens`, `reserved_until` to `accounts_agent_ai_usage` (not yet released).
+- Unchanged: accounting/posting, maker-checker, auto-correction allowlist, notification routing and outbox, knowledge approval. See `docs/ACCOUNTS_AGENT_ASSISTANT.md`.
+
 ## 2026-12-20 (OpenAI conversational assistant — Prompt 6)
 
 ### feat: a read-only, source-citing assistant for the Accounts Agent
 - Backend: `chat/` (OpenAI Responses client with bounded transient retries, ten read-only functions over existing services, conversation service), `routes/chat.py` (`/accounts-agent/chat/*`), tables `accounts_agent_chat_conversations/_messages` (migration `e8a0c2d4f6b5`), settings `ACCOUNTS_AGENT_AI_ENABLED`, `OPENAI_*`, `CHAT_*`; `openai>=3,<4` added to the hash-pinned locks. Off by default; the deterministic agent never depends on it. Plan entitlement and token budget reuse `assist/entitlement` and `token_guard`.
 - Flutter: Assistant conversation list and chat screens (citations, finding/proposal links, retry, unavailable state) under Accounts Agent.
 - Fix (Prompt 4A carry-forward): manual **Run Learning** now records its informational alert in the same transaction as the run.
-- Unchanged: accounting/posting, maker-checker, auto-correction allowlist, notification routing and outbox, knowledge approval, Anthropic features. See `docs/ACCOUNTS_AGENT_ASSISTANT.md`.
+- Final verification: natural wording for local answers ("How is monitoring?", "Any open findings?", "Show pending approvals" …); provider usage kept for failed or unreadable responses and counted apart when unreported (`unknown_usage_calls`); bye-law answers, Draft an Entry reading and contract review now hold their share of the SAME allowance (`token_guard.reserved_call`) so no two features, or two requests, can spend the same remainder. Migration `b9e1c3a5d7f0` also adds `unknown_usage_calls`, `reserved_tokens`, `reserved_until` to `accounts_agent_ai_usage` (not yet released).
+- Unchanged: accounting/posting, maker-checker, auto-correction allowlist, notification routing and outbox, knowledge approval. See `docs/ACCOUNTS_AGENT_ASSISTANT.md`.
 
 ## 2026-12-20 (Approved Markdown knowledge base — Prompt 5)
 
