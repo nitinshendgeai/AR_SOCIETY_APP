@@ -12,9 +12,11 @@ LINKS = {
     "electricity": "common_electricity", "generator_maintenance": "common_electricity",
     "water_charges": "water_charges", "property_tax": "property_tax", "insurance": "insurance",
     "lease_rent": "lease_rent_na_tax",
-    "salaries": "service_charges", "staff_statutory": "service_charges", "audit_fees": "service_charges", "legal_fees": "service_charges",
+    "salaries": "service_charges", "staff_statutory": "service_charges", "audit_fees": "audit_charges", "legal_fees": "legal_charges",
+    "cleaning_material": "cleaning_material", "ac_maintenance": "ac_maintenance", "gym_maintenance": "gym_maintenance",
+    "main_gate_security": "main_gate_security",
     "printing_stationery": "service_charges", "postage_telephone": "service_charges",
-    "office_expenses": "service_charges", "meeting_expenses": "service_charges",
+    "office_expenses": "petty_cash", "meeting_expenses": "service_charges",
     "computer_expenses": "service_charges", "misc_expenses": "service_charges",
 }
 UNLINKED = ("repairs_building", "repairs_electrical", "repairs_plumbing", "repairs_general", "bank_charges",
@@ -23,7 +25,7 @@ UNLINKED = ("repairs_building", "repairs_electrical", "repairs_plumbing", "repai
 
 def _assert_defaults(db, society_id):
     elements = {e.id: e for e in db.query(MaintenanceElement).filter_by(society_id=society_id)}
-    assert len(elements) == 23
+    assert len(elements) == 31
     by_code = {e.code: e for e in elements.values()}
     assert (by_code["repair_fund"].default_basis.value, str(by_code["repair_fund"].default_amount)) == \
         ("service_charge_pct", "0.75")
@@ -31,7 +33,9 @@ def _assert_defaults(db, society_id):
         ("service_charge_pct", "0.25")
     assert {c for c, e in by_code.items() if e.is_service_charge} == {
         "service_charges", "common_electricity", "lift_maintenance", "security", "housekeeping",
-        "fire_safety", "pest_control", "cctv"}
+        "fire_safety", "pest_control", "cctv", "cleaning_material", "main_gate_security", "ac_maintenance",
+        "legal_charges", "audit_charges", "petty_cash"}
+    assert by_code["major_repair_fund"].default_amount is None            # amounts come from each society, never a default
     ledgers = {a.system_key: a for a in db.query(Account).filter(Account.society_id == society_id,
                                                                  Account.system_key.isnot(None))}
     for key, code in LINKS.items():
@@ -59,7 +63,7 @@ def test_cleaning_a_societys_data_restores_the_standard_books(client, db):
     # cleaning again does not duplicate anything
     assert client.post(f"{P}/societies/{a.id}/clean-data", json={"confirm": "DEF2"}, headers=h).status_code == 200
     db.expire_all()
-    assert db.query(MaintenanceElement).filter_by(society_id=a.id).count() == 23
+    assert db.query(MaintenanceElement).filter_by(society_id=a.id).count() == 31
 
 
 def test_a_society_created_by_the_platform_admin_starts_with_elements_and_links(client, db):
@@ -96,7 +100,7 @@ def test_apply_standard_links_links_only_what_has_no_link(client, db):
     assert r.status_code == 200, r.text
     body = r.json()
     assert len(body["linked"]) == len(LINKS) - 1 and body["already_linked"] == 1
-    assert {"ledger": "Audit Fees", "element": "Service Charges"} in body["linked"]
+    assert {"ledger": "Audit Fees", "element": "Auditor Fees"} in body["linked"]
     db.expire_all()
     ledgers = {a.system_key: a for a in db.query(Account).filter(Account.society_id == society.id)}
     elements = {e.code: e for e in db.query(MaintenanceElement).filter_by(society_id=society.id)}
@@ -134,3 +138,13 @@ def test_education_and_reserve_funds_are_standard_elements_credited_to_their_fun
     assert bill_line_ledger_key(line, "reserve_fund") == "reserve_fund"
     assert bill_line_ledger_key(SimpleNamespace(description="Edu & Training Fees", charge_type=ChargeType.OTHER),
                                 "education_fund") == "education_fund"
+
+
+def test_major_repair_fund_is_credited_to_its_own_fund_ledger():
+    from types import SimpleNamespace
+    from app.modules.accounts.services.chart_of_accounts import bill_line_ledger_key
+    from app.modules.billing.models.billing import ChargeType
+    line = SimpleNamespace(description="Major Repair Fund", charge_type=ChargeType.REPAIR_FUND)
+    assert bill_line_ledger_key(line, "major_repair_fund") == "major_repair_fund"
+    for code in ("cleaning_material", "main_gate_security", "ac_maintenance", "legal_charges", "audit_charges", "petty_cash"):
+        assert bill_line_ledger_key(SimpleNamespace(description=code, charge_type=ChargeType.MAINTENANCE), code) == "service_charges"

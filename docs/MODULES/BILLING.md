@@ -120,3 +120,15 @@ element, whether its head bills the default:
 **Update charge heads** (Elements page) lists the heads that differ - what each bills now and what the element says -
 and copies the element's default onto the ones you tick. Future bills only. Actual-expense heads, parking-zone heads
 and elements without a default amount are never changed by it. API: `GET/POST /billing/elements/{society}/head-sync`.
+
+
+## Society maintenance sheets and the standard elements
+Standard elements carry **no default amount** except the bye-law fund rates (repair 0.75%, sinking 0.25% of service
+charges): a society's amounts come from its own approved sheet. `backend/scripts/load_maintenance_sheet.py <CODE>`
+(dry run unless `--apply`) loads one such sheet (AR IANA Residency: annual budgets split equally over the flats;
+Major Repair / Repair / Sinking funds as fixed ₹ per flat per month; water equal per flat) onto the society's charge
+heads, and moves the Audit Fees, Legal Fees and Office & General Expenses ledgers to their own elements.
+Standard elements added for such sheets: Major Repair Fund (credited to the Major Repair Fund ledger), Cleaning Material,
+Main Gate Security, AC Maintenance, Legal Charges, Auditor Fees, Petty Cash (all credited to Service Charges) and Gym
+(Amenities). Each has its own expense ledger linked (4113-4116 added for cleaning material, AC, gym, main gate).
+Tower parking is entered in Parking billing, not by the script.
