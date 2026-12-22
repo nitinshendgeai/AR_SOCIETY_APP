@@ -170,6 +170,66 @@ class HeadSyncRow {
       );
 }
 
+/// One row of a maintenance sheet as the importer read it: what it matched, how it would bill, what it would do.
+class SheetImportRow {
+  final int line;
+  final String label;
+  final String? elementName;
+  final String? basis;
+  final String? amount;
+  final String? perFlatMonth;
+  final String action; // create | update | unchanged | skip
+  final String? current;
+  final String? note;
+
+  const SheetImportRow({required this.line, required this.label, required this.elementName, required this.basis,
+      required this.amount, required this.perFlatMonth, required this.action, required this.current, required this.note});
+
+  factory SheetImportRow.fromJson(Map<String, dynamic> j) => SheetImportRow(
+        line: (j['line'] as num?)?.toInt() ?? 0,
+        label: j['label'] as String? ?? '',
+        elementName: j['element_name'] as String?,
+        basis: j['basis'] as String?,
+        amount: j['amount']?.toString(),
+        perFlatMonth: j['per_flat_month']?.toString(),
+        action: j['action'] as String? ?? 'skip',
+        current: j['current'] as String?,
+        note: j['note'] as String?,
+      );
+}
+
+/// What importing a maintenance sheet would do (or did): the rows, the society's flat count and the totals.
+class SheetImportResult {
+  final bool applied;
+  final int flats;
+  final int changed;
+  final String totalMonthly;
+  final String totalPerFlatMonth;
+  final List<SheetImportRow> rows;
+  final List<(String, String)> ledgerLinks;
+  final bool ledgerLinksNeedAdmin;
+
+  const SheetImportResult({required this.applied, required this.flats, required this.changed, required this.totalMonthly,
+      required this.totalPerFlatMonth, required this.rows, required this.ledgerLinks, required this.ledgerLinksNeedAdmin});
+
+  int count(String action) => rows.where((r) => r.action == action).length;
+  int get toApply => count('create') + count('update');
+
+  factory SheetImportResult.fromJson(Map<String, dynamic> j) => SheetImportResult(
+        applied: j['applied'] as bool? ?? false,
+        flats: (j['flats'] as num?)?.toInt() ?? 0,
+        changed: (j['changed'] as num?)?.toInt() ?? 0,
+        totalMonthly: j['total_monthly']?.toString() ?? '0',
+        totalPerFlatMonth: j['total_per_flat_month']?.toString() ?? '0',
+        rows: [for (final e in (j['rows'] as List? ?? const [])) SheetImportRow.fromJson(e as Map<String, dynamic>)],
+        ledgerLinks: [
+          for (final l in (j['ledger_links'] as List? ?? const []))
+            ((l as Map<String, dynamic>)['ledger'] as String, l['element'] as String),
+        ],
+        ledgerLinksNeedAdmin: j['ledger_links_need_admin'] as bool? ?? false,
+      );
+}
+
 /// A society charge head (backend MaintenanceChargeConfig) — calculated
 /// per flat and copied onto every bill as a line item at generation time.
 class ChargeHead {
@@ -1837,6 +1897,15 @@ class MaintenanceBillingApi {
       changed: (j['changed'] as List? ?? const []).length,
       skipped: [for (final e in (j['skipped'] as List? ?? const [])) '${(e as Map)['name']}: ${e['reason']}'],
     );
+  }
+
+  /// Read a maintenance sheet (CSV / Excel) and work out what it would do to the charge heads; with [apply] make the
+  /// changes. The file is read again by the server on apply, so what is applied is what the preview showed.
+  Future<SheetImportResult> importSheet(String societyId, Uint8List bytes, String fileName, {bool apply = false}) async {
+    final form = FormData.fromMap({'sheet': MultipartFile.fromBytes(bytes, filename: fileName)});
+    final r = await _dio.post('/billing/elements/$societyId/sheet-import',
+        data: form, queryParameters: {'apply': apply});
+    return SheetImportResult.fromJson(r.data as Map<String, dynamic>);
   }
 
   Future<MaintenanceElement> createElement(String societyId, Map<String, dynamic> fields) async {

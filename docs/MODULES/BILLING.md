@@ -120,3 +120,27 @@ element, whether its head bills the default:
 **Update charge heads** (Elements page) lists the heads that differ - what each bills now and what the element says -
 and copies the element's default onto the ones you tick. Future bills only. Actual-expense heads, parking-zone heads
 and elements without a default amount are never changed by it. API: `GET/POST /billing/elements/{society}/head-sync`.
+
+
+## Society maintenance sheets and the standard elements
+Standard elements carry **no default amount** except the bye-law fund rates (repair 0.75%, sinking 0.25% of service
+charges): a society's amounts come from its own approved sheet. `backend/scripts/load_maintenance_sheet.py <CODE>`
+(dry run unless `--apply`) loads one such sheet (AR IANA Residency: annual budgets split equally over the flats;
+Major Repair / Repair / Sinking funds as fixed ₹ per flat per month; water equal per flat) onto the society's charge
+heads, and moves the Audit Fees, Legal Fees and Office & General Expenses ledgers to their own elements.
+Standard elements added for such sheets: Major Repair Fund (credited to the Major Repair Fund ledger), Cleaning Material,
+Main Gate Security, AC Maintenance, Legal Charges, Auditor Fees, Petty Cash (all credited to Service Charges) and Gym
+(Amenities). Each has its own expense ledger linked (4113-4116 added for cleaning material, AC, gym, main gate).
+Tower parking is entered in Parking billing, not by the script.
+
+### Importing the sheet in the app (Maintenance Elements → Import sheet)
+`POST /billing/elements/{society}/sheet-import?apply=false|true` (manager and above; multipart `sheet`, CSV or .xlsx,
+first sheet only; `services/sheet_import.py`). The file needs a head column ("Expense / Fund Head") and an
+"Annual Amount" and/or "Monthly Amount" column holding the society's totals. Reading stops at the TOTAL row, so a block
+below it (tower parking) is ignored. Rows are matched to elements by name, then by wording (security, lift, water…), then by
+a close spelling; unmatched rows are listed and skipped, never guessed. Fund elements get a fixed ₹ per flat per month
+(annual ÷ 12 ÷ active flats); every other head the annual budget split equally. Amounts come from the sheet only, "budget
+from expenses" is switched off, and an existing head of the element is updated rather than duplicated. `apply=false`
+changes nothing (the standard elements it needs are created inside a savepoint and thrown away); `apply=true` re-reads the
+file and makes the changes. An admin or committee member's apply also moves the Audit, Legal and Office expense ledgers
+to their own elements when they still point at Service Charges. Heads tied to a parking zone are left to Parking billing.

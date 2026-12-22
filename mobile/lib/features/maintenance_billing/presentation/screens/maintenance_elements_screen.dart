@@ -12,6 +12,7 @@ import 'package:ar_society_app/features/maintenance_billing/presentation/provide
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/billing_sheet_frame.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/credit_ledger_field.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/head_sync_sheet.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/sheet_import_sheet.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 import 'package:ar_society_app/core/layout/app_sheet.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart';
@@ -76,6 +77,11 @@ class MaintenanceElementsScreen extends ConsumerWidget {
     return AppPage(
       title: 'Maintenance Elements',
       actions: [
+        AppBarTextAction(
+          onPressed: () => showSheetImportSheet(context, societyId),
+          icon: Icons.upload_file_rounded,
+          label: 'Import sheet',
+        ),
         AppBarTextAction(
           onPressed: () => showHeadSyncSheet(context, societyId),
           icon: Icons.sync_rounded,

@@ -229,6 +229,142 @@ class EntryTreatment {
       );
 }
 
+/// A ledger the agent suggests instead of (or beside) the one used, with why.
+class LedgerAlternative {
+  final String ledgerId;
+  final String ledger;
+  final String reason;
+  const LedgerAlternative(this.ledgerId, this.ledger, this.reason);
+  factory LedgerAlternative.fromJson(Map<String, dynamic> j) =>
+      LedgerAlternative(j['ledger_id'] as String? ?? '', j['ledger'] as String? ?? '', j['reason'] as String? ?? '');
+}
+
+/// The ledger recommendation: which ledger, from what evidence, how sure, and the other choices.
+class EntryLedgerSuggestion {
+  final String? ledgerId;
+  final String? ledger;
+  final String source;          // user | vendor_history | description_reading | description_history | word_map | entry_type
+  final String reason;
+  final String confidence;      // high | medium | low
+  final List<LedgerAlternative> alternatives;
+  /// What the agent itself recommended, when the person chose a different ledger.
+  final LedgerAlternative? agentRecommended;
+  final bool? followedRecommendation;
+  const EntryLedgerSuggestion(this.ledgerId, this.ledger, this.source, this.reason, this.confidence, this.alternatives,
+      this.agentRecommended, this.followedRecommendation);
+  factory EntryLedgerSuggestion.fromJson(Map<String, dynamic> j) {
+    final rec = j['agent_recommended'] as Map?;
+    return EntryLedgerSuggestion(
+      j['ledger_id'] as String?,
+      j['ledger'] as String?,
+      j['source'] as String? ?? '',
+      j['reason'] as String? ?? '',
+      j['confidence'] as String? ?? 'low',
+      [for (final a in _maps(j['alternatives'])) LedgerAlternative.fromJson(a)],
+      rec == null ? null : LedgerAlternative(rec['ledger_id'] as String? ?? '', rec['ledger'] as String? ?? '', rec['reason'] as String? ?? ''),
+      j['followed_recommendation'] as bool?,
+    );
+  }
+}
+
+/// A voucher already in the books that looks like the entry being drafted (a warning, never a block).
+class DuplicateMatch {
+  final String voucherId;
+  final String voucherNumber;
+  final String voucherDate;
+  final String amount;
+  final String approvalStatus;
+  final String? reference;
+  final String? narration;
+  final String level;           // likely | possible
+  final List<String> reasons;
+  const DuplicateMatch(this.voucherId, this.voucherNumber, this.voucherDate, this.amount, this.approvalStatus, this.reference,
+      this.narration, this.level, this.reasons);
+  factory DuplicateMatch.fromJson(Map<String, dynamic> j) => DuplicateMatch(
+        j['voucher_id'] as String? ?? '',
+        j['voucher_number'] as String? ?? '',
+        j['voucher_date'] as String? ?? '',
+        j['amount'] as String? ?? '',
+        j['approval_status'] as String? ?? '',
+        j['reference'] as String?,
+        j['narration'] as String?,
+        j['level'] as String? ?? 'possible',
+        [for (final x in (j['reasons'] as List? ?? const [])) '$x'],
+      );
+}
+
+/// GST that needs a person's look. The agent never works out a rate, a split or input-credit eligibility.
+class GstReview {
+  final String? vendorGstin;
+  final List<String> flags;
+  final String message;
+  const GstReview(this.vendorGstin, this.flags, this.message);
+  factory GstReview.fromJson(Map<String, dynamic> j) => GstReview(
+        j['vendor_gstin'] as String?,
+        [for (final x in (j['flags'] as List? ?? const [])) '$x'],
+        j['message'] as String? ?? '',
+      );
+}
+
+class BalanceTotals {
+  final String debit;
+  final String credit;
+  final bool balanced;
+  const BalanceTotals(this.debit, this.credit, this.balanced);
+  factory BalanceTotals.fromJson(Map<String, dynamic> j) =>
+      BalanceTotals(j['debit'] as String? ?? '0', j['credit'] as String? ?? '0', j['balanced'] as bool? ?? false);
+}
+
+/// A field the person set to something other than what the agent read.
+class EntryEdit {
+  final String field;
+  final String agent;
+  final String you;
+  const EntryEdit(this.field, this.agent, this.you);
+  factory EntryEdit.fromJson(Map<String, dynamic> j) =>
+      EntryEdit(j['field'] as String? ?? '', j['agent'] as String? ?? '', j['you'] as String? ?? '');
+}
+
+/// What the agent read from the description (field → value), used to fill the form's own fields.
+class EntryReading {
+  final String? by;
+  final Map<String, dynamic> fields;
+  const EntryReading(this.by, this.fields);
+  factory EntryReading.fromJson(Map<String, dynamic> j) =>
+      EntryReading(j['by'] as String?, (j['fields'] as Map? ?? const {}).cast<String, dynamic>());
+  String? text(String key) => fields[key] is String ? fields[key] as String : null;
+  String? refId(String key) => fields[key] is Map ? (fields[key] as Map)['id'] as String? : null;
+}
+
+List<DuplicateMatch> _dups(Object? v) => [for (final d in _maps(v)) DuplicateMatch.fromJson(d)];
+List<EntryEdit> _edits(Object? v) => [for (final d in _maps(v)) EntryEdit.fromJson(d)];
+
+/// For the approver: what the agent worked out for a voucher it drafted.
+class EntryDraftRecord {
+  final String? originalText;
+  final String? readBy;
+  final EntryReading? reading;
+  final EntryLedgerSuggestion? suggestion;
+  final List<DuplicateMatch> duplicates;
+  final GstReview? gst;
+  final List<EntryEdit> changedByPreparer;
+  final BalanceTotals? balance;
+  final List<String> documents;
+  const EntryDraftRecord(this.originalText, this.readBy, this.reading, this.suggestion, this.duplicates, this.gst,
+      this.changedByPreparer, this.balance, this.documents);
+  factory EntryDraftRecord.fromJson(Map<String, dynamic> j) => EntryDraftRecord(
+        j['original_text'] as String?,
+        j['read_by'] as String?,
+        j['reading'] == null ? null : EntryReading.fromJson((j['reading'] as Map).cast<String, dynamic>()),
+        j['ledger_suggestion'] == null ? null : EntryLedgerSuggestion.fromJson((j['ledger_suggestion'] as Map).cast<String, dynamic>()),
+        _dups(j['duplicates']),
+        j['gst'] == null ? null : GstReview.fromJson((j['gst'] as Map).cast<String, dynamic>()),
+        _edits(j['changed_by_preparer']),
+        j['balance'] == null ? null : BalanceTotals.fromJson((j['balance'] as Map).cast<String, dynamic>()),
+        [for (final d in _maps(j['documents'])) d['file_name'] as String? ?? 'Document'],
+      );
+}
+
 /// The voucher the agent proposes (and, once saved, the pending voucher it created).
 class EntryDraftResult {
   final String voucherType;
@@ -248,9 +384,18 @@ class EntryDraftResult {
   final EntrySkill? skill;
   final EntryQuestions? questions;
   final EntryAdvice? advice;
+  /// What the agent read from the description, the ledger it recommends and why, the debit / credit totals, a warning
+  /// for a similar voucher, GST that needs a person's look, and what the person changed from the agent's reading.
+  final EntryReading? reading;
+  final EntryLedgerSuggestion? suggestion;
+  final List<DuplicateMatch> duplicates;
+  final GstReview? gst;
+  final BalanceTotals? balance;
+  final List<EntryEdit> edits;
   const EntryDraftResult(this.voucherType, this.voucherDate, this.amount, this.narration, this.reference, this.lines,
       this.basis, this.unclear, this.saved, this.voucherNumber, this.approvalStatus,
-      [this.redirect, this.skill, this.questions, this.advice]);
+      [this.redirect, this.skill, this.questions, this.advice, this.reading, this.suggestion, this.duplicates = const [],
+      this.gst, this.balance, this.edits = const []]);
   factory EntryDraftResult.fromJson(Map<String, dynamic> j) => EntryDraftResult(
         j['voucher_type'] as String? ?? 'payment',
         j['voucher_date'] as String? ?? '',
@@ -270,6 +415,12 @@ class EntryDraftResult {
         j['skill'] == null ? null : EntrySkill.fromJson((j['skill'] as Map).cast<String, dynamic>()),
         j['questions'] == null ? null : EntryQuestions.fromJson((j['questions'] as Map).cast<String, dynamic>()),
         j['advice'] == null ? null : EntryAdvice.fromJson((j['advice'] as Map).cast<String, dynamic>()),
+        j['read'] == null ? null : EntryReading.fromJson((j['read'] as Map).cast<String, dynamic>()),
+        j['ledger_suggestion'] == null ? null : EntryLedgerSuggestion.fromJson((j['ledger_suggestion'] as Map).cast<String, dynamic>()),
+        _dups(j['duplicates']),
+        j['gst'] == null ? null : GstReview.fromJson((j['gst'] as Map).cast<String, dynamic>()),
+        j['balance'] == null ? null : BalanceTotals.fromJson((j['balance'] as Map).cast<String, dynamic>()),
+        _edits(j['edits']),
       );
 }
 
@@ -346,6 +497,12 @@ class AssistApi {
 
   Future<EntryDraftResult> draftEntry(Map<String, dynamic> payload) async =>
       EntryDraftResult.fromJson((await _dio.post('$_base/entries/draft', data: payload)).data as Map<String, dynamic>);
+
+  /// For the approver: how the agent read a voucher it drafted, or null for a voucher it did not draft.
+  Future<EntryDraftRecord?> draftRecord(String voucherId) async {
+    final r = (await _dio.get('$_base/entries/draft-record/$voucherId')).data['record'];
+    return r == null ? null : EntryDraftRecord.fromJson((r as Map).cast<String, dynamic>());
+  }
 
   /// Every entry type the agent can sort, to choose one by hand.
   Future<List<EntryTreatment>> entryTreatments() async => [

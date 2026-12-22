@@ -442,6 +442,26 @@ def head_sync_apply(society_id: UUID, data: HeadSyncIn, db: Session = Depends(ge
     from app.modules.billing.services.element_sync import apply
     return apply(db, society_id, data.head_ids, user)
 
+MAX_SHEET_BYTES = 2 * 1024 * 1024
+
+
+@router.post("/elements/{society_id}/sheet-import", dependencies=[Depends(manager_above)])
+async def import_maintenance_sheet(
+    society_id: UUID, sheet: UploadFile = File(...),
+    apply: bool = Query(False, description="False: only show what would change. True: make the changes"),
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+):
+    """Load the society's approved maintenance sheet (CSV or Excel: a head column and an annual / monthly amount
+    column) onto its charge heads. Rows are matched to elements by name; funds bill a fixed amount per flat, every
+    other head its annual budget split equally. Future bills only. The file is read again on apply."""
+    from starlette.concurrency import run_in_threadpool
+    from app.modules.billing.services.sheet_import import import_sheet
+    data = await sheet.read(MAX_SHEET_BYTES + 1)
+    if len(data) > MAX_SHEET_BYTES:
+        raise HTTPException(413, "The file is too large")
+    return await run_in_threadpool(import_sheet, db, society_id, data, sheet.filename or "", apply, user)
+
+
 @router.post("/elements/{society_id}/apply-standard-links", dependencies=[Depends(manager_above)])
 def apply_standard_links(society_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Add the standard elements and ledgers a society is missing and link every standard expense ledger that has no

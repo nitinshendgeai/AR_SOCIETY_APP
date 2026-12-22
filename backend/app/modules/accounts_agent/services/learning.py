@@ -101,6 +101,26 @@ def learn_society(db: Session, society_id: UUID, triggered_by: Optional[UUID] = 
         raise
 
 
+NARRATION_PATTERN = "narration_ledger"       # what an approved description's words were posted to (read by the entry drafter)
+NARRATION_MAX_WORDS = 8                      # words kept per voucher
+
+
+def _learn_narration(v: Voucher, meta: Dict[UUID, dict], narr: Dict[str, Dict[str, int]]) -> None:
+    """Description → ledger memory from ONE live, approved, person-entered payment or receipt that hit exactly one expense
+    or income ledger. A voucher the app posted itself (bills, receipts) is not a person's choice and is left out; so is
+    anything rejected, cancelled or reversed (the caller only passes learnable vouchers)."""
+    if v.source_type or v.voucher_type not in ("payment", "receipt") or not (v.narration or "").strip():
+        return
+    ledgers = {e.account_id for e in v.entries if meta.get(e.account_id, {}).get("nature") in ("expense", "income")
+               and not meta.get(e.account_id, {}).get("cash_bank")}
+    if len(ledgers) != 1:
+        return
+    from app.modules.accounts_agent.assist.entry_checks import significant_words
+    lid = str(next(iter(ledgers)))
+    for w in significant_words(v.narration)[:NARRATION_MAX_WORDS]:
+        narr[w][lid] += 1
+
+
 def _learn_into(db: Session, society_id: UUID, run: AgentLearningRun, start: date, end: date) -> None:
     """Build the run's patterns and figures (runs inside the caller's SAVEPOINT)."""
     meta = account_meta(db, society_id)
@@ -111,6 +131,7 @@ def _learn_into(db: Session, society_id: UUID, run: AgentLearningRun, start: dat
     vouchers = [v for v in vouchers if learnable(v)]
 
     acct: Dict[str, list] = defaultdict(list)
+    narr: Dict[str, Dict[str, int]] = defaultdict(lambda: defaultdict(int))   # significant word → {ledger id: approved vouchers}
     vend: Dict[str, dict] = {}
     pairs: Dict[str, int] = defaultdict(int)
     vtypes: Dict[str, dict] = {}
@@ -142,6 +163,7 @@ def _learn_into(db: Session, society_id: UUID, run: AgentLearningRun, start: dat
             p["amounts"].append(_sample(v, v.amount))
             for a in expense_accounts:
                 p["accounts"][str(a)] += 1
+        _learn_narration(v, meta, narr)
         if v.voucher_type in ("payment", "purchase", "journal") and expense_accounts:
             rec[recurring_key(v, expense_accounts)].append(_sample(v, v.amount))
 
@@ -158,6 +180,8 @@ def _learn_into(db: Session, society_id: UUID, run: AgentLearningRun, start: dat
         samples = p["amounts"][-SAMPLE_CAP:]
         add("vendor", vid, len(samples), {"samples": samples, "accounts": dict(p["accounts"]),
                                           **st.describe(s[1] for s in samples)})
+    for word, accounts in narr.items():
+        add(NARRATION_PATTERN, word, sum(accounts.values()), {"accounts": dict(accounts)})
     for key, count in pairs.items():
         add("ledger_pair", key, count, {"count": count})
     for vt_name, vt in vtypes.items():
