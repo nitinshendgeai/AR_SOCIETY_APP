@@ -23,6 +23,13 @@ class AgentChatConversation(Base, TimestampMixin):
     status          = Column(String(10), nullable=False, default="active", server_default="active")
     message_count   = Column(Integer, nullable=False, default=0, server_default="0")
     last_message_at = Column(DateTime, nullable=True)
+    # What this conversation has used, kept as it happens (the server enforces the per-conversation limits from these):
+    # tokens the provider reported (failed attempts included), questions asked, and how each was answered.
+    input_tokens    = Column(Integer, nullable=False, default=0, server_default="0")
+    output_tokens   = Column(Integer, nullable=False, default=0, server_default="0")
+    question_count  = Column(Integer, nullable=False, default=0, server_default="0")
+    local_answers   = Column(Integer, nullable=False, default=0, server_default="0")   # from the app's own records: 0 tokens
+    ai_answers      = Column(Integer, nullable=False, default=0, server_default="0")   # a provider request was made
 
 
 class AgentChatMessage(Base, TimestampMixin):
@@ -49,3 +56,7 @@ class AgentChatMessage(Base, TimestampMixin):
     sources         = Column(JSON, nullable=True)
     # The lowest permission needed to see what the answer says. If the reader no longer holds it, the answer is withheld.
     access          = Column(String(20), nullable=False, default="manager_above", server_default="manager_above")
+    # Tokens held back for a question while the provider is being asked (so two simultaneous questions cannot both spend
+    # the same remaining allowance). Cleared when the question finishes; ignored once reserved_until has passed.
+    reserved_tokens = Column(Integer, nullable=True)
+    reserved_until  = Column(DateTime, nullable=True)

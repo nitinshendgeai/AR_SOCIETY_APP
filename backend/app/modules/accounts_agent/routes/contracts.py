@@ -56,12 +56,12 @@ def _ai_pass(db: Session, sid: UUID, settings, result: dict) -> tuple:
     known = [f["title"] for f in result["findings"]]
     estimate = token_guard.estimate_tokens(claude.CONTRACT_SYSTEM, claude.contract_prompt(full, known),
                                            reply=claude.CONTRACT_MAX_TOKENS // 2)
-    ok, why, message = token_guard.check(db, sid, settings, estimate)
-    if not ok:
+    sent, reading, why, message = token_guard.reserved_call(
+        db, sid, settings, FEATURE, estimate, lambda: claude.review_contract(full, known), claude.take_usage,
+        submitted_of=claude.was_submitted, hold=estimate + claude.CONTRACT_MAX_TOKENS // 2)               # others see the most this request can use
+    if not sent:
         token_guard.note(db, sid, FEATURE, why)
         return False, message
-    reading = claude.review_contract(full, known)
-    token_guard.record_call(db, sid, FEATURE, claude.take_usage(), ok=reading is not None)
     if reading is None:
         return False, "The AI reading was not available, so only the checklist was applied."
     added = cr.merge_ai(result["findings"], reading.points, result["pages"])

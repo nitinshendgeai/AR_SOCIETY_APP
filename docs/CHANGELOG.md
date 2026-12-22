@@ -2,6 +2,16 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-21 (Accounts Agent assistant: local-first answers and token controls)
+
+### feat: plain questions are answered from the app's own records, and AI use is bounded
+- Backend: `chat/local.py` (deterministic classification; status, counts, lists, finding/proposal by id, auto-correction, alert delivery state and AI usage answered from the existing read-only functions with no provider call and 0 tokens), `chat/limits.py` (per-question 8,000 input / 2,000 output (all rounds) / 10,000 total; per-conversation 30,000 tokens and 20 questions; reservation of the allowance before a provider request), `token_guard` (held reservations count as spent; `remaining()`; 75/90/100% warning levels; database-side counters; safe creation of the month's first usage row), warning notification through the existing outbox.
+- Migration `b9e1c3a5d7f0`: conversation counters, message `reserved_tokens` / `reserved_until`, usage counters `unknown_usage_calls` / `unsent_calls`, and the table `accounts_agent_ai_reservations` (one hold per bye-law / entry / contract request, by its own id).
+- Flutter: Assistant shows the month's and the conversation's usage, the latest answer's tokens, a "from your records" mark, and a "start a new conversation" state at the limits.
+- Fix: two answers finishing together could fail (unique key) or lose a usage count; counters are now incremented by the database.
+- Final verification: natural wording for local answers ("How is monitoring?", "Any open findings?", "Show pending approvals" …); provider usage kept for failed or unreadable responses and counted apart when unreported (`unknown_usage_calls`); bye-law answers, Draft an Entry reading and contract review now hold their share of the SAME allowance (`token_guard.reserved_call`) so no two features, or two requests, can spend the same remainder. Migration `b9e1c3a5d7f0` also adds `unknown_usage_calls`, `reserved_tokens`, `reserved_until` to `accounts_agent_ai_usage` (not yet released).
+- Unchanged: accounting/posting, maker-checker, auto-correction allowlist, notification routing and outbox, knowledge approval. See `docs/ACCOUNTS_AGENT_ASSISTANT.md`.
+
 ## 2026-12-21 (Draft an Entry: reading, ledger recommendation, warnings, approver view)
 
 ### feat: the existing Draft an Entry flow is more transparent and safer (same fields, same endpoints, still pending until approved)

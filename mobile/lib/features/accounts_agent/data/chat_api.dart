@@ -56,6 +56,59 @@ class ChatReference {
       };
 }
 
+int _int(Object? v) => (v as num?)?.toInt() ?? 0;
+
+/// This month's AI allowance (the lower of the plan's and the committee's budget).
+class ChatMonthlyUsage {
+  final int budget;
+  final int spent;
+  final int remaining;
+  final double usedPct;
+  final int? warning; // 75 | 90 | 100: the highest level reached
+  const ChatMonthlyUsage(this.budget, this.spent, this.remaining, this.usedPct, this.warning);
+  factory ChatMonthlyUsage.fromJson(Map<String, dynamic> j) => ChatMonthlyUsage(
+      _int(j['budget']), _int(j['spent']), _int(j['remaining']), (j['used_pct'] as num?)?.toDouble() ?? 0, (j['warning'] as num?)?.toInt());
+}
+
+/// What one conversation has used, against its limits (enforced by the server; the app only shows them).
+class ChatConversationUsage {
+  final int tokens;
+  final int tokenLimit;
+  final int remainingTokens;
+  final int questions;
+  final int questionLimit;
+  final int remainingQuestions;
+  final int localAnswers;
+  final int aiAnswers;
+  final String? limitReached; // conversation_questions | conversation_tokens
+  const ChatConversationUsage(this.tokens, this.tokenLimit, this.remainingTokens, this.questions, this.questionLimit,
+      this.remainingQuestions, this.localAnswers, this.aiAnswers, this.limitReached);
+  factory ChatConversationUsage.fromJson(Map<String, dynamic> j) => ChatConversationUsage(
+      _int(j['tokens']), _int(j['token_limit']), _int(j['remaining_tokens']), _int(j['questions']), _int(j['question_limit']),
+      _int(j['remaining_questions']), _int(j['local_answers']), _int(j['ai_answers']), j['limit_reached'] as String?);
+}
+
+/// The latest answer: [source] is `local` (the app's own records, no tokens) or `ai`.
+class ChatLastAnswer {
+  final String? source;
+  final int tokens;
+  const ChatLastAnswer(this.source, this.tokens);
+  factory ChatLastAnswer.fromJson(Map<String, dynamic> j) => ChatLastAnswer(j['source'] as String?, _int(j['tokens']));
+}
+
+class ChatUsage {
+  final ChatMonthlyUsage? monthly;
+  final ChatConversationUsage? conversation;
+  final ChatLastAnswer? last;
+  const ChatUsage({this.monthly, this.conversation, this.last});
+  factory ChatUsage.fromJson(Map<String, dynamic> j) => ChatUsage(
+        monthly: j['monthly'] is Map ? ChatMonthlyUsage.fromJson((j['monthly'] as Map).cast<String, dynamic>()) : null,
+        conversation: j['conversation'] is Map ? ChatConversationUsage.fromJson((j['conversation'] as Map).cast<String, dynamic>()) : null,
+        last: j['last_answer'] is Map ? ChatLastAnswer.fromJson((j['last_answer'] as Map).cast<String, dynamic>()) : null,
+      );
+  static ChatUsage? maybe(Object? v) => v is Map ? ChatUsage.fromJson(v.cast<String, dynamic>()) : null;
+}
+
 class ChatMessage {
   final String id;
   final String role; // "user" | "assistant"
@@ -66,8 +119,10 @@ class ChatMessage {
   final bool withheld;
   final List<ChatCitation> citations;
   final List<ChatReference> references;
+  final String? answeredBy; // assistant messages: `local` (no AI tokens) | `ai`
+  final int? totalTokens; // assistant messages: the AI tokens this answer used
   const ChatMessage(this.id, this.role, this.content, this.status, this.requestId, this.createdAt, this.withheld,
-      this.citations, this.references);
+      this.citations, this.references, {this.answeredBy, this.totalTokens});
   factory ChatMessage.fromJson(Map<String, dynamic> j) => ChatMessage(
         j['id'] as String? ?? '',
         j['role'] as String? ?? 'assistant',
@@ -78,6 +133,8 @@ class ChatMessage {
         j['withheld'] as bool? ?? false,
         [for (final c in _maps(j['citations'])) ChatCitation.fromJson(c)],
         [for (final r in _maps(j['references'])) ChatReference.fromJson(r)],
+        answeredBy: j['answered_by'] as String?,
+        totalTokens: (j['total_tokens'] as num?)?.toInt(),
       );
   bool get isUser => role == 'user';
 }
@@ -88,13 +145,15 @@ class ChatConversation {
   final String status;
   final int messageCount;
   final DateTime? lastMessageAt;
-  const ChatConversation(this.id, this.title, this.status, this.messageCount, this.lastMessageAt);
+  final ChatConversationUsage? usage;
+  const ChatConversation(this.id, this.title, this.status, this.messageCount, this.lastMessageAt, {this.usage});
   factory ChatConversation.fromJson(Map<String, dynamic> j) => ChatConversation(
         j['id'] as String? ?? '',
         j['title'] as String? ?? '',
         j['status'] as String? ?? 'active',
         (j['message_count'] as num?)?.toInt() ?? 0,
         DateTime.tryParse((j['last_message_at'] ?? j['updated_at'] ?? '') as String),
+        usage: j['usage'] is Map ? ChatConversationUsage.fromJson((j['usage'] as Map).cast<String, dynamic>()) : null,
       );
 }
 
@@ -104,13 +163,18 @@ class ChatStatus {
   final String? reason;
   final int maxMessageChars;
   final String disclaimer;
-  const ChatStatus(this.aiAvailable, this.code, this.reason, this.maxMessageChars, this.disclaimer);
+  final ChatUsage? usage;
+  final bool localAnswers; // plain questions about the agent's own records are answered even when AI is not available
+  const ChatStatus(this.aiAvailable, this.code, this.reason, this.maxMessageChars, this.disclaimer,
+      {this.usage, this.localAnswers = false});
   factory ChatStatus.fromJson(Map<String, dynamic> j) => ChatStatus(
         j['ai_available'] as bool? ?? false,
         j['code'] as String?,
         j['reason'] as String?,
         (j['max_message_chars'] as num?)?.toInt() ?? 2000,
         j['disclaimer'] as String? ?? '',
+        usage: ChatUsage.maybe(j['usage']),
+        localAnswers: j['local_answers'] as bool? ?? false,
       );
 }
 
@@ -120,13 +184,15 @@ class ChatSendResult {
   final ChatMessage? userMessage;
   final ChatMessage? assistantMessage;
   final bool repeated;
-  const ChatSendResult(this.aiAvailable, this.reason, this.userMessage, this.assistantMessage, this.repeated);
+  final ChatUsage? usage;
+  const ChatSendResult(this.aiAvailable, this.reason, this.userMessage, this.assistantMessage, this.repeated, {this.usage});
   factory ChatSendResult.fromJson(Map<String, dynamic> j) => ChatSendResult(
         j['ai_available'] as bool? ?? false,
         j['reason'] as String?,
         j['user_message'] == null ? null : ChatMessage.fromJson((j['user_message'] as Map).cast<String, dynamic>()),
         j['assistant_message'] == null ? null : ChatMessage.fromJson((j['assistant_message'] as Map).cast<String, dynamic>()),
         j['repeated'] as bool? ?? false,
+        usage: ChatUsage.maybe(j['usage']),
       );
 }
 

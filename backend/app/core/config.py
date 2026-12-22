@@ -76,6 +76,15 @@ class Settings(BaseSettings):
     CHAT_HISTORY_CHARS: int = 6000                  # …and at most this many characters of them
     CHAT_MAX_MESSAGES_PER_CONVERSATION: int = 200
     CHAT_RATE_LIMIT_PER_MINUTE: int = 10
+    # Token controls for the assistant (enforced on the server; the app only mirrors them). One QUESTION may use at most
+    # 8,000 estimated input tokens, 2,000 output tokens added up over every provider request of that question (tool rounds
+    # included) and 10,000 tokens in all; one CONVERSATION at most 30,000 tokens and 20 questions.
+    CHAT_MAX_INPUT_TOKENS_PER_QUESTION: int = 8000
+    CHAT_MAX_OUTPUT_TOKENS_PER_QUESTION: int = 2000
+    CHAT_MAX_TOKENS_PER_QUESTION: int = 10000
+    CHAT_MAX_TOKENS_PER_CONVERSATION: int = 30000
+    CHAT_MAX_QUESTIONS_PER_CONVERSATION: int = 20
+    CHAT_RESERVATION_SECONDS: int = 150             # a question's reserved tokens are released after this if it never finished
 
     class Config:
         env_file = ".env"

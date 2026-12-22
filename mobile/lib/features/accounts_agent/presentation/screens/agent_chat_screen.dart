@@ -38,6 +38,10 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> {
   String? _unavailable; // the assistant is off: why
   String? _pendingText; // the question being (re)sent
   String? _pendingRequest;
+  ChatMonthlyUsage? _month;
+  ChatConversationUsage? _conv;
+  ChatLastAnswer? _last;
+  bool _localOk = false; // the server answers plain questions about the agent's own records even when AI is not available
 
   @override
   void initState() {
@@ -61,6 +65,8 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> {
     final api = ref.read(chatApiProvider);
     try {
       final st = await api.status();
+      _month = st.usage?.monthly;
+      _localOk = st.localAnswers;
       if (!st.aiAvailable) _unavailable = st.reason ?? 'The assistant is unavailable right now.';
       if (_id != null) {
         final r = await api.open(_id!);
@@ -68,6 +74,8 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> {
           ..clear()
           ..addAll(r.messages);
         _title = r.conversation.title;
+        _conv = r.conversation.usage;
+        _last = _lastOf(_messages);
         // A question the server kept but could not answer is offered again with its own request id.
         final last = _messages.isEmpty ? null : _messages.last;
         if (last != null && last.isUser && (last.status == 'failed' || last.status == 'pending')) {
@@ -113,12 +121,16 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> {
         _messages.removeWhere((m) => m.id == 'local-$rid');
         _input.text = text;
         _unavailable = r.reason ?? 'The assistant is unavailable right now.';
+        _month = r.usage?.monthly ?? _month;
       } else {
         final o = await api.open(_id!);
         _messages
           ..clear()
           ..addAll(o.messages);
         _title = o.conversation.title;
+        _month = r.usage?.monthly ?? _month;
+        _conv = r.usage?.conversation ?? o.conversation.usage;
+        _last = r.usage?.last ?? _lastOf(_messages);
         _pendingText = _pendingRequest = null;
         ref.invalidate(chatConversationsProvider);
       }
@@ -141,10 +153,19 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> {
     }
   }
 
+  /// The latest assistant message's source and tokens, for the "latest answer" line.
+  ChatLastAnswer? _lastOf(List<ChatMessage> messages) {
+    for (final m in messages.reversed) {
+      if (!m.isUser && m.answeredBy != null && m.status != 'failed') return ChatLastAnswer(m.answeredBy, m.totalTokens ?? 0);
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final canType = _unavailable == null && _loadError == null && _sendError?.kind != ChatFailureKind.sessionExpired &&
-        _sendError?.kind != ChatFailureKind.forbidden;
+    final limitReached = _conv?.limitReached != null;
+    final canType = (_unavailable == null || _localOk) && _loadError == null && !limitReached &&
+        _sendError?.kind != ChatFailureKind.sessionExpired && _sendError?.kind != ChatFailureKind.forbidden;
     return AppPage(
       title: _title,
       maxWidth: 900,
@@ -153,6 +174,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> {
       ],
       body: Column(children: [
         Expanded(child: _body(context)),
+        if (!_loading && _loadError == null) ChatUsageStrip(month: _month, conversation: _conv, last: _last),
         _composer(context, canType),
       ]),
     );
@@ -178,6 +200,38 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> {
       ChatNotice(text: context.tr(kChatDisclaimer), tone: AppTone.info),
       if (_unavailable != null)
         ChatNotice(key: const ValueKey('ai-unavailable'), text: context.tr(_unavailable!), icon: Icons.cloud_off_outlined),
+      if (_unavailable != null && _localOk)
+        ChatNotice(
+            key: const ValueKey('local-still-works'),
+            tone: AppTone.info,
+            text: context.tr('AI assistance is paused, but you can still ask about your findings, proposals, monitoring and '
+                'notifications: those answers come from your own records. Findings, monitoring and approvals are not affected.')),
+      if (_unavailable == null && (_month?.warning == 75 || _month?.warning == 90))
+        ChatNotice(
+            key: const ValueKey('allowance-warning'),
+            tone: _month!.warning == 90 ? AppTone.danger : AppTone.warning,
+            icon: Icons.data_usage_outlined,
+            text: context.trf("{pct}% of this month's AI allowance is used.", {'pct': _month!.warning!})),
+      if (_unavailable == null && _month?.warning == 100)
+        ChatNotice(
+            key: const ValueKey('allowance-used-up'),
+            tone: AppTone.danger,
+            icon: Icons.data_usage_outlined,
+            text: context.tr("This month's AI allowance is used up. AI answers are paused until it renews or the committee "
+                'adjusts it; findings, monitoring and answers from your records keep working.')),
+      if (_conv?.limitReached != null)
+        ChatNotice(
+          key: const ValueKey('conversation-limit'),
+          tone: AppTone.warning,
+          icon: Icons.chat_bubble_outline,
+          text: context.tr(_conv!.limitReached == 'conversation_questions'
+              ? 'This conversation has reached its limit of questions. Please start a new conversation.'
+              : 'This conversation has used its AI allowance. Please start a new conversation.'),
+          action: TextButton(
+              key: const ValueKey('new-conversation'),
+              onPressed: () => context.pushReplacement('/accounts-agent/chat/new'),
+              child: Text(context.tr('Start a new conversation'))),
+        ),
       if (_messages.isEmpty && _unavailable == null)
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 24),

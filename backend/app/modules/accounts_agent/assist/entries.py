@@ -296,10 +296,11 @@ def prepare(db: Session, society_id: UUID, data: dict, settings) -> dict:
                 estimate = token_guard.estimate_tokens(claude.ENTRY_SYSTEM,
                                                        claude.entry_prompt(text, short_l, short_v, today.isoformat()),
                                                        reply=claude.ENTRY_MAX_TOKENS // 2)
-                ok, why, message = token_guard.check(db, society_id, settings, estimate)
-                if ok:
-                    parsed = claude.parse_entry_request(text, short_l, short_v, today.isoformat())
-                    token_guard.record_call(db, society_id, FEATURE, claude.take_usage(), ok=parsed is not None)
+                sent, parsed, why, message = token_guard.reserved_call(
+                    db, society_id, settings, FEATURE, estimate,
+                    lambda: claude.parse_entry_request(text, short_l, short_v, today.isoformat()), claude.take_usage,
+                    submitted_of=claude.was_submitted, hold=estimate + claude.ENTRY_MAX_TOKENS // 2)      # others see the most this request can use
+                if sent:
                     if parsed:
                         read_by = "Claude"
                         basis.append("Read from your description by Claude; check every field.")
