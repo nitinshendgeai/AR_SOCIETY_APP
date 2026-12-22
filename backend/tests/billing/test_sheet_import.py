@@ -139,3 +139,46 @@ def test_the_ledgers_follow_the_new_elements_only_where_they_were_on_service_cha
     assert {"ledger": ledgers["audit_fees"].name, "element": audit.name} in r["ledger_links"]
     db.expire_all()
     assert db.get(Account, ledgers["audit_fees"].id).maintenance_element_id == audit.id
+
+
+def test_a_society_that_already_uses_the_new_ledger_codes_can_still_import(client, db):
+    """AR IANA had ledgers of its own on codes 4113-4116, which the new standard ledgers also use; the unique code
+    index made the import fail with 'Duplicate entry'. The standard ledgers now take the next free code."""
+    from app.modules.accounts.models.accounts import Account
+    from app.modules.accounts.services.chart_of_accounts import seed_chart_of_accounts
+    society, admin, _manager, _res = _rig(db, "si9")
+    # a society whose books were made before the new ledgers existed, with its own ledgers on those codes
+    seed_chart_of_accounts(db, society.id)
+    db.commit()
+    standard = db.query(Account).filter_by(society_id=society.id, system_key="cleaning_material").one()
+    group_id = standard.group_id
+    for key in ("cleaning_material", "ac_maintenance", "gym_maintenance", "main_gate_security"):
+        db.delete(db.query(Account).filter_by(society_id=society.id, system_key=key).one())
+    db.flush()
+    for i, code in enumerate(("4113", "4114", "4115", "4116")):
+        db.add(Account(society_id=society.id, group_id=group_id, code=code, name=f"Own ledger {i}"))
+    db.commit()
+    assert _post(client, admin, society).status_code == 200          # the preview
+    r = _post(client, admin, society, apply=True)
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    codes = [a.code for a in db.query(Account).filter_by(society_id=society.id) if a.code]
+    assert len(codes) == len(set(codes))
+    assert db.query(Account).filter_by(society_id=society.id, system_key="cleaning_material").one().code not in ("4113",)
+
+
+def test_a_switched_off_element_is_matched_and_switched_on_by_the_import(client, db):
+    society, admin, _manager, _res = _rig(db, "si10")
+    assert client.get(f"/api/v1/billing/elements/{society.id}", headers=admin).status_code == 200      # seeds
+    db.expire_all()
+    housekeeping = db.query(MaintenanceElement).filter_by(society_id=society.id, code="housekeeping").one()
+    housekeeping.is_active = False
+    db.commit()
+    sheet = CSV.replace("Security,", "Housekeeping,", 1)
+    preview = _post(client, admin, society, content=sheet).json()
+    row = next(x for x in preview["rows"] if x["label"] == "Housekeeping")
+    assert row["element_code"] == "housekeeping" and "switched off" in row["note"]
+    _post(client, admin, society, content=sheet, apply=True)
+    db.expire_all()
+    assert db.query(MaintenanceElement).filter_by(society_id=society.id, code="housekeeping").one().is_active is True
+    assert "housekeeping" in _heads(db, society)

@@ -230,8 +230,8 @@ def build_plan(db: Session, society_id: UUID, rows: List[SheetRow]) -> tuple:
     flats = db.query(Flat).filter(Flat.wing.has(society_id=society_id), Flat.is_active == True).count()  # noqa: E712
     if flats == 0:
         raise HTTPException(422, "This society has no active flats, so a per-flat amount cannot be worked out")
-    elements = {e.code: e for e in db.query(MaintenanceElement).filter(
-        MaintenanceElement.society_id == society_id, MaintenanceElement.is_active == True)}   # noqa: E712
+    # Switched-off elements are matched too: a head on the sheet is a head to bill, so applying switches its element on.
+    elements = {e.code: e for e in db.query(MaintenanceElement).filter(MaintenanceElement.society_id == society_id)}
     heads = {}
     for h in db.query(MaintenanceChargeConfig).filter(
             MaintenanceChargeConfig.society_id == society_id, MaintenanceChargeConfig.is_active == True,  # noqa: E712
@@ -261,6 +261,8 @@ def build_plan(db: Session, society_id: UUID, rows: List[SheetRow]) -> tuple:
             notes.append(f"annual ({r.annual:,.2f}) is not 12 × monthly ({r.monthly:,.2f}); the annual amount is used")
         if how == "spelling":
             notes.append(f"read as {element.name}")
+        if not element.is_active:
+            notes.append("the element is switched off; importing switches it on")
         if annual <= 0:
             out["note"] = "The amount must be more than zero"
             continue
@@ -273,7 +275,7 @@ def build_plan(db: Session, society_id: UUID, rows: List[SheetRow]) -> tuple:
         head = heads.get(element.id)
         same = (head is not None and (head.basis or ChargeBasis.FIXED) == basis
                 and head.default_amount is not None and Decimal(head.default_amount) == amount
-                and not head.auto_from_expenses and not head.parking_zone_id)
+                and not head.auto_from_expenses and not head.parking_zone_id and element.is_active)
         if head is not None and head.parking_zone_id:
             out["note"] = "This head is billed to a parking zone: set it in Parking billing"
             continue
@@ -307,6 +309,8 @@ def import_sheet(db: Session, society_id: UUID, data: bytes, filename: str, appl
         for out, element, basis, amount, name, head in todo:
             if out["action"] == "unchanged":
                 continue
+            if not element.is_active:
+                svc.update_element(element.id, {"is_active": True}, user)
             values = {"name": name, "basis": basis, "default_amount": amount, "is_service_charge": element.is_service_charge,
                       "auto_from_expenses": False}
             if head is None:

@@ -311,10 +311,15 @@ def seed_chart_of_accounts(db: Session, society_id, bank_settings=None) -> Dict[
     accounts = {a.system_key: a for a in db.query(Account).filter(
         Account.society_id == society_id).all() if a.system_key}
     taken_names = {a.name for a in db.query(Account.name).filter(Account.society_id == society_id)}
+    taken_codes = {c for (c,) in db.query(Account.code).filter(Account.society_id == society_id) if c}
     created = set()
     for order, (group_key, key, code, name, flags) in enumerate(STANDARD_LEDGERS):
         if key in accounts:
             continue
+        # A society's own ledger may already use the standard code (codes are unique per society): take the next free one.
+        while code in taken_codes:
+            code = str(int(code) + 1) if code.isdigit() else f"{code}-S"
+        taken_codes.add(code)
         flags = dict(flags)
         if key == "bank" and bank_settings is not None and bank_settings.bank_name:
             name = f"{bank_settings.bank_name}"
