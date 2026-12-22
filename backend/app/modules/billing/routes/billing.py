@@ -9,7 +9,7 @@ from app.schemas import validators as val
 from app.core.tenant_scope import assert_society_access
 from fastapi.responses import Response, StreamingResponse
 from io import BytesIO
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 from app.utils.local_time import society_today
 
 from app.db.session import get_db
@@ -914,6 +914,9 @@ def cycle_bills(cycle_id: UUID, db: Session = Depends(get_db), user: User = Depe
     cycle = BillingService(db).get_cycle(cycle_id)
     assert_society_access(user, cycle.society_id)
     bills = BillingService(db).list_cycle_bills(cycle_id)
+    # Every bill's flat and wing in one go (the list sorts and labels by them), not a query per bill
+    flats = db.query(Flat).options(joinedload(Flat.wing)).filter(Flat.id.in_([b.flat_id for b in bills])).all()  # noqa: F841
+    # (held in `flats` so the session keeps them while the list is built)
     bills.sort(key=lambda b: (
         b.flat.wing.name if b.flat and b.flat.wing else "",
         b.flat.flat_number if b.flat else "",

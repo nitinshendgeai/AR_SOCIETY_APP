@@ -41,13 +41,13 @@ from typing import Dict, List, Optional, Tuple
 from uuid import UUID
 
 from sqlalchemy import func, or_
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models.flat import Flat, OccupancyStatus
 from app.modules.billing.models.billing import (
     BillingCycle, BillStatus, ChargeBasis, ChargeType, CycleFrequency,
     FlatCharge, FlatChargeKind, FlatChargeStatus, InterestWaiver,
-    MaintenanceBill, MaintenanceChargeConfig, MaintenanceSettings, ReconciliationStatus,
+    MaintenanceBill, PaymentAllocation, MaintenanceChargeConfig, MaintenanceSettings, ReconciliationStatus,
 )
 from app.modules.billing.services.credit_ledger import flat_charge_credit, head_credit
 from app.modules.billing.services.period_expenses import (
@@ -252,6 +252,7 @@ class MaintenanceCalculator:
         self.ledger_problems: List[str] = []
         self.blockers: List[str] = []                  # everything that stops them, for the preview to show
         self._head_credits: Dict[UUID, tuple] = {}
+        self._flat_credits: Dict[tuple, tuple] = {}
 
     # ── Which heads apply, and where their money goes ────────────────────────
 
@@ -279,7 +280,15 @@ class MaintenanceCalculator:
         return self._ledger_for(self._head_credits[charge.id])
 
     def _flat_charge_credit(self, fc: FlatCharge) -> Optional[UUID]:
-        return self._ledger_for(flat_charge_credit(self.db, self.society_id, fc))
+        # A levy puts the same charge on every flat: look its ledger up once. A problem names the charge's title, so
+        # only answers without one are shared.
+        key = (fc.kind, fc.credit_ledger_id, fc.charge_type, fc.source_type)
+        result = self._flat_credits.get(key)
+        if result is None:
+            result = flat_charge_credit(self.db, self.society_id, fc)
+            if result[1] is None:
+                self._flat_credits[key] = result
+        return self._ledger_for(result)
 
     def _flat_charges_by_flat(self) -> Dict[UUID, List[FlatCharge]]:
         rows = self.db.query(FlatCharge).filter(
@@ -469,7 +478,7 @@ class MaintenanceCalculator:
         return by_flat
 
     def _open_bills_by_flat(self, exclude_cycle_id: UUID, today: Optional[date] = None) -> Dict[UUID, List[MaintenanceBill]]:
-        rows = self.db.query(MaintenanceBill).filter(
+        rows = self.db.query(MaintenanceBill).options(*self._history()).filter(
             MaintenanceBill.society_id == self.society_id,
             MaintenanceBill.is_active == True,
             MaintenanceBill.cycle_id != exclude_cycle_id,
@@ -484,6 +493,13 @@ class MaintenanceCalculator:
                 by_flat[b.flat_id].append(b)
         return by_flat
 
+    @staticmethod
+    def _history() -> tuple:
+        """What working out interest reads from each earlier bill, fetched for all of them together rather than one
+        bill at a time (which made a preview slower with every unpaid month)."""
+        return (selectinload(MaintenanceBill.line_items), selectinload(MaintenanceBill.receipts),
+                selectinload(MaintenanceBill.allocations).selectinload(PaymentAllocation.payment))
+
     SETTLED_LOOKBACK_DAYS = 366
 
     def _settled_late(self, exclude_cycle_id: UUID, today: date) -> List[MaintenanceBill]:
@@ -491,7 +507,7 @@ class MaintenanceCalculator:
         previous bill was made (a bill settled before that was already seen as paid by it, and is not charged back), with
         interest still owing for the days between its due date (+ grace) or where it was last billed, and the payment."""
         recent = today - timedelta(days=self.SETTLED_LOOKBACK_DAYS)
-        rows = self.db.query(MaintenanceBill).filter(
+        rows = self.db.query(MaintenanceBill).options(*self._history()).filter(
             MaintenanceBill.society_id == self.society_id,
             MaintenanceBill.is_active == True,
             MaintenanceBill.cycle_id != exclude_cycle_id,

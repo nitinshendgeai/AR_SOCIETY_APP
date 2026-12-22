@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Dict, List, Optional
 from uuid import UUID
 from datetime import date
 from sqlalchemy.orm import Session
@@ -104,6 +104,11 @@ class MaintenanceBillRepo(BaseRepository[MaintenanceBill]):
     def next_invoice_number(self, sid: UUID) -> str:
         return _next_number(self.db, "INV", sid, (MaintenanceBill.invoice_number, MaintenanceBill.society_id))
 
+    def next_invoice_numbers(self, sid: UUID, count: int) -> List[str]:
+        """`count` numbers in a row, reading the numbers already used once rather than once per bill."""
+        stem, first = self.next_invoice_number(sid).rsplit("-", 1)
+        return [f"{stem}-{str(int(first) + i).zfill(5)}" for i in range(count)]
+
 
 class PaymentReceiptRepo(BaseRepository[PaymentReceipt]):
     def __init__(self, db): super().__init__(PaymentReceipt, db)
@@ -135,6 +140,17 @@ class DueTrackerRepo(BaseRepository[DueTracker]):
             t = DueTracker(flat_id=flat_id, society_id=society_id)
             self.db.add(t); self.db.flush()
         return t
+
+    def lock_or_create(self, flat_ids: List[UUID], society_id: UUID) -> Dict[UUID, DueTracker]:
+        """get_or_create for many flats at once: flat id -> its tracker, read afresh and locked until commit. New ones
+        are added but not yet written."""
+        found = {t.flat_id: t for t in self.db.query(DueTracker).filter(DueTracker.flat_id.in_(flat_ids))
+                 .order_by(DueTracker.flat_id).with_for_update().populate_existing()}
+        for flat_id in flat_ids:
+            if flat_id not in found:
+                found[flat_id] = DueTracker(flat_id=flat_id, society_id=society_id, total_billed=0, outstanding=0)
+                self.db.add(found[flat_id])
+        return found
 
     def get_all_outstanding(self, sid: UUID) -> List[DueTracker]:
         from decimal import Decimal

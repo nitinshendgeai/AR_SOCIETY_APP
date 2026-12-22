@@ -11,7 +11,7 @@ import re
 from datetime import datetime, date, timedelta
 from decimal import Decimal
 from typing import Dict, List, Optional
-from uuid import UUID
+from uuid import UUID, uuid4
 from fastapi import HTTPException, Request
 from app.utils.local_time import society_today
 from app.utils.date_sanity import check_payment_date
@@ -705,17 +705,24 @@ class BillingService:
         # is dated 1 July however late it is generated), never a day later than today. Interest on arrears is still
         # counted up to `today`, the day the bills are generated.
         bill_date = min(cycle.cycle_start, today)
+        # Everything the loop needs is read once, and the bills are written together at the end: a query or a flush
+        # per flat made this take minutes for a large society.
+        flat_ids = [d.flat.id for d in drafts]
+        residents: Dict[UUID, UUID] = {}
+        for flat_id, resident_id in (self.db.query(Resident.flat_id, Resident.id)
+                                     .filter(Resident.flat_id.in_(flat_ids), Resident.is_active == True)  # noqa: E712
+                                     .order_by(Resident.is_primary.desc())):
+            residents.setdefault(flat_id, resident_id)
+        numbers = self.bill_repo.next_invoice_numbers(cycle.society_id, len(drafts))
         bills = []
-        for draft in drafts:
+        for draft, number in zip(drafts, numbers):
             flat = draft.flat
-            resident = self.db.query(Resident).filter(
-                Resident.flat_id == flat.id, Resident.is_active == True,
-            ).order_by(Resident.is_primary.desc()).first()
             bill = MaintenanceBill(
+                id=uuid4(),                          # known now, so the lines can point at it before it is written
                 society_id=cycle.society_id, cycle_id=cycle_id,
                 flat_id=flat.id, generated_by=user.id,
-                resident_id=resident.id if resident else None,
-                invoice_number=self.bill_repo.next_invoice_number(cycle.society_id),
+                resident_id=residents.get(flat.id),
+                invoice_number=number,
                 bill_status=BillStatus.GENERATED,
                 bill_date=bill_date, due_date=cycle.due_date,
                 period_start=draft.period_start or cycle.cycle_start, period_end=draft.period_end or cycle.cycle_end,
@@ -725,7 +732,6 @@ class BillingService:
                 interest_working=json.dumps(draft.interest_working) if draft.interest_working else None,
             )
             self.db.add(bill)
-            self.db.flush()
             for l in draft.lines:
                 if l.flat_charge_id:
                     # A one-off fine / additional charge is now on a bill; a recurring one stays active.
@@ -745,11 +751,17 @@ class BillingService:
             for earlier in draft.interest_bills:
                 earlier.arrears_interest_upto = today
 
-            tracker = self.due_repo.get_or_create(flat.id, cycle.society_id)
+            bills.append(bill)
+
+        # The bills first, then the trackers, locked as they are read: the same order a payment takes them in, and one
+        # recorded while this runs cannot be overwritten.
+        self.db.flush()
+        trackers = self.due_repo.lock_or_create(flat_ids, cycle.society_id)
+        for bill in bills:
+            tracker = trackers[bill.flat_id]
             tracker.total_billed  += bill.total_amount
             tracker.outstanding   += bill.total_amount
             tracker.last_bill_date = bill_date
-            bills.append(bill)
 
         cycle.is_finalized          = True
         if partial:

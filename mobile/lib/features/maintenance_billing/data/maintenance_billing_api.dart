@@ -1951,7 +1951,8 @@ class MaintenanceBillingApi {
   }
 
   Future<CyclePreview> previewCycle(String cycleId) async {
-    final r = await _dio.get('/billing/cycles/$cycleId/preview');
+    // The whole society is worked out here: give it time rather than timing out and asking again
+    final r = await _dio.get('/billing/cycles/$cycleId/preview', options: _longRunning);
     return CyclePreview.fromJson(r.data as Map<String, dynamic>);
   }
 
@@ -1962,7 +1963,8 @@ class MaintenanceBillingApi {
       ParkingSetup.fromJson((await _dio.put('/billing/parking-setup/$societyId', data: body)).data as Map<String, dynamic>);
 
   Future<TowerParkingPreview> towerParkingPreview(String cycleId) async {
-    final r = await _dio.get('/billing/cycles/$cycleId/tower-parking-preview');
+    // The whole society is worked out here: give it time rather than timing out and asking again
+    final r = await _dio.get('/billing/cycles/$cycleId/tower-parking-preview', options: _longRunning);
     return TowerParkingPreview.fromJson(r.data as Map<String, dynamic>);
   }
 
