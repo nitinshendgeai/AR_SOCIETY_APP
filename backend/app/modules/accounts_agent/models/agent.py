@@ -11,6 +11,7 @@ or notification table — findings and proposals only *point at* vouchers.
 - AgentAuditLog        append-only trail of agent and reviewer actions.
 - AgentAiUsage         AI tokens spent (and saved) per society, month and feature.
 - AgentAiAnswer        an AI-worded answer kept for reuse: the same question on the same clauses costs no tokens.
+- AgentEntryDraft      what the agent read, recommended and warned about for a voucher it drafted (read-only for approvers).
 """
 from sqlalchemy import (
     JSON, Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, Numeric, String, Text, UniqueConstraint,
@@ -299,6 +300,26 @@ class AgentAiAnswer(Base, TimestampMixin):
     payload      = Column(JSON, nullable=False)
     hits         = Column(Integer, default=0, nullable=False)
     last_used_at = Column(DateTime, nullable=True)
+
+
+class AgentEntryDraft(Base, TimestampMixin):
+    """The agent's working for ONE voucher it drafted, kept so the approver sees what the person typed, how the agent
+    read it, which ledger it recommended and why, the warnings (duplicates, GST) and what the preparer changed. It is
+    information only: approving or rejecting the voucher never reads it, and it never changes the books."""
+    __tablename__ = "accounts_agent_entry_drafts"
+
+    society_id    = Column(UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=False, index=True)
+    voucher_id    = Column(UUID(as_uuid=True), ForeignKey("vouchers.id", ondelete="CASCADE"), nullable=False, unique=True)
+    created_by    = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    original_text = Column(Text, nullable=True)
+    reading       = Column(JSON, nullable=True)        # what the agent read from the description: field → value
+    read_by       = Column(String(20), nullable=True)  # "the app" | "Claude"
+    suggestion    = Column(JSON, nullable=True)        # the ledger recommendation: ledger, source, reason, confidence, alternatives
+    skill         = Column(JSON, nullable=True)        # the entry type the agent sorted it to, and why
+    warnings      = Column(JSON, nullable=True)        # {"duplicates": [...], "gst": {...} | None}
+    edits         = Column(JSON, nullable=True)        # what the preparer changed from the agent's reading: [{field, agent, you}]
+    lines         = Column(JSON, nullable=True)        # the proposed debit / credit lines as previewed
+    balance       = Column(JSON, nullable=True)        # {debit, credit, balanced}
 
 
 class PlatformAiPlan(Base, TimestampMixin):

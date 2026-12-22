@@ -2,6 +2,16 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-21 (Draft an Entry: reading, ledger recommendation, warnings, approver view)
+
+### feat: the existing Draft an Entry flow is more transparent and safer (same fields, same endpoints, still pending until approved)
+- Backend: `assist/entry_checks.py` (duplicate warning, GST flag-for-review, ledger history, recommendation with reason / confidence / alternatives, vendor match by GSTIN or full name, debit / credit totals); `entries.prepare` returns additive fields `read`, `ledger_suggestion`, `duplicates`, `gst`, `balance`, `edits`; an entry that does not balance is refused; preview now refuses a typo date, an invalid vendor the person chose, and an inactive bank / cash ledger; saving the same entry twice returns the first voucher.
+- Reads "20 December" style dates; a description's words ("Received … rent") decide the direction before a ledger name that merely shares a word.
+- Learning: new `narration_ledger` pattern in the existing learning run (approved, person-entered, single-ledger payments and receipts only; rejected / cancelled / reversed / app-posted vouchers are never examples).
+- New table `accounts_agent_entry_drafts` (migration `f1a3c5e7b9d2`) and `GET /accounts-agent/entries/draft-record/{voucher_id}`: what the agent read, recommended and warned about, for the approver. Information only.
+- Flutter: the draft screen shows the ledger recommendation, totals and warnings, and disables Save unless balanced; the Approvals screen shows the agent's panel.
+- Not changed: posting engine, maker-checker, approval, billing / vendor hand-offs. GST is never computed; no ledger is ever created.
+
 ## 2026-12-20 (OpenAI conversational assistant — Prompt 6)
 
 ### feat: a read-only, source-citing assistant for the Accounts Agent

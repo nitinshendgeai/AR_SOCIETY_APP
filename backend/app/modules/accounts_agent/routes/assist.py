@@ -80,6 +80,24 @@ def draft_entry(data: EntryDraft, society_id: Optional[UUID] = None, db: Session
     return entries.draft(db, sid, user, body, get_settings(db, sid), save=data.save)
 
 
+@router.get("/entries/draft-record/{voucher_id}")
+def entry_draft_record(voucher_id: UUID, db: Session = Depends(get_db), user: User = Depends(require_manager_above)):
+    """For the approver: what the person typed, how the agent read it, the ledger it recommended and why, the duplicate and
+    GST warnings and what the preparer changed — for a voucher the agent drafted. Read-only; {"record": null} for any
+    other voucher. The voucher must belong to the caller's own society."""
+    from app.core.tenant_scope import assert_society_access
+    from app.modules.accounts.models.accounts import Voucher
+    v = db.get(Voucher, voucher_id)
+    if v is None:
+        raise HTTPException(404, "Voucher not found")
+    assert_society_access(user, v.society_id)
+    record = entries.draft_record(db, v.society_id, voucher_id)
+    if record is not None:                                    # the supporting documents filed against the voucher
+        from app.modules.accounts.services.voucher_documents import VoucherDocumentService, document_out
+        record["documents"] = [document_out(d) for d in VoucherDocumentService(db).list_for(voucher_id)]
+    return {"record": record}
+
+
 class EntryRecord(BaseModel):
     """A hand-off the person confirmed: the agent records it through Billing / Vendor Bills."""
     kind: str = Field(..., pattern="^(member_receipt|vendor_bill_payment)$")
