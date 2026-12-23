@@ -45,7 +45,8 @@ def test_two_wheelers_pay_their_own_rate_on_their_own_line(client, db):
     db.commit()
     _charge(client, h, society.id, "Parking", "parking", "500", charge_type="parking", two_wheeler_rate="150")
     lines = _lines(_preview(client, h, _cycle(client, h, society.id)))
-    assert lines == {"Parking — cars": "1000.00", "Parking — two-wheelers": "300.00"}   # 2 × 500 and 2 × 150
+    # 2 × 500 for the cars; only ONE bike is charged per flat (B1 and B2 are both bikes), at 150
+    assert lines == {"Parking — cars": "1000.00", "Parking — two-wheelers": "150.00"}
 
 
 def test_without_a_two_wheeler_rate_every_slot_pays_the_heads_rate_on_one_line(client, db):
@@ -72,8 +73,8 @@ def test_a_slots_own_charge_still_wins_over_both_rates(client, db):
     _slot(db, society, zone, flats[0], "B2", VehicleType.MOTORCYCLE)
     db.commit()
     _charge(client, h, society.id, "Parking", "parking", "500", charge_type="parking", two_wheeler_rate="150")
-    # one two-wheeler slot at its own ₹400, the other at the two-wheeler rate ₹150; no cars, so no car line
-    assert _lines(_preview(client, h, _cycle(client, h, society.id))) == {"Parking — two-wheelers": "550.00"}
+    # two bike slots, but one bike per flat: the first allotted (B1) is charged, at its own ₹400; no cars, so no car line
+    assert _lines(_preview(client, h, _cycle(client, h, society.id))) == {"Parking — two-wheelers": "400.00"}
 
 
 def test_the_rate_is_only_for_a_parking_head_and_can_be_changed_and_cleared(client, db):
@@ -174,3 +175,37 @@ def test_inactive_vehicles_cars_and_heads_without_a_two_wheeler_rate_add_nothing
     p = _preview(client, h, _cycle(client, h, society.id))
     assert [f["flat_label"] for f in p["flats"]] == ["A / 201"]
     assert _lines(p) == {"Parking": "500.00"}
+
+
+def test_a_flat_with_several_bikes_pays_for_one_bike_only(client, db):
+    """Older data can still hold more than one bike on a flat; only one bike is charged per flat, with or without a
+    separate two-wheeler rate."""
+    society, flats, h, zone = _rig_slots(db, "tw8")
+    _slot(db, society, zone, flats[0], "B1", VehicleType.MOTORCYCLE)
+    _slot(db, society, zone, flats[0], "B2", VehicleType.MOTORCYCLE)
+    _slot(db, society, zone, flats[0], "B3", VehicleType.SCOOTER)
+    db.commit()
+    _charge(client, h, society.id, "Parking", "parking", "500", charge_type="parking", two_wheeler_rate="150")
+    assert _lines(_preview(client, h, _cycle(client, h, society.id))) == {"Parking — two-wheelers": "150.00"}
+
+
+def test_several_bikes_pay_once_even_without_a_bike_rate(client, db):
+    society, flats, h, zone = _rig_slots(db, "tw9")
+    _slot(db, society, zone, flats[0], "B1", VehicleType.MOTORCYCLE)
+    _slot(db, society, zone, flats[0], "B2", VehicleType.MOTORCYCLE)
+    db.commit()
+    _charge(client, h, society.id, "Parking", "parking", "500", charge_type="parking")
+    assert _lines(_preview(client, h, _cycle(client, h, society.id))) == {"Parking": "500.00"}
+
+
+def test_an_owner_with_no_vehicle_pays_the_four_wheeler_charge_and_a_bike_is_charged_once(client, db):
+    """The owner holds two slots with no vehicle on them (paid as cars) and a registered bike with a slot of its own."""
+    society, flats, h, zone = _rig_slots(db, "tw10")
+    _slot(db, society, zone, flats[0], "T1", None)
+    _slot(db, society, zone, flats[0], "T2", None)
+    _slot(db, society, zone, flats[0], "B1", VehicleType.MOTORCYCLE)
+    _slot(db, society, zone, flats[0], "B2", VehicleType.SCOOTER)
+    db.commit()
+    _charge(client, h, society.id, "Parking", "parking", "500", charge_type="parking", two_wheeler_rate="150")
+    assert _lines(_preview(client, h, _cycle(client, h, society.id))) == {
+        "Parking — cars": "1000.00", "Parking — two-wheelers": "150.00"}
