@@ -11,7 +11,6 @@ import 'package:ar_society_app/core/router/app_router.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts_agent/presentation/providers/accounts_agent_providers.dart';
 import 'package:ar_society_app/features/dashboard/society_map.dart';
-import 'package:ar_society_app/features/maintenance_billing/presentation/screens/maintenance_bill_detail_screen.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart';
 
@@ -101,7 +100,8 @@ class DashboardOverview {
   final List<CycleChoice> cycles;
   final String? selectedCycleId;
   final CollectionBlock? collection;
-  /// Every flat and how its bill in the latest cycle stands (null when there is no cycle yet).
+  /// How the latest cycle's bills stand, per status and per wing; shown as charts only, never as a list of flats
+  /// (null when there is no cycle yet).
   final FlatMapBlock? map;
   final MoneyBlock? money;
   final int flats, occupied, vacant, residents, visitorsToday, visitorsInside;
@@ -246,7 +246,7 @@ String _day(String? iso) {
   return d == null ? '' : DateFormat('d MMM yyyy').format(d);
 }
 
-/// "Billing cycle" picker at the top of the overview: shows the cycle the collection card and the flat map are about
+/// "Billing cycle" picker at the top of the overview: shows the cycle the collection card and its charts are about
 /// and opens a list of the society's cycles. Everything else on the page (money, needs attention, today) is as of today.
 class _CycleSelector extends StatelessWidget {
   final List<CycleChoice> cycles;
@@ -261,7 +261,7 @@ class _CycleSelector extends StatelessWidget {
         context: context,
         builder: (sheet) => AppSheetFrame(
           title: sheet.tr('Billing cycle'),
-          subtitle: sheet.tr('Collection and the flat map follow the cycle you pick. Money, needs attention and today stay as of today.'),
+          subtitle: sheet.tr('Collection and the charts follow the cycle you pick. Money, needs attention and today stay as of today.'),
           scrollBody: false,
           child: ListView(shrinkWrap: true, children: [
             for (final c in cycles)
@@ -333,7 +333,7 @@ class _Body extends StatelessWidget {
     final Widget collection = o.failed('collection')
         ? _SectionError(title: 'Maintenance collection', onRetry: onRetry)
         : (o.collection != null && o.map != null)
-            ? _Hero(c: o.collection!, map: o.map!, societyId: societyId)
+            ? _Hero(c: o.collection!, map: o.map!)
             : _CollectionCard(c: o.collection);
     final Widget attention = o.failed('attention')
         ? _SectionError(title: 'Needs attention', onRetry: onRetry)
@@ -616,24 +616,12 @@ class _Key extends StatelessWidget {
       ]);
 }
 
-// ── The hero: the collection ring beside a map of every flat ─────────────────
+// ── The hero: the collection ring beside the status and per-wing charts (no flats listed) ─
 
 class _Hero extends StatelessWidget {
   final CollectionBlock c;
   final FlatMapBlock map;
-  final String societyId;
-  const _Hero({required this.c, required this.map, required this.societyId});
-
-  void _open(BuildContext context, MapFlat f) {
-    if (f.billId == null) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Flat ${f.number} has no bill in ${map.cycleName}.')));
-      return;
-    }
-    Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => MaintenanceBillDetailScreen(billId: f.billId!, societyId: societyId, canManage: true)));
-  }
+  const _Hero({required this.c, required this.map});
 
   @override
   Widget build(BuildContext context) {
@@ -660,7 +648,7 @@ class _Hero extends StatelessWidget {
         _TrendBars(points: c.trend),
       ],
     ]);
-    final mapPanel = SocietyMap(map: map, onTapFlat: (f) => _open(context, f));
+    final mapPanel = CollectionBreakdown(map: map);
     return _Frame(
       title: 'Maintenance collection',
       trailing: TextButton(onPressed: () => context.go(AppRoutes.maintenanceBilling), child: const Text('Billing')),

@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/dashboard/admin_overview.dart';
-import 'package:ar_society_app/features/dashboard/society_map.dart';
 
 Map<String, dynamic> _flat(String id, String number, String status, {String? bill, String? owes}) =>
     {'id': id, 'number': number, 'status': status, 'bill_id': bill, 'outstanding': owes};
@@ -70,20 +69,26 @@ void main() {
   }
 
   for (final (name, s) in [('phone', const Size(420, 3200)), ('desktop', const Size(1400, 2400))]) {
-    testWidgets('the ring and the map of every flat are shown on a $name', (t) async {
+    testWidgets('the ring and the charts are shown on a $name, and no flat is listed', (t) async {
       size(t, s);
       await t.pumpWidget(_wrap());
       await t.pumpAndSettle();
       expect(find.byKey(const Key('ring-percent')), findsOneWidget);
       expect(find.text('91%'), findsOneWidget);
-      expect(find.text('A Wing'), findsOneWidget);
-      expect(find.text('B Wing'), findsOneWidget);
-      expect(find.text('2 of 3 paid'), findsOneWidget);
-      for (final id in ['f1', 'f2', 'f3', 'f4', 'f5']) {
-        expect(find.byKey(Key('map-flat-$id')), findsOneWidget, reason: id);
-      }
+      expect(find.byKey(const Key('status-donut')), findsOneWidget);
       expect(find.text('Paid 2'), findsOneWidget);
       expect(find.text('Owing 1'), findsOneWidget);
+      // one bar per wing, with its paid count; never a flat number or tile
+      expect(find.byKey(const Key('wing-bar-A Wing')), findsOneWidget);
+      expect(find.byKey(const Key('wing-bar-B Wing')), findsOneWidget);
+      expect(find.text('2 of 3 paid'), findsOneWidget);
+      expect(find.text('0 of 2 paid'), findsOneWidget);
+      for (final id in ['f1', 'f2', 'f3', 'f4', 'f5']) {
+        expect(find.byKey(Key('map-flat-$id')), findsNothing, reason: id);
+      }
+      for (final n in ['101', '102', '103', '201', '202']) {
+        expect(find.text(n), findsNothing, reason: 'flat $n must not be listed');
+      }
     });
   }
 
@@ -93,28 +98,5 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byKey(const Key('ring-percent')), findsNothing);
     expect(find.text('Maintenance collection'), findsOneWidget);
-  });
-
-  testWidgets('a legend chip picks one status out and tapping a flat reports it', (t) async {
-    size(t, const Size(420, 800));
-    final tapped = <String>[];
-    final block = FlatMapBlock.fromJson(_json()['map'] as Map<String, dynamic>);
-    await t.pumpWidget(MaterialApp(
-      theme: AppTheme.lightTheme,
-      home: Scaffold(body: SingleChildScrollView(child: SocietyMap(map: block, onTapFlat: (f) => tapped.add(f.id)))),
-    ));
-    await t.pumpAndSettle();
-    double opacityOf(String id) =>
-        t.widget<Opacity>(find.descendant(of: find.byKey(Key('map-flat-$id')), matching: find.byType(Opacity))).opacity;
-    expect(opacityOf('f4'), 1.0);
-    await t.tap(find.byKey(const Key('map-legend-paid')));
-    await t.pumpAndSettle();
-    expect(opacityOf('f1'), 1.0);                       // the paid flats stay
-    expect(opacityOf('f4'), lessThan(0.5));             // the others fade
-    await t.tap(find.byKey(const Key('map-legend-paid')));
-    await t.pumpAndSettle();
-    expect(opacityOf('f4'), 1.0);                       // tapping it again shows everyone
-    await t.tap(find.byKey(const Key('map-flat-f3')));
-    expect(tapped, ['f3']);
   });
 }
