@@ -100,7 +100,7 @@ def test_duplicate_allocation_rejected(client, db):
     payload = {
         "society_id":      str(society.id),
         "slot_id":         slot_id,
-        "allocation_type": "resident",
+        "allocation_type": "staff",          # a resident / tenant slot must name its flat (see the no-vehicle tests below)
         "start_date":      str(date.today()),
     }
     r1 = client.post("/api/v1/parking/allocations", json=payload,
@@ -189,3 +189,52 @@ def test_allocation_out_reports_a_two_wheelers_type(client, db):
     listed = client.get(f"/api/v1/parking/allocations/society/{society.id}", headers=admin["headers"])
     assert listed.status_code == 200, listed.text
     assert [a["vehicle_type"] for a in listed.json()] == ["scooter"]
+
+
+def _flat_rig(client, db, tag):
+    from tests.conftest import make_wing, make_flat
+    admin = make_user(db, f"adm-{tag}@park.com", role="Society Admin")
+    society = make_society(db, f"Parking Society {tag}")
+    wing = make_wing(db, society.id, "A")
+    flat = make_flat(db, wing.id, "101")
+    db.commit()
+    zone_id = _create_zone(client, admin["headers"], society.id, "Tower").json()["id"]
+    slot_id = _create_slot(client, admin["headers"], society.id, zone_id, "T-1").json()["id"]
+    return admin["headers"], society, flat, slot_id
+
+
+def test_parking_can_be_allotted_to_a_flat_that_has_no_vehicle(client, db):
+    """An owner without a vehicle is still allotted the slot (and pays the four-wheeler charge): a vehicle is not
+    required, the flat is."""
+    from datetime import date
+    h, society, flat, slot_id = _flat_rig(client, db, "nv1")
+    r = client.post("/api/v1/parking/allocations", headers=h, json={
+        "society_id": str(society.id), "slot_id": slot_id, "flat_id": str(flat.id),
+        "allocation_type": "resident", "start_date": str(date.today())})
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body["flat_id"] == str(flat.id) and body["vehicle_id"] is None and body["vehicle_number"] is None
+
+
+def test_a_resident_slot_with_neither_flat_nor_vehicle_is_refused(client, db):
+    from datetime import date
+    h, society, _flat, slot_id = _flat_rig(client, db, "nv2")
+    r = client.post("/api/v1/parking/allocations", headers=h, json={
+        "society_id": str(society.id), "slot_id": slot_id, "allocation_type": "resident",
+        "start_date": str(date.today())})
+    assert r.status_code == 422 and "flat" in r.json()["detail"].lower()
+
+
+def test_a_vehicle_allotment_takes_the_flat_from_the_vehicle(client, db):
+    """So the slot is billed to the vehicle's flat even when the form sent only the vehicle."""
+    from datetime import date
+    from app.models.vehicle import Vehicle, VehicleType
+    h, society, flat, slot_id = _flat_rig(client, db, "nv3")
+    v = Vehicle(society_id=society.id, flat_id=flat.id, vehicle_number="MH12NV3", vehicle_type=VehicleType.CAR)
+    db.add(v)
+    db.commit()
+    r = client.post("/api/v1/parking/allocations", headers=h, json={
+        "society_id": str(society.id), "slot_id": slot_id, "vehicle_id": str(v.id), "allocation_type": "resident",
+        "start_date": str(date.today())})
+    assert r.status_code == 201, r.text
+    assert r.json()["flat_id"] == str(flat.id)

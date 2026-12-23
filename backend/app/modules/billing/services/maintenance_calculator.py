@@ -464,7 +464,7 @@ class MaintenanceCalculator:
             ParkingAllocation.is_active == True,
             ParkingAllocation.start_date <= today,
             or_(ParkingAllocation.end_date.is_(None), ParkingAllocation.end_date >= today),
-        ).all()
+        ).order_by(ParkingAllocation.start_date, ParkingAllocation.created_at, ParkingAllocation.id).all()
         by_flat: Dict[UUID, List[Tuple[Optional[int], bool]]] = defaultdict(list)
         for a in rows:
             vtype = getattr(a.vehicle.vehicle_type, "value", a.vehicle.vehicle_type) if a.vehicle else None
@@ -660,9 +660,17 @@ class MaintenanceCalculator:
             if description.endswith("two-wheelers"):
                 bikes = [x for x in slots if x[1]]
                 if bikes:
-                    return f"{len(bikes)} bike slot{'s' if len(bikes) != 1 else ''} at {_rs(tw_rate)} (or the slot's own charge) × {mo}"
+                    extra = " (one bike is charged per flat)" if len(bikes) > 1 else ""
+                    return f"1 bike slot at {_rs(tw_rate)} (or the slot's own charge){extra} × {mo}"
                 return f"Bike {_rs(tw_rate)} per month, once per flat (one bike allowed) × {mo}"
-            cars = [x for x in slots if not (x[1] and charge.two_wheeler_rate is not None)]
+            seen_bike, cars = False, []
+            for x in slots:                                   # the same slots _parking_split bills: one bike per flat
+                if x[1]:
+                    if seen_bike:
+                        continue
+                    seen_bike = True
+                if not (x[1] and charge.two_wheeler_rate is not None):
+                    cars.append(x)
             return (f"{len(cars)} slot{'s' if len(cars) != 1 else ''} at {_rs(rate)} per month "
                     f"(a zone rate or the slot's own charge replaces it) × {mo}")
         return ""
@@ -692,12 +700,19 @@ class MaintenanceCalculator:
 
     def _parking_split(self, charge: MaintenanceChargeConfig, flat: Flat) -> Tuple[Decimal, Decimal]:
         """A flat's parking per month, as (cars, two-wheelers). A slot's own charge wins; otherwise a two-wheeler
-        pays the head's two-wheeler rate when it has one, and every other slot the head's rate. A flat with a registered
+        pays the head's two-wheeler rate when it has one, and every other slot the head's rate. Only ONE bike is charged
+        per flat (the first one allotted), however many bike slots or registered bikes it has. A slot with no vehicle on
+        it is a four-wheeler's: the owner pays the car rate whether or not they own a car. A flat with a registered
         two-wheeler but none on an allotted slot pays the two-wheeler rate once."""
         rate = self._auto_rate.get(charge.id, charge.default_amount or ZERO)
         tw_rate = charge.two_wheeler_rate if charge.two_wheeler_rate is not None else rate
         cars = two_wheelers = ZERO
+        bike_charged = False
         for own, is_two_wheeler in self.parking.get(flat.id, []):
+            if is_two_wheeler:
+                if bike_charged:
+                    continue            # one bike per flat: a flat that holds more bike slots pays for the first only
+                bike_charged = True
             amount = Decimal(own) if own is not None else (tw_rate if is_two_wheeler else rate)
             if is_two_wheeler and charge.two_wheeler_rate is not None:
                 two_wheelers += amount

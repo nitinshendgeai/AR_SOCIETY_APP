@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.modules.parking.models.parking import (
     ParkingZone, ParkingFloor, ParkingSlot, ParkingAllocation,
     VisitorParking, ParkingViolation, ParkingAccessLog,
-    SlotStatus, AllocationStatus, VisitorParkingStatus, AccessType, AccessMethod,
+    SlotStatus, SlotType, AllocationStatus, VisitorParkingStatus, AccessType, AccessMethod,
 )
 from app.modules.parking.schemas.parking import (
     ZoneCreate, ZoneUpdate, FloorCreate, SlotCreate, SlotUpdate,
@@ -249,6 +249,13 @@ class ParkingService:
                 raise HTTPException(409, f"{vehicle.vehicle_number} already has parking "
                                          f"(slot {held.slot_number}). Release it first.")
 
+        # A vehicle is NOT required: an owner without one is still allotted the slot and pays the four-wheeler parking
+        # charge (a slot with no vehicle on it is billed as a car's). Billing goes to the flat, so the flat must be known.
+        flat_id = data.flat_id if data.flat_id is not None else (vehicle.flat_id if vehicle is not None else None)
+        if (flat_id is None and data.allocation_type in (SlotType.RESIDENT, SlotType.TENANT)
+                and data.allocated_to_user is None):
+            raise HTTPException(422, "Choose the flat this parking is for: it is billed to the flat, with or without a vehicle")
+
         # Validate slot is available
         if slot.status not in (SlotStatus.AVAILABLE,):
             raise HTTPException(409, f"Slot {slot.slot_number} is not available (status: {slot.status.value})")
@@ -258,7 +265,8 @@ class ParkingService:
         if existing:
             raise HTTPException(409, f"Slot {slot.slot_number} is already allocated")
 
-        allocation = ParkingAllocation(**{**data.model_dump(), "society_id": society_id}, allocated_by=user.id)
+        allocation = ParkingAllocation(**{**data.model_dump(), "flat_id": flat_id, "society_id": society_id},
+                                       allocated_by=user.id)
         self.db.add(allocation)
         slot.status = SlotStatus.OCCUPIED
         if vehicle is not None and not vehicle.parking_slot and data.start_date <= today:

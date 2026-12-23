@@ -51,3 +51,16 @@ them. Check the result before generating bills: cycle preview → **Tower parkin
 
 **One bike per flat.** A flat may have only one motorcycle or scooter registered; registering, editing or importing a
 second one is refused. Parking billing charges the bike rate once per flat.
+
+## Is a vehicle compulsory for parking? (no)
+A slot is allotted to a **flat**; the vehicle is optional (`vehicle_id` may be empty, and Allocate Parking → *Vehicle
+(optional)* → *No vehicle*). An owner who has no vehicle is still allotted the slot and **pays the four-wheeler parking
+charge**: billing treats a slot with no vehicle on it as a car's (the zone rate, the head's rate, or the slot's own
+charge), and the zone's shared costs (Tower AMC, meter, wallet…) per slot as for any slot. What is required is the
+**flat** the slot is billed to: a resident / tenant allotment with neither a flat nor a vehicle is refused, and an
+allotment made from a vehicle takes that vehicle's flat.
+
+## One bike is charged per flat
+Registration allows one motorcycle or scooter per flat. Billing also charges **one bike per flat**, however many bike
+slots or registered bikes the flat still has from before the rule: the first allotted bike's slot (its own charge, else
+the two-wheeler rate) is charged and the others are not. Cars, and slots with no vehicle, are charged per slot.

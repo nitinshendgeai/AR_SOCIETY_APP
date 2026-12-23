@@ -908,18 +908,28 @@ class _AllocateParkingSheetState extends ConsumerState<_AllocateParkingSheet> {
                     loading: () => const LinearProgressIndicator(),
                     error: (e, _) => Text('Could not load vehicles: $e'),
                     data: (vehicles) {
-                      if (vehicles.isEmpty) {
-                        return Text('No vehicles registered on this flat yet.',
-                            style: TextStyle(fontSize: 13, color: AppTheme.textSecondary));
-                      }
-                      return FormFieldBox(label: 'Vehicle', child: DropdownButtonFormField<VehicleModel>(
-                        value: _vehicle,
-                        decoration: const InputDecoration(),
-                        items: vehicles
-                            .map((v) => DropdownMenuItem(value: v, child: Text(v.vehicleNumber)))
-                            .toList(),
-                        onChanged: (v) => setState(() => _vehicle = v),
-                      ));
+                      // A vehicle is optional: an owner without one is still allotted the slot and pays the
+                      // four-wheeler parking charge.
+                      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        FormFieldBox(label: 'Vehicle (optional)', child: DropdownButtonFormField<VehicleModel?>(
+                          value: _vehicle,
+                          decoration: const InputDecoration(),
+                          items: [
+                            const DropdownMenuItem<VehicleModel?>(value: null, child: Text('No vehicle')),
+                            ...vehicles.map((v) => DropdownMenuItem<VehicleModel?>(value: v, child: Text(v.vehicleNumber))),
+                          ],
+                          onChanged: (v) => setState(() => _vehicle = v),
+                        )),
+                        if (_vehicle == null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            vehicles.isEmpty
+                                ? 'No vehicles registered on this flat. The slot can still be allotted: it is billed as a four-wheeler parking.'
+                                : 'With no vehicle chosen, the slot is billed to the flat as a four-wheeler parking.',
+                            style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                          ),
+                        ],
+                      ]);
                     },
                   );
                 }),
@@ -955,19 +965,19 @@ class _AllocateParkingSheetState extends ConsumerState<_AllocateParkingSheet> {
               AppPrimaryButton(
                 label: 'Allocate',
                 isLoading: actionState is ParkingActionLoading,
-                onPressed: (_flat == null || _vehicle == null || _slot == null)
+                onPressed: (_flat == null || _slot == null)
                     ? null
                     : () {
                         final now = DateTime.now();
                         final startDate =
                             '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-                        final allocationType = _vehicle!.tenantId != null ? 'tenant' : 'resident';
+                        final allocationType = _vehicle?.tenantId != null ? 'tenant' : 'resident';
                         final charge = int.tryParse(_chargeCtrl.text.trim());
                         ref.read(parkingManagementProvider.notifier).createAllocation(
                               societyId: widget.societyId,
                               slotId: _slot!.id,
                               flatId: _flat!.id,
-                              vehicleId: _vehicle!.id,
+                              vehicleId: _vehicle?.id,
                               allocationType: allocationType,
                               startDate: startDate,
                               monthlyCharge: charge,
