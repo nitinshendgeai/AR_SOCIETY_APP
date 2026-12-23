@@ -224,7 +224,7 @@ const Map<String, Map<String, String>> kTranslations = {
     'mr': 'कार्यकारी सारांश, खर्चाचा तपशील, सदनिकानुसार देखभाल आणि इतर प्राप्ती, Excel मध्ये.'},
   'Billing cycle': {'hi': 'बिलिंग चक्र', 'mr': 'बिलिंग चक्र'},
   'Current': {'hi': 'वर्तमान', 'mr': 'चालू'},
-  'Collection and the flat map follow the cycle you pick. Money, needs attention and today stay as of today.': {'hi': 'वसूली और फ्लैट मैप चुने गए चक्र के अनुसार बदलते हैं। धन, ध्यान देने योग्य और आज की जानकारी आज तक की रहती है।', 'mr': 'वसुली आणि फ्लॅट नकाशा निवडलेल्या चक्रानुसार बदलतात. पैसे, लक्ष द्यायच्या गोष्टी आणि आजची माहिती आजपर्यंतची राहते.'},
+  'Collection and the charts follow the cycle you pick. Money, needs attention and today stay as of today.': {'hi': 'वसूली और चार्ट चुने गए चक्र के अनुसार बदलते हैं। धन, ध्यान देने योग्य और आज की जानकारी आज तक की रहती है।', 'mr': 'वसुली आणि तक्ते निवडलेल्या चक्रानुसार बदलतात. पैसे, लक्ष द्यायच्या गोष्टी आणि आजची माहिती आजपर्यंतची राहते.'},
   'Duplicate': {'hi': 'डुप्लिकेट', 'mr': 'डुप्लिकेट'},
   'Possible duplicate': {'hi': 'संभावित डुप्लिकेट', 'mr': 'संभाव्य डुप्लिकेट'},
   'Marked duplicate': {'hi': 'डुप्लिकेट चिह्नित', 'mr': 'डुप्लिकेट म्हणून चिन्हांकित'},

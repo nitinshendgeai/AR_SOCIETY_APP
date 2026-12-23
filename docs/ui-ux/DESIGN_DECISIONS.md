@@ -470,3 +470,16 @@ and 6 was added (an addition, not an assertion change).
 - **Alternatives considered:** every form full screen (shipped in #424, reversed); wider panel with a full-screen button.
 - **Approved by:** user, 2026-12-20.
 - Affects: `app_sheet.dart`, `bank_reconciliation_statement_screen.dart`, `shared_widgets_translate_test.dart`.
+
+## DD-038 — Admin dashboard: charts only, no flat map (APPROVED 2026-12-23)
+
+- **What:** the per-flat map on the Admin and Committee overview (a tile for every flat, wing by wing) is removed. The
+  "Maintenance collection" card keeps the collection ring and trend, and the map's place now holds a status donut with
+  a legend of counts and one stacked bar per wing (paid / part paid / owing / not issued / no bill). No flat number is
+  shown or tappable on the dashboard; flat-level bills stay in Maintenance Billing.
+- **Why:** the user asked that the dashboard report show only charts or diagrams, not flats.
+- **Alternatives considered:** keeping the map behind a "Show flats" toggle (the user chose to remove it).
+- **Approved by:** user, 2026-12-23 ("remove the map", to the written proposal).
+- Access, routes and the API are unchanged (the server still sends the per-flat list; the app no longer draws it).
+  Existing tokens and status colours only; no new breakpoint. Affects: `society_map.dart` (`CollectionBreakdown`
+  replaces `SocietyMap`), `admin_overview.dart`, `translations.dart`, `society_map_test.dart`.

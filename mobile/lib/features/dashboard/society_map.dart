@@ -131,128 +131,141 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) => old.fraction != fraction || old.color != color || old.track != track;
 }
 
-// ── The map ──────────────────────────────────────────────────────────────────
+// ── The breakdown: status donut and one bar per wing (no flat is named) ─────
 
-/// Every flat of the society, wing by wing, as a small tile coloured by how its bill stands. The legend counts each
-/// status and, tapped, picks that status out (the others fade). [onTapFlat] decides what a tap does.
-class SocietyMap extends StatefulWidget {
+/// How the cycle's bills stand, as charts only: a donut of the statuses with a legend of counts, and one stacked bar
+/// per wing. No flat is listed or tappable here; flat-level detail lives in Maintenance Billing.
+class CollectionBreakdown extends StatelessWidget {
   final FlatMapBlock map;
-  final void Function(MapFlat flat) onTapFlat;
-  const SocietyMap({super.key, required this.map, required this.onTapFlat});
+  const CollectionBreakdown({super.key, required this.map});
 
-  @override
-  State<SocietyMap> createState() => _SocietyMapState();
-}
-
-class _SocietyMapState extends State<SocietyMap> {
-  String? _picked; // a status, or null for all
+  static Map<String, int> _wingCounts(MapWing w) {
+    final c = <String, int>{};
+    for (final f in w.flats) {
+      c[f.status] = (c[f.status] ?? 0) + 1;
+    }
+    return c;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final m = widget.map;
+    final total = _statusOrder.fold<int>(0, (n, s) => n + (map.counts[s] ?? 0));
+    final paid = map.counts['paid'] ?? 0;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final s in _statusOrder)
-          if ((m.counts[s] ?? 0) > 0)
-            _LegendChip(
-              key: Key('map-legend-$s'),
-              status: s,
-              count: m.counts[s]!,
-              selected: _picked == s,
-              onTap: () => setState(() => _picked = _picked == s ? null : s),
-            ),
+      Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+        _StatusDonut(key: const Key('status-donut'), counts: map.counts, total: total, paid: paid),
+        const SizedBox(width: 18),
+        Expanded(
+          child: Wrap(spacing: 14, runSpacing: 8, children: [
+            for (final s in _statusOrder)
+              if ((map.counts[s] ?? 0) > 0)
+                Row(key: Key('legend-$s'), mainAxisSize: MainAxisSize.min, children: [
+                  Container(width: 10, height: 10, decoration: BoxDecoration(color: statusColor(s), borderRadius: BorderRadius.circular(3))),
+                  const SizedBox(width: 6),
+                  Text('${_statusLabel[s]} ${map.counts[s]}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                ]),
+          ]),
+        ),
       ]),
-      const SizedBox(height: 14),
-      for (final w in m.wings) ...[
-        Row(children: [
-          Text(w.name.isEmpty ? 'Flats' : w.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-          const SizedBox(width: 8),
-          Text('${w.flats.where((f) => f.status == 'paid').length} of ${w.flats.length} paid',
-              style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
-        ]),
-        const SizedBox(height: 6),
-        Wrap(spacing: 5, runSpacing: 5, children: [
-          for (final f in w.flats)
-            _FlatTile(
-              key: Key('map-flat-${f.id}'),
-              flat: f,
-              wing: w.name,
-              faded: _picked != null && f.status != _picked,
-              onTap: () => widget.onTapFlat(f),
-            ),
-        ]),
-        const SizedBox(height: 14),
+      const SizedBox(height: 18),
+      for (final w in map.wings) ...[
+        _WingBar(key: Key('wing-bar-${w.name}'), wing: w, counts: _wingCounts(w)),
+        const SizedBox(height: 12),
       ],
     ]);
   }
 }
 
-class _LegendChip extends StatelessWidget {
-  final String status;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
-  const _LegendChip({super.key, required this.status, required this.count, required this.selected, required this.onTap});
+class _StatusDonut extends StatelessWidget {
+  final Map<String, int> counts;
+  final int total, paid;
+  const _StatusDonut({super.key, required this.counts, required this.total, required this.paid});
 
   @override
   Widget build(BuildContext context) {
-    final c = statusColor(status);
-    return InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: selected ? c.withOpacity(0.18) : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: selected ? c : AppTheme.border),
+    return Semantics(
+      label: '$paid of $total bills paid',
+      child: SizedBox(
+        width: 116,
+        height: 116,
+        child: CustomPaint(
+          painter: _DonutPainter(
+            slices: [for (final s in _statusOrder) if ((counts[s] ?? 0) > 0) (statusColor(s), counts[s]!)],
+            track: AppTheme.border,
+          ),
+          child: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('$paid', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppTheme.textPrimary)),
+              Text('of $total paid', style: TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+            ]),
+          ),
         ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Container(width: 9, height: 9, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(3))),
-          const SizedBox(width: 6),
-          Text('${_statusLabel[status]} $count', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-        ]),
       ),
     );
   }
 }
 
-class _FlatTile extends StatelessWidget {
-  final MapFlat flat;
-  final String wing;
-  final bool faded;
-  final VoidCallback onTap;
-  const _FlatTile({super.key, required this.flat, required this.wing, required this.faded, required this.onTap});
+class _DonutPainter extends CustomPainter {
+  final List<(Color, int)> slices;
+  final Color track;
+  const _DonutPainter({required this.slices, required this.track});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.width * 0.14;
+    final rect = Rect.fromLTWH(stroke / 2, stroke / 2, size.width - stroke, size.height - stroke);
+    final base = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..color = track;
+    canvas.drawArc(rect, 0, math.pi * 2, false, base);
+    final total = slices.fold<int>(0, (n, e) => n + e.$2);
+    if (total == 0) return;
+    var start = -math.pi / 2;
+    for (final (color, n) in slices) {
+      final sweep = math.pi * 2 * n / total;
+      final gap = slices.length > 1 ? 0.03 : 0.0;
+      canvas.drawArc(
+          rect, start, math.max(sweep - gap, 0.001), false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = stroke
+            ..color = color);
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DonutPainter old) => old.slices != slices || old.track != track;
+}
+
+/// One wing as a single stacked bar, the width of each segment proportional to its flats' bill status.
+class _WingBar extends StatelessWidget {
+  final MapWing wing;
+  final Map<String, int> counts;
+  const _WingBar({super.key, required this.wing, required this.counts});
 
   @override
   Widget build(BuildContext context) {
-    final c = statusColor(flat.status);
-    final none = flat.status == 'none';
-    final hint = '${wing.isEmpty ? '' : '$wing / '}${flat.number} · ${_statusLabel[flat.status]}'
-        '${flat.outstanding == null ? '' : ' · owes ₹${flat.outstanding}'}';
-    return Tooltip(
-      message: hint,
-      child: Opacity(
-        opacity: faded ? 0.18 : 1,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(6),
-          onTap: onTap,
-          child: Container(
-            width: 38,
-            height: 28,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: none ? Colors.transparent : c.withOpacity(flat.status == 'paid' ? 0.2 : 0.28),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: none ? AppTheme.border : c.withOpacity(0.8)),
-            ),
-            child: Text(flat.number,
-                maxLines: 1,
-                overflow: TextOverflow.clip,
-                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: none ? AppTheme.textSecondary : c)),
-          ),
+    final paid = counts['paid'] ?? 0;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(children: [
+        Text(wing.name.isEmpty ? 'Society' : wing.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+        const SizedBox(width: 8),
+        Text('$paid of ${wing.flats.length} paid', style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
+      ]),
+      const SizedBox(height: 6),
+      ClipRRect(
+        borderRadius: BorderRadius.circular(5),
+        child: SizedBox(
+          height: 12,
+          child: Row(children: [
+            for (final s in _statusOrder)
+              if ((counts[s] ?? 0) > 0)
+                Expanded(flex: counts[s]!, child: Tooltip(message: '${_statusLabel[s]} ${counts[s]}', child: ColoredBox(color: statusColor(s)))),
+          ]),
         ),
       ),
-    );
+    ]);
   }
 }
