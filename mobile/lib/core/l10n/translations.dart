@@ -222,6 +222,12 @@ const Map<String, Map<String, String>> kTranslations = {
   'Executive summary, expense details, maintenance by flat and other receipts, as Excel.': {
     'hi': 'कार्यकारी सारांश, खर्च का विवरण, फ़्लैट-वार मेंटेनेंस और अन्य प्राप्तियाँ, Excel में।',
     'mr': 'कार्यकारी सारांश, खर्चाचा तपशील, सदनिकानुसार देखभाल आणि इतर प्राप्ती, Excel मध्ये.'},
+  // Admin dashboard, cycle with nothing billed (drafts: need native-speaker review)
+  'Bills not issued yet': {'hi': 'बिल अभी जारी नहीं हुए', 'mr': 'बिले अजून जारी केलेली नाहीत'},
+  'Bills not generated yet': {'hi': 'बिल अभी तैयार नहीं हुए', 'mr': 'बिले अजून तयार केलेली नाहीत'},
+  'Issue the bills to see what has been collected.': {'hi': 'वसूली देखने के लिए बिल जारी करें।', 'mr': 'वसुली पाहण्यासाठी बिले जारी करा.'},
+  'Generate the bills for this cycle to see what has been collected.': {'hi': 'वसूली देखने के लिए इस चक्र के बिल तैयार करें।', 'mr': 'वसुली पाहण्यासाठी या चक्राची बिले तयार करा.'},
+  'Open billing': {'hi': 'बिलिंग खोलें', 'mr': 'बिलिंग उघडा'},
   'Billing cycle': {'hi': 'बिलिंग चक्र', 'mr': 'बिलिंग चक्र'},
   'Current': {'hi': 'वर्तमान', 'mr': 'चालू'},
   'Collection and the charts follow the cycle you pick. Money, needs attention and today stay as of today.': {'hi': 'वसूली और चार्ट चुने गए चक्र के अनुसार बदलते हैं। धन, ध्यान देने योग्य और आज की जानकारी आज तक की रहती है।', 'mr': 'वसुली आणि तक्ते निवडलेल्या चक्रानुसार बदलतात. पैसे, लक्ष द्यायच्या गोष्टी आणि आजची माहिती आजपर्यंतची राहते.'},

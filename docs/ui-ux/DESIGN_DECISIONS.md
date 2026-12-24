@@ -497,3 +497,14 @@ and 6 was added (an addition, not an assertion change).
   database the saving is larger, as the rows read fall from thousands to a few.
 - **Approved by:** user, 2026-12-24.
 - Affects: `society_map.dart`, `dashboard_service.py`, `defaulters.py` (`light`), `test_flat_map.py`, `society_map_test.dart`.
+
+## DD-040 — Admin and committee overview on a computer (APPROVED 2026-12-24; implemented)
+
+- Decision: on desktop the greeting banner becomes a "society · date" line under the title; the money cards come first;
+  Collection and Needs attention share a row (3:2); the trend and status charts sit beside the ring. On every width a
+  cycle with no issued bill shows "Bills not generated/issued yet" instead of zero charts, and cycle names ending in
+  "Maintenance" get the short "Sep 26" chart label. Phone order and greeting are unchanged.
+- Why: on a live computer screen December showed 0% and ₹0, chart labels were cut off, most of the collection card
+  was empty and the money figures were below the fold.
+- Approved by: the user ("Approve all six changes"). A scoped slice of Phase 5; the rest of Phase 5 has not started.
+- Affects: `admin_overview.dart`, `role_dashboards.dart`, `translations.dart` (Hindi/Marathi drafts).
