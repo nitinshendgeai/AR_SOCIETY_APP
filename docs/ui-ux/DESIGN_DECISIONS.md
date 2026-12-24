@@ -483,3 +483,17 @@ and 6 was added (an addition, not an assertion change).
 - Access, routes and the API are unchanged (the server still sends the per-flat list; the app no longer draws it).
   Existing tokens and status colours only; no new breakpoint. Affects: `society_map.dart` (`CollectionBreakdown`
   replaces `SocietyMap`), `admin_overview.dart`, `translations.dart`, `society_map_test.dart`.
+
+## DD-039 — Admin dashboard: no wing-wise bars either; faster overview (APPROVED 2026-12-24)
+
+- **What:** the per-wing bars added by DD-038 are removed too. The collection card keeps the ring, the trend bars and the
+  status donut with its legend of counts. No flat or wing is shown on the dashboard.
+- **Why:** the user asked ("Do not show the wing wise dashboard also. Remove it") and found the dashboard slow to load.
+- **Speed (server):** the overview no longer builds every bill of the last six cycles as objects to add up four totals
+  (one grouped query now), no longer builds a per-flat list for the map (counts only; the per-flat and per-wing lists
+  are no longer sent), counts occupancy in the database, and the defaulters figure no longer reads every receipt,
+  reminder and resident of the society. Same figures. On a test society of 330 flats and 8 cycles the collection block
+  went from about 0.6 to 0.01 s and the whole call from about 0.26 to 0.10 s on a local database; against a remote
+  database the saving is larger, as the rows read fall from thousands to a few.
+- **Approved by:** user, 2026-12-24.
+- Affects: `society_map.dart`, `dashboard_service.py`, `defaulters.py` (`light`), `test_flat_map.py`, `society_map_test.dart`.

@@ -109,12 +109,16 @@ class MemberDues:
         self.db = db
 
     def flats(self, society_id: UUID, as_of: Optional[date] = None,
-              flat_ids: Optional[Iterable[UUID]] = None) -> List[FlatDues]:
-        """Every flat with dues outstanding, oldest dues first within a flat."""
+              flat_ids: Optional[Iterable[UUID]] = None, light: bool = False) -> List[FlatDues]:
+        """Every flat with dues outstanding, oldest dues first within a flat.
+
+        `light`: only what the totals need (each flat's unpaid bills and advance). The residents, the last payment
+        and the last reminder of every flat are left out, so a count or a total (the dashboard's) does not read every
+        receipt the society has ever had."""
         as_of = as_of or date.today()
         q = (self.db.query(Flat).join(Wing, Wing.id == Flat.wing_id)
-             .filter(Wing.society_id == society_id, Flat.is_active == True)  # noqa: E712
-             .options(joinedload(Flat.wing), selectinload(Flat.residents)))
+             .filter(Wing.society_id == society_id, Flat.is_active == True))  # noqa: E712
+        q = q.options(joinedload(Flat.wing)) if light else q.options(joinedload(Flat.wing), selectinload(Flat.residents))
         if flat_ids is not None:
             q = q.filter(Flat.id.in_(list(flat_ids)))
         flats = {f.id: FlatDues(f) for f in q.all()}
@@ -122,7 +126,7 @@ class MemberDues:
             return []
 
         bills = (self.db.query(MaintenanceBill)
-                 .options(joinedload(MaintenanceBill.cycle))
+                 .options(*([] if light else [joinedload(MaintenanceBill.cycle)]))
                  .filter(MaintenanceBill.society_id == society_id, MaintenanceBill.is_active == True,  # noqa: E712
                          MaintenanceBill.bill_status.in_(UNPAID_STATUSES), MaintenanceBill.outstanding > 0,
                          MaintenanceBill.flat_id.in_(list(flats)))
@@ -145,8 +149,9 @@ class MemberDues:
                 flats[b.flat_id].bills.append(UnpaidBill(
                     b, remaining, max(0, (as_of - b.due_date).days), _bucket(b.due_date, as_of)))
 
-        self._last_payments(society_id, flats)
-        self._last_reminders(flats)
+        if not light:
+            self._last_payments(society_id, flats)
+            self._last_reminders(flats)
         return [fd for fd in flats.values() if fd.bills]
 
     def _last_payments(self, society_id: UUID, flats: Dict[UUID, FlatDues]) -> None:

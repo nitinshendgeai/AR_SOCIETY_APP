@@ -6,44 +6,16 @@ import 'package:ar_society_app/core/theme/app_theme.dart';
 
 // ── Data ─────────────────────────────────────────────────────────────────────
 
-/// One flat on the dashboard's map: how its bill in the latest cycle stands.
-/// [status]: paid | partial | unpaid | not_issued | none.
-class MapFlat {
-  final String id, number, status;
-  final String? billId, outstanding;
-  const MapFlat({required this.id, required this.number, required this.status, this.billId, this.outstanding});
-
-  factory MapFlat.fromJson(Map<String, dynamic> j) => MapFlat(
-        id: j['id'] as String,
-        number: '${j['number'] ?? ''}',
-        status: j['status'] as String? ?? 'none',
-        billId: j['bill_id'] as String?,
-        outstanding: j['outstanding'] as String?,
-      );
-}
-
-class MapWing {
-  final String name;
-  final List<MapFlat> flats;
-  const MapWing(this.name, this.flats);
-}
-
+/// How the selected cycle's bills stand, as counts per status: paid | partial | unpaid | not_issued | none (no bill).
+/// Counts only: no flat or wing is listed on the dashboard.
 class FlatMapBlock {
   final String cycleName;
   final Map<String, int> counts;
-  final List<MapWing> wings;
-  const FlatMapBlock({required this.cycleName, required this.counts, required this.wings});
+  const FlatMapBlock({required this.cycleName, required this.counts});
 
   factory FlatMapBlock.fromJson(Map<String, dynamic> j) => FlatMapBlock(
         cycleName: j['cycle_name'] as String? ?? '',
         counts: {for (final e in (j['counts'] as Map? ?? const {}).entries) '${e.key}': (e.value as num).toInt()},
-        wings: [
-          for (final w in (j['wings'] as List? ?? const []))
-            MapWing(
-              (w as Map)['name'] as String? ?? '',
-              [for (final f in (w['flats'] as List? ?? const [])) MapFlat.fromJson(f as Map<String, dynamic>)],
-            )
-        ],
       );
 }
 
@@ -131,47 +103,32 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) => old.fraction != fraction || old.color != color || old.track != track;
 }
 
-// ── The breakdown: status donut and one bar per wing (no flat is named) ─────
+// ── The breakdown: a status donut with counts (no flat or wing is named) ────
 
-/// How the cycle's bills stand, as charts only: a donut of the statuses with a legend of counts, and one stacked bar
-/// per wing. No flat is listed or tappable here; flat-level detail lives in Maintenance Billing.
+/// How the cycle's bills stand, as a chart only: a donut of the statuses with a legend of counts. No flat is listed or
+/// tappable here; flat-level detail lives in Maintenance Billing.
 class CollectionBreakdown extends StatelessWidget {
   final FlatMapBlock map;
   const CollectionBreakdown({super.key, required this.map});
-
-  static Map<String, int> _wingCounts(MapWing w) {
-    final c = <String, int>{};
-    for (final f in w.flats) {
-      c[f.status] = (c[f.status] ?? 0) + 1;
-    }
-    return c;
-  }
 
   @override
   Widget build(BuildContext context) {
     final total = _statusOrder.fold<int>(0, (n, s) => n + (map.counts[s] ?? 0));
     final paid = map.counts['paid'] ?? 0;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-        _StatusDonut(key: const Key('status-donut'), counts: map.counts, total: total, paid: paid),
-        const SizedBox(width: 18),
-        Expanded(
-          child: Wrap(spacing: 14, runSpacing: 8, children: [
-            for (final s in _statusOrder)
-              if ((map.counts[s] ?? 0) > 0)
-                Row(key: Key('legend-$s'), mainAxisSize: MainAxisSize.min, children: [
-                  Container(width: 10, height: 10, decoration: BoxDecoration(color: statusColor(s), borderRadius: BorderRadius.circular(3))),
-                  const SizedBox(width: 6),
-                  Text('${_statusLabel[s]} ${map.counts[s]}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-                ]),
-          ]),
-        ),
-      ]),
-      const SizedBox(height: 18),
-      for (final w in map.wings) ...[
-        _WingBar(key: Key('wing-bar-${w.name}'), wing: w, counts: _wingCounts(w)),
-        const SizedBox(height: 12),
-      ],
+    return Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+      _StatusDonut(key: const Key('status-donut'), counts: map.counts, total: total, paid: paid),
+      const SizedBox(width: 18),
+      Expanded(
+        child: Wrap(spacing: 14, runSpacing: 8, children: [
+          for (final s in _statusOrder)
+            if ((map.counts[s] ?? 0) > 0)
+              Row(key: Key('legend-$s'), mainAxisSize: MainAxisSize.min, children: [
+                Container(width: 10, height: 10, decoration: BoxDecoration(color: statusColor(s), borderRadius: BorderRadius.circular(3))),
+                const SizedBox(width: 6),
+                Text('${_statusLabel[s]} ${map.counts[s]}', style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+              ]),
+        ]),
+      ),
     ]);
   }
 }
@@ -237,35 +194,4 @@ class _DonutPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DonutPainter old) => old.slices != slices || old.track != track;
-}
-
-/// One wing as a single stacked bar, the width of each segment proportional to its flats' bill status.
-class _WingBar extends StatelessWidget {
-  final MapWing wing;
-  final Map<String, int> counts;
-  const _WingBar({super.key, required this.wing, required this.counts});
-
-  @override
-  Widget build(BuildContext context) {
-    final paid = counts['paid'] ?? 0;
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Row(children: [
-        Text(wing.name.isEmpty ? 'Society' : wing.name, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-        const SizedBox(width: 8),
-        Text('$paid of ${wing.flats.length} paid', style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
-      ]),
-      const SizedBox(height: 6),
-      ClipRRect(
-        borderRadius: BorderRadius.circular(5),
-        child: SizedBox(
-          height: 12,
-          child: Row(children: [
-            for (final s in _statusOrder)
-              if ((counts[s] ?? 0) > 0)
-                Expanded(flex: counts[s]!, child: Tooltip(message: '${_statusLabel[s]} ${counts[s]}', child: ColoredBox(color: statusColor(s)))),
-          ]),
-        ),
-      ),
-    ]);
-  }
 }

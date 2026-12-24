@@ -4,9 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/dashboard/admin_overview.dart';
 
-Map<String, dynamic> _flat(String id, String number, String status, {String? bill, String? owes}) =>
-    {'id': id, 'number': number, 'status': status, 'bill_id': bill, 'outstanding': owes};
-
 Map<String, dynamic> _json({bool withMap = true}) => {
       'as_of': '2026-10-09',
       'collection': {
@@ -21,20 +18,6 @@ Map<String, dynamic> _json({bool withMap = true}) => {
         'map': {
           'cycle_name': 'September 2026',
           'counts': {'paid': 2, 'partial': 1, 'unpaid': 1, 'not_issued': 0, 'none': 1},
-          'wings': [
-            {
-              'name': 'A Wing',
-              'flats': [
-                _flat('f1', '101', 'paid', bill: 'b1'),
-                _flat('f2', '102', 'paid', bill: 'b2'),
-                _flat('f3', '103', 'partial', bill: 'b3', owes: '1500.00'),
-              ],
-            },
-            {
-              'name': 'B Wing',
-              'flats': [_flat('f4', '201', 'unpaid', bill: 'b4', owes: '3400.00'), _flat('f5', '202', 'none')],
-            },
-          ],
         },
       'money': {
         'cash': '1000', 'bank': '5000', 'members_dues': '200', 'creditors': '0',
@@ -69,7 +52,7 @@ void main() {
   }
 
   for (final (name, s) in [('phone', const Size(420, 3200)), ('desktop', const Size(1400, 2400))]) {
-    testWidgets('the ring and the charts are shown on a $name, and no flat is listed', (t) async {
+    testWidgets('the ring and the status donut are shown on a $name, and no flat or wing is listed', (t) async {
       size(t, s);
       await t.pumpWidget(_wrap());
       await t.pumpAndSettle();
@@ -78,11 +61,8 @@ void main() {
       expect(find.byKey(const Key('status-donut')), findsOneWidget);
       expect(find.text('Paid 2'), findsOneWidget);
       expect(find.text('Owing 1'), findsOneWidget);
-      // one bar per wing, with its paid count; never a flat number or tile
-      expect(find.byKey(const Key('wing-bar-A Wing')), findsOneWidget);
-      expect(find.byKey(const Key('wing-bar-B Wing')), findsOneWidget);
-      expect(find.text('2 of 3 paid'), findsOneWidget);
-      expect(find.text('0 of 2 paid'), findsOneWidget);
+      // counts only: no wing bar, no flat key, no flat number
+      expect(find.textContaining('Wing'), findsNothing);
       for (final id in ['f1', 'f2', 'f3', 'f4', 'f5']) {
         expect(find.byKey(Key('map-flat-$id')), findsNothing, reason: id);
       }

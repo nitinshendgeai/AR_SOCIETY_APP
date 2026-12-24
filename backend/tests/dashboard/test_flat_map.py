@@ -1,4 +1,5 @@
-"""The dashboard's map of the society: every flat, wing by wing, with how its bill in the latest cycle stands."""
+"""The dashboard's bill status counts: how many flats paid, part paid, owe, were not yet issued or have no bill in the
+selected cycle. Counts only: no flat or wing is listed."""
 from tests.billing.test_advance_import import _post, _row
 from tests.billing.test_maintenance_billing import _charge, _cycle, _rig
 from tests.conftest import make_flat, make_user
@@ -21,7 +22,7 @@ def _map(client, admin, society):
     return body["map"]
 
 
-def test_each_flat_shows_how_its_bill_stands_and_opens_it(client, db):
+def test_the_counts_show_how_the_bills_stand_and_no_flat_is_listed(client, db):
     society, flat1, flat2, manager, *_ = _rig(db, "fm1")
     from app.models.wing import Wing
     wing2 = Wing(society_id=society.id, name="Tower B", code="B")
@@ -39,13 +40,8 @@ def test_each_flat_shows_how_its_bill_stands_and_opens_it(client, db):
 
     m = _map(client, admin, society)
     assert m["cycle_name"] == "September 2026"
-    assert [w["name"] for w in m["wings"]] == ["Tower A", "Tower B"]
-    by_number = {f["number"]: f for w in m["wings"] for f in w["flats"]}
-    assert by_number["101"]["status"] == "paid" and by_number["101"]["outstanding"] is None
-    assert by_number["102"]["status"] == "partial" and by_number["102"]["outstanding"] == "1500.00"
-    assert by_number["201"]["status"] == "unpaid" and by_number["201"]["outstanding"] == "2500.00"
-    assert all(f["bill_id"] for f in by_number.values())          # tapping any of them opens its bill
     assert m["counts"] == {"paid": 1, "partial": 1, "unpaid": 1, "not_issued": 0, "none": 0}
+    assert "wings" not in m and "flats" not in m                  # nothing per flat is sent
 
 
 def test_a_flat_is_judged_on_the_selected_cycles_own_bill(client, db):
@@ -75,21 +71,21 @@ def test_a_flat_is_judged_on_the_selected_cycles_own_bill(client, db):
         b.outstanding, b.paid_amount = Decimal("0.00"), b.total_amount
     db.commit()
 
-    def flats(cycle_id=None):
+    def counts(cycle_id=None):
         url = f"/api/v1/dashboard/society/{society.id}" + (f"?cycle_id={cycle_id}" if cycle_id else "")
         body = client.get(url, headers=admin["headers"]).json()
         assert "map" not in body["errors"]
-        return body, {f["number"]: f for w in body["map"]["wings"] for f in w["flats"]}
+        return body, body["map"]["counts"]
 
-    body, by_number = flats()                                     # the current cycle: its own bill only
+    body, c = counts()                                            # the current cycle: its own bill only
     assert body["map"]["cycle_name"] == "September 2026" and body["selected_cycle_id"] == second
-    assert by_number["101"]["status"] == "paid" and by_number["101"]["outstanding"] is None
-    assert by_number["102"]["status"] == "paid"                   # the August arrears do not paint September
-    body, by_number = flats(first)                                # pick August: 102 is shown as owing there
+    assert c == {"paid": 2, "partial": 0, "unpaid": 0, "not_issued": 0, "none": 0}   # August arrears do not count here
+    body, c = counts(first)                                       # pick August: flat 102 still owes there
     assert body["map"]["cycle_name"] == "August 2026" and body["selected_cycle_id"] == first
-    assert by_number["101"]["status"] == "paid"
-    assert by_number["102"]["status"] == "unpaid" and by_number["102"]["outstanding"] == "2500.00"
+    assert c == {"paid": 1, "partial": 0, "unpaid": 1, "not_issued": 0, "none": 0}
     assert body["collection"]["cycle_name"] == "August 2026"
+    assert body["collection"]["bills"] == 2 and body["collection"]["paid_bills"] == 1
+    assert body["collection"]["outstanding"] == "2500.00" and body["collection"]["billed"] == "5000.00"
     assert [c["id"] for c in body["cycles"]] == [second, first]    # newest first
     assert [c["is_current"] for c in body["cycles"]] == [True, False]
 
