@@ -222,6 +222,14 @@ const Map<String, Map<String, String>> kTranslations = {
   'Executive summary, expense details, maintenance by flat and other receipts, as Excel.': {
     'hi': 'कार्यकारी सारांश, खर्च का विवरण, फ़्लैट-वार मेंटेनेंस और अन्य प्राप्तियाँ, Excel में।',
     'mr': 'कार्यकारी सारांश, खर्चाचा तपशील, सदनिकानुसार देखभाल आणि इतर प्राप्ती, Excel मध्ये.'},
+  // Admin overview on a computer (drafts: need native-speaker review)
+  'Billed': {'hi': 'बिल की राशि', 'mr': 'बिल रक्कम'},
+  'Outstanding': {'hi': 'बकाया', 'mr': 'थकबाकी'},
+  'Bills paid': {'hi': 'भुगतान हुए बिल', 'mr': 'भरलेली बिले'},
+  'Overdue': {'hi': 'अतिदेय', 'mr': 'थकीत'},
+  'Collection rate': {'hi': 'वसूली दर', 'mr': 'वसुली दर'},
+  'Society today': {'hi': 'आज सोसायटी', 'mr': 'आज सोसायटी'},
+  'Quick Actions': {'hi': 'त्वरित कार्य', 'mr': 'जलद कृती'},
   // Admin dashboard, cycle with nothing billed (drafts: need native-speaker review)
   'Bills not issued yet': {'hi': 'बिल अभी जारी नहीं हुए', 'mr': 'बिले अजून जारी केलेली नाहीत'},
   'Bills not generated yet': {'hi': 'बिल अभी तैयार नहीं हुए', 'mr': 'बिले अजून तयार केलेली नाहीत'},

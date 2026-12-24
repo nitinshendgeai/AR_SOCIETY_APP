@@ -508,3 +508,14 @@ and 6 was added (an addition, not an assertion change).
   was empty and the money figures were below the fold.
 - Approved by: the user ("Approve all six changes"). A scoped slice of Phase 5; the rest of Phase 5 has not started.
 - Affects: `admin_overview.dart`, `role_dashboards.dart`, `translations.dart` (Hindi/Marathi drafts).
+
+## DD-041 — Admin and committee overview redesigned for a computer (APPROVED 2026-12-24; implemented)
+
+- Decision (desktop only; phone unchanged): full content width (`kContentMaxWidth`); cycle picker and Open billing in the
+  header; a compact four-figure strip; the collection as one figures row, a progress bar and a chart with a rupee axis
+  (no rings), beside a Needs-attention list with count badges that now carries the Accounts Agent's work; Society today
+  beside compact Quick Actions. New private widgets in `admin_overview.dart`, because `KpiCard` is a tall tile and no
+  shared widget draws an axis chart or a count row.
+- Why: the user found the DD-040 layout unprofessional; approved from a mockup after a look at public dashboard guidance.
+- Supersedes DD-040's desktop layout.
+- Test change: `society_map_test.dart` expects the ring and donut on a phone only.

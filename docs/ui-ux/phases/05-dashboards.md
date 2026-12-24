@@ -14,3 +14,8 @@ Scope approved: "Approve all six changes" (2026-12-24). Changes and reasons: `..
 
 ## Follow-ups (out of scope)
 - Many strings in `admin_overview.dart` are still not wrapped in `context.tr`.
+
+## Slice 2: desktop redesign (2026-12-24, DD-041)
+- `flutter analyze --no-fatal-infos`: no errors or warnings. `flutter test`: all passed.
+- Visual check: overview rendered in the test harness (Command deck, 1200 px, synthetic data), without the page
+  header or trial banner. Running app, Light, Hindi/Marathi widths not visually checked.
