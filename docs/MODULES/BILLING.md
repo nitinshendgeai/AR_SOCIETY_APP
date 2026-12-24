@@ -103,6 +103,24 @@ Maintenance bill numbers (`INV-2026-00001`), receipts (`RCP-` / `OPS-`) and inve
 | View own bills | Any authenticated |
 | View outstanding/overdue reports | Admin, Committee |
 
+## Changing a rate from a cycle (`services/billing_service.py: change_rate_from`)
+A typed charge head has one amount and optional `effective_from` / `effective_to` dates. To change its amount from a
+billing cycle onward, use `POST /billing/charges/{id}/change-rate` with `{from_date, default_amount}`:
+
+- the head in force ends the day before `from_date`; a new head with the same settings starts on `from_date` at the
+  new amount (returns `ended` and `started`);
+- `from_date` must be the **start of an existing billing cycle** (create the cycle first), so no cycle is billed partly
+  under each rate;
+- refused for a head that starts on or after `from_date`, one that already ended, and heads whose amount is not typed
+  here (follows the books, the parking form or a parking zone).
+
+Rules that keep each cycle on one rate:
+
+- **Preview warning:** if a cycle has two heads for the same thing in force, the preview warns "billed twice in this
+  cycle" before the bills are issued. Creating a second head is still allowed (one element may have a fixed head and a
+  separate expense head), so the preview warning is the check.
+- Issued bills never change. An unissued cycle's bills use the heads as they are when it is regenerated.
+
 ## Elements and charge heads: keeping them in step
 An element holds a *default* calculation (basis and amount). A charge head is a **copy** taken when it is created, and the
 bill uses the heads - so editing an element never changes a head already made. The Maintenance Elements page shows, per

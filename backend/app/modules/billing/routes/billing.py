@@ -309,6 +309,20 @@ def update_charge(config_id: UUID, data: ChargeConfigUpdate, db: Session = Depen
     return _charge_out(service.update_charge_config(config_id, changes, user))
 
 
+class ChangeRateFrom(OrmBase):
+    from_date: date                                     # the first day of a billing cycle
+    default_amount: Decimal = Field(..., ge=0, **MONEY)  # the new amount, from that cycle on
+
+
+@router.post("/charges/{config_id}/change-rate", dependencies=[Depends(manager_above)])
+def change_rate_from(config_id: UUID, data: ChangeRateFrom, db: Session = Depends(get_db),
+                     user: User = Depends(get_current_user)):
+    """Change a charge head's amount from a billing cycle's start. The head in force is ended the day before, and a
+    new head with the same settings and the new amount starts that day, so each cycle bills exactly one rate."""
+    old, new = BillingService(db).change_rate_from(config_id, data.from_date, data.default_amount, user)
+    return {"ended": _charge_out(old), "started": _charge_out(new)}
+
+
 # ── Parking billing set up in one form ───────────────────────────────────────
 class ParkingItemIn(OrmBase):
     code: str
