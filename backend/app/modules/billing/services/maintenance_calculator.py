@@ -230,6 +230,7 @@ class MaintenanceCalculator:
         self.total_area = sum((Decimal(str(f.area_sqft)) for f in self.flats if f.area_sqft), ZERO)
         self.parking = self._parking_by_flat()
         self.zone_slots = self._zone_slots()        # zone id -> {flat id: slots held} (zone-only heads)
+        self.zone_capacity = self._zone_capacity()  # zone id -> every slot the zone has, allotted or not
         self.two_wheeler_flats = self._flats_with_two_wheeler()
         self.warnings: List[str] = []
         # Warnings the month-end checklist already shows (as rows with their own fix), so the preview can leave
@@ -435,6 +436,51 @@ class MaintenanceCalculator:
             out[zone_id][flat_id] += 1
         return out
 
+    def _zone_capacity(self) -> Dict[UUID, int]:
+        """Every slot each zone with a zone-only head has, allotted or not: zone id -> count. A shared cost the society
+        fixes for the zone (Tower AMC...) is divided over these, so each slot's share does not depend on how many
+        slots happen to be allotted so far."""
+        from app.modules.parking.models.parking import ParkingSlot
+        zones = {c.parking_zone_id for c in self.charges if c.parking_zone_id}
+        if not zones:
+            return {}
+        rows = (self.db.query(ParkingSlot.zone_id, func.count(ParkingSlot.id))
+                .filter(ParkingSlot.society_id == self.society_id, ParkingSlot.zone_id.in_(zones))
+                .group_by(ParkingSlot.zone_id).all())
+        return {zone_id: int(n) for zone_id, n in rows}
+
+    def _zone_divisor(self, charge: MaintenanceChargeConfig) -> int:
+        """What a fixed zone cost is divided by: the zone's slots (never fewer than those held, in case a slot was
+        allotted that is no longer on the zone's list)."""
+        held = sum(self.zone_slots.get(charge.parking_zone_id, {}).values())
+        return max(self.zone_capacity.get(charge.parking_zone_id, 0), held)
+
+    def _zone_warnings(self) -> None:
+        """Two things worth a look before generating bills for a zone with shared costs: slots nobody holds (their
+        share is billed to no one) and a zone rate charged on top of the shared costs (which it usually already
+        includes, so the tower would be paid for twice)."""
+        from app.modules.parking.models.parking import ParkingZone
+        zone_ids = {c.parking_zone_id for c in self.charges if c.parking_zone_id}
+        if not zone_ids:
+            return
+        zones = {z.id: z for z in self.db.query(ParkingZone).filter(ParkingZone.id.in_(zone_ids))}
+        for zone_id in sorted(zone_ids, key=str):
+            zone = zones.get(zone_id)
+            name = zone.name if zone is not None else "the parking zone"
+            heads = [c.name for c in self.charges if c.parking_zone_id == zone_id]
+            held = sum(self.zone_slots.get(zone_id, {}).values())
+            capacity = self.zone_capacity.get(zone_id, 0)
+            if capacity > held > 0:
+                self.warnings.append(
+                    f"{name}: {held} of its {capacity} slots are allotted to a flat. Fixed shared costs "
+                    f"({', '.join(heads)}) are divided over all {capacity} slots, so the share of the other "
+                    f"{capacity - held} is billed to no one until they are allotted.")
+            if zone is not None and zone.monthly_rate and zone.monthly_rate > 0:
+                self.warnings.append(
+                    f"{name} has a monthly rate of ₹{zone.monthly_rate:,.2f} per slot and also the shared costs "
+                    f"{', '.join(heads)}. If that rate already includes them, leave the zone rate empty in Parking "
+                    f"billing, or the tower is charged twice.")
+
     def _slots_in_zone(self, charge: MaintenanceChargeConfig, flat: Flat) -> int:
         return self.zone_slots.get(charge.parking_zone_id, {}).get(flat.id, 0)
 
@@ -594,13 +640,14 @@ class MaintenanceCalculator:
 
     def _zone_amount(self, charge: MaintenanceChargeConfig, flat: Flat, months: Decimal) -> Decimal:
         """A zone-only head (not billed from the period's actual expenses): per slot the flat holds in the zone. Fixed:
-        the rate per slot per month. Equal budget: the annual budget over every slot held in the zone."""
+        the rate per slot per month. Equal budget: the annual budget over every slot the zone has (so a slot's share does
+        not grow when few slots are allotted); a flat pays one share per slot it holds."""
         slots = self._slots_in_zone(charge, flat)
         if not slots:
             return ZERO
         rate = self._auto_rate.get(charge.id, charge.default_amount or ZERO)
         if (charge.basis or ChargeBasis.FIXED) == ChargeBasis.BUDGET_EQUAL:
-            total = sum(self.zone_slots.get(charge.parking_zone_id, {}).values())
+            total = self._zone_divisor(charge)
             return rate * slots / total / 12 * months if total else ZERO
         return rate * slots * months
 
@@ -638,8 +685,8 @@ class MaintenanceCalculator:
             slots = self._slots_in_zone(charge, flat)
             plural = f"{slots} slot{'s' if slots != 1 else ''}"
             if basis == ChargeBasis.BUDGET_EQUAL:
-                total = sum(self.zone_slots.get(charge.parking_zone_id, {}).values())
-                return f"{trailing}Yearly budget {_rs(rate)} ÷ {total} slots ÷ 12 × {plural} × {mo}"
+                total = self._zone_divisor(charge)
+                return f"{trailing}Yearly budget {_rs(rate)} ÷ {total} slots in the zone ÷ 12 × {plural} × {mo}"
             return f"{trailing}{_rs(rate)} per slot per month × {plural} × {mo}"
         if basis == ChargeBasis.SERVICE_CHARGE_PCT:
             return f"{_n(charge.default_amount or ZERO)}% of this flat's service charges {_rs(service_base or ZERO)}"
@@ -671,8 +718,11 @@ class MaintenanceCalculator:
                     seen_bike = True
                 if not (x[1] and charge.two_wheeler_rate is not None):
                     cars.append(x)
-            return (f"{len(cars)} slot{'s' if len(cars) != 1 else ''} at {_rs(rate)} per month "
-                    f"(a zone rate or the slot's own charge replaces it) × {mo}")
+            # What each slot is really charged: its own charge, else its zone's rate, else the head's rate.
+            each = sorted({(Decimal(x[0]) if x[0] is not None else (tw_rate if x[1] else rate)) for x in cars})
+            at = " / ".join(_rs(a) for a in each)
+            return (f"{len(cars)} slot{'s' if len(cars) != 1 else ''} at {at} per month "
+                    f"(the slot's own charge, else its zone's rate, else the head's {_rs(rate)}) × {mo}")
         return ""
 
     def _charge_amount(self, charge: MaintenanceChargeConfig, flat: Flat, months: Decimal) -> Decimal:
@@ -739,6 +789,7 @@ class MaintenanceCalculator:
         for c in self.charges:
             if c.parking_zone_id and not is_period_head(c) and not self.zone_slots.get(c.parking_zone_id):
                 self.warnings.append(f"{c.name}: no flat holds a slot in its parking zone — nothing is billed for this head.")
+        self._zone_warnings()
         if flats_skipped:
             self.warnings.append(f"{flats_skipped} flat(s) have nothing to bill and will be skipped.")
 

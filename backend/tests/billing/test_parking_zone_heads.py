@@ -132,3 +132,58 @@ def test_tower_parking_preview_without_zone_heads_is_empty(client, db):
     _charge(client, h, society.id, "Maintenance", "fixed", "2000")
     p = client.get(f"{B}/cycles/{_cycle(client, h, society.id)}/tower-parking-preview", headers=h).json()
     assert p["zones"] == [] and p["flats"] == [] and p["total"] == "0.00"
+
+
+def _empty_slots(db, society, zone, numbers):
+    """Slots the zone has that no flat holds yet."""
+    from app.modules.parking.models.parking import ParkingSlot, SlotType
+    for n in numbers:
+        db.add(ParkingSlot(society_id=society.id, zone_id=zone.id, slot_number=n, slot_type=SlotType.RESIDENT))
+    db.flush()
+
+
+def test_a_fixed_zone_cost_is_shared_over_every_slot_of_the_zone_not_only_the_allotted_ones(client, db):
+    """Tower AMC ₹1,200 a year over a zone of 4 slots is ₹25 a slot a month. With one slot allotted so far, that flat
+    pays its own ₹25, not the whole ₹100 a month (the bug seen on a real bill: a whole year's AMC on one flat)."""
+    society, flats, h = _rig(db, "z7")
+    tower = _zone(db, society)
+    _slot(db, society, tower, flats[0], "T1")
+    _empty_slots(db, society, tower, ["T2", "T3", "T4"])
+    db.commit()
+    _charge(client, h, society.id, "Tower Parking AMC", "budget_equal", "1200", charge_type="parking",
+            parking_zone_id=str(tower.id))
+    pv = _preview(client, h, _cycle(client, h, society.id))
+    lines = [l for f in pv["flats"] for l in f["lines"] if l["description"] == "Tower Parking AMC"]
+    assert [l["amount"] for l in lines] == ["25.00"]
+    assert "÷ 4 slots in the zone" in lines[0]["calc"]
+    # and the preview says the other three slots' share is billed to no one yet
+    assert any("1 of its 4 slots are allotted" in w and "3 is billed to no one" in w for w in pv["warnings"])
+
+
+def test_all_slots_allotted_leaves_no_unallotted_warning(client, db):
+    society, flats, h = _rig(db, "z8")
+    tower = _zone(db, society)
+    _slot(db, society, tower, flats[0], "T1")
+    _slot(db, society, tower, flats[1], "T2")
+    db.commit()
+    _charge(client, h, society.id, "Tower Parking AMC", "budget_equal", "1200", charge_type="parking",
+            parking_zone_id=str(tower.id))
+    pv = _preview(client, h, _cycle(client, h, society.id))
+    assert sorted(l["amount"] for f in pv["flats"] for l in f["lines"] if l["description"] == "Tower Parking AMC") == ["50.00", "50.00"]
+    assert not any("are allotted to a flat" in w for w in pv["warnings"])
+
+
+def test_a_zone_rate_on_top_of_the_shared_costs_is_flagged_and_the_slot_note_shows_the_real_rate(client, db):
+    society, flats, h = _rig(db, "z9")
+    tower = _zone(db, society)
+    tower.monthly_rate = D("1836")
+    _slot(db, society, tower, flats[0], "T1")
+    db.commit()
+    _charge(client, h, society.id, "Tower Parking AMC", "budget_equal", "1200", charge_type="parking",
+            parking_zone_id=str(tower.id))
+    _charge(client, h, society.id, "Parking Charges", "parking", "0", charge_type="parking")
+    pv = _preview(client, h, _cycle(client, h, society.id))
+    assert any("monthly rate of ₹1,836.00 per slot" in w and "charged twice" in w for w in pv["warnings"])
+    car = next(l for f in pv["flats"] for l in f["lines"] if l["description"] == "Parking Charges")
+    assert car["amount"] == "1836.00"
+    assert car["calc"].startswith("1 slot at ₹1,836 per month")       # not the head's ₹0
