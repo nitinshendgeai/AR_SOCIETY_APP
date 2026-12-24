@@ -47,7 +47,14 @@ Billed to the flats that own a four-wheeler slot in the chosen zone (the Tower).
 
 Saving writes ordinary charge heads, so every monthly cycle adds the parking lines to the maintenance bill - nothing
 more to set up. A flat with two tower slots pays two shares of each shared cost; flats without a tower slot get none of
-them. Check the result before generating bills: cycle preview → **Tower parking bill preview**.
+them.
+
+**A fixed shared cost is divided over every slot of the zone, allotted or not** (₹11,79,996 a year of Tower AMC over 71
+slots, not over however many are allotted so far), so a flat's share never jumps because few slots are allotted. The
+share of slots nobody holds yet is billed to no one: the preview warns "N of its M slots are allotted". Costs billed from
+*actual expenses* are recovered in full, so they are shared over the slots held. **Do not also set a zone rate (the car
+charge per slot) when the shared costs are on**: that rate usually already includes them, and the preview warns when
+both are set. In the bill, a parking line says the rate it really used (slot's own charge, zone rate, or the head's). Check the result before generating bills: cycle preview → **Tower parking bill preview**.
 
 **One bike per flat.** A flat may have only one motorcycle or scooter registered; registering, editing or importing a
 second one is refused. Parking billing charges the bike rate once per flat.

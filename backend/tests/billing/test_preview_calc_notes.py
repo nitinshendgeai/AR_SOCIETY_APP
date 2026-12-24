@@ -48,7 +48,7 @@ def test_zone_heads_and_parking_say_how_many_slots(client, db):
     _charge(client, h, society.id, "Parking", "parking", "800", charge_type="parking")
     c = _calc(_preview(client, h, _cycle(client, h, society.id)))
     assert c["Tower AMC"] == "₹250 per slot per month × 2 slots × 1 mo"
-    assert c["Tower Fire"] == "Yearly budget ₹3,600 ÷ 3 slots ÷ 12 × 2 slots × 1 mo"
+    assert c["Tower Fire"] == "Yearly budget ₹3,600 ÷ 3 slots in the zone ÷ 12 × 2 slots × 1 mo"
     assert c["Parking"].startswith("2 slots at ₹800 per month")
 
 
