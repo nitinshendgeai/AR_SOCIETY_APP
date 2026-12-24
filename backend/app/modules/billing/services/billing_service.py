@@ -16,6 +16,7 @@ from fastapi import HTTPException, Request
 from app.utils.local_time import society_today
 from app.utils.date_sanity import check_payment_date
 from sqlalchemy import func, or_
+from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 
 from app.modules.billing.models.billing import (
@@ -164,6 +165,46 @@ class BillingService:
                     new_values={"name": data.get("name"), "amount": str(data.get("default_amount"))})
         self.db.refresh(config)
         return config
+
+    def change_rate_from(self, config_id: UUID, from_date: date, amount: Decimal, user: User):
+        """Change a typed amount from the start of a billing cycle: the head in force is ended the day before, and a new
+        head with the same settings starts on `from_date` at `amount`. Returns (ended head, new head). Only a cycle
+        start is allowed, so no cycle is billed partly under each rate."""
+        old = self.get_charge_config(config_id)
+        assert_society_access(user, old.society_id)
+        if not old.is_active:
+            raise HTTPException(422, "This charge head is switched off")
+        if old.auto_from_expenses or old.basis == ChargeBasis.PARKING or old.parking_zone_id:
+            raise HTTPException(422, "This head's amount is not typed here (it follows the books, the parking form, "
+                                     "or a parking zone). Change it there.")
+        if old.effective_from and from_date <= old.effective_from:
+            raise HTTPException(422, f"This head starts on {old.effective_from:%d %b %Y}. Edit the head instead of "
+                                     "changing its rate from an earlier date.")
+        if old.effective_to and from_date > old.effective_to:
+            raise HTTPException(422, f"This head already ends on {old.effective_to:%d %b %Y}.")
+        starts_a_cycle = self.db.query(BillingCycle).filter(
+            BillingCycle.society_id == old.society_id, BillingCycle.cycle_start == from_date,
+            BillingCycle.is_active == True).first() is not None  # noqa: E712
+        if not starts_a_cycle:
+            raise HTTPException(422, f"{from_date:%d %b %Y} is not the start of a billing cycle. Create that cycle "
+                                     "first, then change the rate from its start.")
+        old_end = old.effective_to
+        old.effective_to = from_date - timedelta(days=1)
+        skip = {"id", "created_at", "updated_at", "default_amount", "effective_from", "effective_to", "is_active"}
+        values = {a.key: getattr(old, a.key) for a in inspect(MaintenanceChargeConfig).column_attrs if a.key not in skip}
+        new = MaintenanceChargeConfig(**values, default_amount=amount, effective_from=from_date,
+                                      effective_to=old_end, is_active=True)
+        self.db.add(new)
+        self.db.flush()
+        self._audit(AuditAction.UPDATE, old, "ChargeConfig", user,
+                    old_values={"effective_to": str(old_end) if old_end else None},
+                    new_values={"effective_to": str(old.effective_to)})
+        self._audit(AuditAction.CREATE, new, "ChargeConfig", user,
+                    new_values={"name": new.name, "amount": str(amount), "effective_from": str(from_date)})
+        self.db.commit()
+        self.db.refresh(old)
+        self.db.refresh(new)
+        return old, new
 
     @staticmethod
     def _check_dates(start, end):

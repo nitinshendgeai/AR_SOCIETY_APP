@@ -268,6 +268,16 @@ class MaintenanceCalculator:
                 self.warnings.append(f"{c.name}: not billed - it ended on {c.effective_to:%d %b %Y}.")
             else:
                 self.charges.append(c)
+        # Two heads for the same thing in force in this cycle would both be billed: say so, so it is fixed before issue.
+        seen: Dict = {}
+        for c in self.charges:
+            key = ("element", c.element_id) if c.element_id else ("name", (c.name or "").strip().lower())
+            if key in seen:
+                self.warnings.append(
+                    f"{c.name}: billed twice in this cycle - two heads for it are in force on the same days "
+                    f"(“{seen[key].name}” and this one). End one of them so each cycle bills one.")
+            else:
+                seen[key] = c
 
     def _ledger_for(self, result: tuple) -> Optional[UUID]:
         ledger_id, problem = result
