@@ -214,11 +214,8 @@ def test_self_registration_ignores_a_suspended_society_and_a_disabled_user(clien
     class _Req:                      # what _validate_uniqueness reads
         society_name, society_code = "Brand New d4", "BN4"
         contact_email, contact_mobile = "owner.d4@example.com", "9876500009"
-    import pytest
-    from fastapi import HTTPException
-    with pytest.raises(HTTPException) as e:
-        svc._validate_uniqueness(_Req)
-    assert "already registered" in e.value.detail
+    # The person already has a login in a live society: a new society may still use the same email and mobile.
+    svc._validate_uniqueness(_Req)
     a.account_status = AccountStatus.SUSPENDED; db.commit()
     svc._validate_uniqueness(_Req)           # the society that held them is suspended: free again
     a.account_status = AccountStatus.TRIAL; owner.status = UserStatus.INACTIVE; db.commit()

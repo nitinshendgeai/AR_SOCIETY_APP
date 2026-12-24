@@ -10,6 +10,7 @@ Extends the existing SocietySetupService to support:
 import re
 from datetime import date, timedelta
 from typing import Tuple
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
@@ -17,7 +18,7 @@ from datetime import time as dt_time
 from app.models.society import Society, AccountStatus
 from app.models.role import Role
 from app.models.user import User, UserRole, UserStatus
-from app.repositories.user_repo import UserRepository
+from app.repositories.user_repo import UserRepository, login_mobile
 from app.models.audit_log import AuditAction
 from app.core.config import settings
 from app.core.passwords import generate_temp_password
@@ -117,6 +118,7 @@ class OnboardingService:
         society = self._create_society(data)
         roles   = self._create_extended_roles()
         users, creds = self._create_default_users(society, roles)
+        self._create_contact_login(society, data, roles, users, creds)
         self._create_default_designations_and_shifts(society)
         seed_society_defaults(self.db, society.id)       # chart of accounts, maintenance elements and their links
 
@@ -236,24 +238,56 @@ class OnboardingService:
         )
 
     def _validate_uniqueness(self, data: SelfRegistrationRequest):
+        """The society's name and code must be new. The contact email and mobile number may already belong to a login in
+        another society (one person can run several societies, each with its own login), but not to a platform
+        administrator's login, which belongs to no society and would make sign-in ambiguous."""
         errors = []
         if self.db.query(Society).filter(Society.name == data.society_name).first():
             errors.append("Society name is already registered")
         if self.db.query(Society).filter(Society.society_code == data.society_code).first():
             errors.append("Society code is already taken")
-        # Only active users and active societies count: a disabled user or a suspended society no longer holds
-        # its email or mobile number.
-        live_society = (Society.is_active == True,  # noqa: E712
-                        Society.account_status.notin_([AccountStatus.SUSPENDED, AccountStatus.CANCELLED]))
-        users = UserRepository(self.db)
-        if (users.get_by_email(data.contact_email)
-                or self.db.query(Society).filter(Society.contact_email == data.contact_email, *live_society).first()):
-            errors.append("Email address is already registered")
-        if (users.get_by_phone(data.contact_mobile)
-                or self.db.query(Society).filter(Society.contact_phone == data.contact_mobile, *live_society).first()):
-            errors.append("Mobile number is already registered")
+        if self._platform_login_holds(data.contact_email, data.contact_mobile):
+            errors.append("This email or mobile number belongs to a platform administrator account. "
+                          "Use another contact email or mobile number")
         if errors:
             raise HTTPException(status_code=409, detail="; ".join(errors))
+
+    def _platform_login_holds(self, email: str, mobile: str) -> bool:
+        """An active platform administrator (a login with no society) already has this email or mobile number."""
+        digits = login_mobile(mobile)
+        return self.db.query(User).filter(
+            User.society_id.is_(None), User.is_active == True, User.status == UserStatus.ACTIVE,  # noqa: E712
+            or_(func.lower(User.email) == email.strip().lower(), User.phone == mobile, User.phone == digits),
+        ).first() is not None
+
+    def _create_contact_login(self, society: Society, data: SelfRegistrationRequest, roles: list,
+                              users: list, creds: list) -> None:
+        """The contact person gets a Society Admin login in the new society, so they can sign in with the address they
+        registered with (the same address may register another society: each society has its own login). Skipped when
+        the address is already one of the society's generated logins, which would otherwise be a second login with it."""
+        generated = {c["email"].lower() for c in creds}
+        if data.contact_email.strip().lower() in generated:
+            return
+        role_map = {r.name: r for r in roles}
+        temp_password = generate_temp_password()
+        user = User(
+            society_id           = society.id,
+            email                = data.contact_email,
+            phone                = data.contact_mobile,
+            full_name            = data.contact_person_name,
+            hashed_password      = hash_password(temp_password),
+            status               = UserStatus.ACTIVE,
+            must_change_password = True,
+            terms_accepted       = False,
+            setup_completed      = False,
+        )
+        self.db.add(user)
+        self.db.flush()
+        role = role_map.get("Society Admin")
+        if role:
+            self.db.add(UserRole(user_id=user.id, role_id=role.id))
+        users.append(user)
+        creds.append({"role": "Society Admin", "email": data.contact_email, "password": temp_password})
 
     def _create_society(self, data: SelfRegistrationRequest) -> Society:
         today = date.today()
