@@ -80,8 +80,8 @@ def test_each_first_account_of_a_new_society_has_its_own_password(client):
     assert one.status_code == 201 and two.status_code == 201, (one.text, two.text)
     p1 = [c["password"] for c in one.json()["credentials"]]
     p2 = [c["password"] for c in two.json()["credentials"]]
-    assert len(p1) == 4 and len(set(p1)) == 4, "each of the four accounts has its own password"
-    assert len(set(p1) | set(p2)) == 8, "and none is shared with the next society"
+    assert len(p1) == 5 and len(set(p1)) == 5, "each of the accounts (the four generated plus the contact's) has its own password"
+    assert len(set(p1) | set(p2)) == 10, "and none is shared with the next society"
     assert not (set(p1) | set(p2)) & set(OLD_DEFAULTS)
     # one account's password does not open another's
     chairman = next(c for c in one.json()["credentials"] if c["role"] == "Committee Chairman")

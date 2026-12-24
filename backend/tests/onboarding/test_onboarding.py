@@ -48,7 +48,7 @@ class TestSelfRegistration:
         data = resp.json()
         assert data["society_code"] == "SRH001"
         assert data["trial_days"] == 30
-        assert len(data["credentials"]) == 4
+        assert len(data["credentials"]) == 5                # the four generated logins + the contact person's
         roles = {c["role"] for c in data["credentials"]}
         assert "Society Admin" in roles
         assert "Committee Chairman" in roles
@@ -104,14 +104,43 @@ class TestSelfRegistration:
         assert resp.status_code == 409
         assert "society code" in resp.json()["detail"].lower()
 
-    def test_register_duplicate_email_returns_409(self, client: TestClient):
-        client.post(REGISTER_URL, json=VALID_PAYLOAD)
+    def test_register_same_email_and_mobile_for_another_society_is_allowed(self, client: TestClient):
+        """One person may run several societies: the same contact email and mobile number may register another one.
+        The contact person gets a Society Admin login in the new society, with the address they registered with."""
+        first = client.post(REGISTER_URL, json=VALID_PAYLOAD)
+        assert first.status_code == 201, first.text
         payload2 = {**VALID_PAYLOAD,
                     "society_name": "Another Society",
-                    "society_code": "ANS01",
-                    "contact_mobile": "9876543213"}
+                    "society_code": "ANS01"}
         resp = client.post(REGISTER_URL, json=payload2)
-        assert resp.status_code == 409
+        assert resp.status_code == 201, resp.text
+        creds = resp.json()["credentials"]
+        contact = [c for c in creds if c["email"] == VALID_PAYLOAD["contact_email"]]
+        assert len(contact) == 1 and contact[0]["role"] == "Society Admin"
+        assert resp.json()["society_code"] == "ANS01"
+
+    def test_register_a_platform_administrators_email_is_refused(self, client: TestClient, db: Session):
+        from app.core.security import hash_password
+        from app.models.user import User, UserStatus
+        db.add(User(society_id=None, email=VALID_PAYLOAD["contact_email"], full_name="Platform",
+                    hashed_password=hash_password("x"), status=UserStatus.ACTIVE))
+        db.commit()
+        resp = client.post(REGISTER_URL, json=VALID_PAYLOAD)
+        assert resp.status_code == 409 and "platform administrator" in resp.json()["detail"]
+
+    def test_contact_address_that_is_a_generated_login_creates_no_second_login(self, client: TestClient, db: Session):
+        """A contact address that is also the society's own generated admin address must not create a second login."""
+        from app.models.user import User
+        first = client.post(REGISTER_URL, json=VALID_PAYLOAD)
+        assert first.status_code == 201
+        generated = "admin@ans02.com"
+        db.add(User(society_id=None, email="x@x.com", full_name="x", hashed_password="x"))   # keep the query honest
+        db.commit()
+        payload = {**VALID_PAYLOAD, "society_name": "Clash Society", "society_code": "ANS02",
+                   "contact_email": generated, "contact_mobile": "9876500077"}
+        r1 = client.post(REGISTER_URL, json=payload)
+        assert r1.status_code == 201, r1.text
+        assert [c["email"] for c in r1.json()["credentials"]].count(generated) == 1
 
     def test_register_emails_admin_with_credentials(self, client: TestClient, admin_emails):
         resp = client.post(REGISTER_URL, json=VALID_PAYLOAD)
