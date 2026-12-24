@@ -8,7 +8,6 @@ failed is named in the response's `errors` list, so the app can say "could not
 load" instead of showing the fallback as if it were a real empty result.
 """
 import logging
-import re
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Callable, Optional
@@ -30,7 +29,6 @@ from app.modules.accounts.services.accounts_service import AccountsService, dr_c
 from app.modules.accounts.services.recurring_expenses import RecurringExpenseService
 from app.modules.amenity.models.amenity import AmenityBooking, BookingStatus
 from app.modules.billing.models.billing import BillStatus, BillingCycle, MaintenanceBill
-from app.modules.billing.routes.billing import _cycle_out
 from app.modules.billing.services.defaulters import MemberDues, months_before
 from app.modules.complaint.models.complaint import OPEN_STATUSES, Complaint
 from app.modules.inventory.services.inventory_service import InventoryService
@@ -83,7 +81,7 @@ class DashboardService:
         """Every flat with dues, once per call: the money card and the defaulters row both read it."""
         key = (society_id, today)
         if key not in self._dues_cache:
-            self._dues_cache[key] = MemberDues(self.db).flats(society_id, today)
+            self._dues_cache[key] = MemberDues(self.db).flats(society_id, today, light=True)
         return self._dues_cache[key]
 
     def _flats(self, society_id: UUID):
@@ -122,6 +120,42 @@ class DashboardService:
 
     # ── Blocks that follow the selected cycle ────────────────────────────────
 
+    def _cycle_figures(self, society_id: UUID, cycles: list, today: date) -> dict:
+        """The figures `_collection` shows for each of these cycles, added up by the database in one query instead of
+        building every bill of every cycle as an object. Same rules as the Billing screen's cycle totals (`_cycle_out`):
+        a live bill is active and not cancelled; an issued one is live and past "made, not yet sent"; paid means
+        nothing left to pay on an issued bill; overdue is judged on the balance and the due date."""
+        from sqlalchemy import Integer, case
+        live = (MaintenanceBill.is_active == True) & (MaintenanceBill.bill_status != BillStatus.CANCELLED)  # noqa: E712
+        issued = live & (MaintenanceBill.bill_status != BillStatus.GENERATED)
+        overdue = (live & (MaintenanceBill.outstanding > 0) & (MaintenanceBill.due_date < today)
+                   & MaintenanceBill.bill_status.notin_((BillStatus.PAID, BillStatus.GENERATED)))
+
+        def n(cond):
+            return func.coalesce(func.sum(case((cond, 1), else_=0)), 0)
+
+        def money_sum(col):
+            return func.coalesce(func.sum(case((issued, col), else_=0)), 0)
+        rows = (self.db.query(MaintenanceBill.cycle_id, money_sum(MaintenanceBill.total_amount),
+                              money_sum(MaintenanceBill.paid_amount), money_sum(MaintenanceBill.outstanding),
+                              n(issued), n(live & (MaintenanceBill.bill_status == BillStatus.GENERATED)),
+                              n(issued & (MaintenanceBill.outstanding <= 0)), n(overdue))
+                .filter(MaintenanceBill.society_id == society_id, MaintenanceBill.cycle_id.in_([c.id for c in cycles]))
+                .group_by(MaintenanceBill.cycle_id).all())
+        by_id = {r[0]: r for r in rows}
+        cents = Decimal("0.01")
+        out = {}
+        for c in cycles:
+            r = by_id.get(c.id)
+            billed, collected, outstanding = ((Decimal(str(r[i])).quantize(cents) if r else Decimal("0.00")) for i in (1, 2, 3))
+            out[c.id] = {
+                "name": c.name, "due_date": c.due_date.isoformat(),
+                "issued_billed": str(billed), "issued_collected": str(collected), "issued_outstanding": str(outstanding),
+                "issued_count": int(r[4]) if r else 0, "generated_count": int(r[5]) if r else 0,
+                "paid_count": int(r[6]) if r else 0, "overdue_count": int(r[7]) if r else 0,
+            }
+        return out
+
     def _collection(self, society_id: UUID, today: date, cycle: Optional[BillingCycle]) -> Optional[dict]:
         if cycle is None:
             return None
@@ -132,7 +166,7 @@ class DashboardService:
                    .order_by(BillingCycle.cycle_start.desc(), BillingCycle.created_at.desc()).limit(TREND_CYCLES).all())
         if all(c.id != cycle.id for c in earlier):
             earlier = [cycle] + earlier[:TREND_CYCLES - 1]
-        rows = {c.id: _cycle_out(c, today) for c in earlier}
+        rows = self._cycle_figures(society_id, earlier, today)
         latest = rows[cycle.id]
         # Issued bills only: bills made but not yet sent to residents are not owed by anyone, so they are neither
         # "billed" nor "outstanding". How many are waiting to be issued is said alongside (`draft_bills`).
@@ -155,44 +189,34 @@ class DashboardService:
         }
 
     def _flat_map(self, society_id: UUID, cycle: Optional[BillingCycle]) -> Optional[dict]:
-        """Every flat, wing by wing, with how its bill in the selected cycle stands: paid, part paid, unpaid, made but
-        not yet issued, or no bill. Each flat is judged on that cycle's own bill and its balance (payments and advance
-        adjustments already taken off), as recorded now; older months a flat still owes are the Defaulters list's job
-        and the dashboard's "needs attention". Tapping a flat opens that bill."""
+        """How the society's flats stand on the selected cycle's own bill, as counts only: paid, part paid, unpaid,
+        made but not yet issued, or no bill. A flat's status is judged on that cycle's bill and its balance (payments
+        and advance adjustments already taken off), as recorded now; older months a flat still owes are the
+        Defaulters list's job and the dashboard's "needs attention". No flat is listed: the dashboard shows charts
+        only, and flat-level bills are in Maintenance Billing."""
         if cycle is None:
             return None
-        bills = {b.flat_id: b for b in self.db.query(MaintenanceBill).filter(
-            MaintenanceBill.cycle_id == cycle.id, MaintenanceBill.is_active == True,  # noqa: E712
-            MaintenanceBill.bill_status != BillStatus.CANCELLED)}
+        rows = (self.db.query(MaintenanceBill.flat_id, MaintenanceBill.bill_status, MaintenanceBill.outstanding,
+                              MaintenanceBill.paid_amount)
+                .join(Flat, Flat.id == MaintenanceBill.flat_id).join(Wing, Flat.wing_id == Wing.id)
+                .filter(MaintenanceBill.cycle_id == cycle.id, MaintenanceBill.is_active == True,  # noqa: E712
+                        MaintenanceBill.bill_status != BillStatus.CANCELLED,
+                        Wing.society_id == society_id, Flat.is_active == True).all())  # noqa: E712
+        bills = {r[0]: r for r in rows}                      # one bill a flat
 
-        def natural(text):
-            return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", text or "")]
-
-        def status_of(b) -> str:
-            if b is None:
-                return "none"
-            if b.bill_status in (BillStatus.DRAFT, BillStatus.GENERATED):
+        def status_of(r) -> str:
+            _, status, outstanding, paid = r
+            if status in (BillStatus.DRAFT, BillStatus.GENERATED):
                 return "not_issued"                 # made, not yet sent to the resident
-            if (b.outstanding or 0) > 0:
-                return "partial" if (b.paid_amount or 0) > 0 else "unpaid"
+            if (outstanding or 0) > 0:
+                return "partial" if (paid or 0) > 0 else "unpaid"
             return "paid"                           # nothing left to pay, whatever the status says
 
-        flats = self._flats(society_id).all()
-        flats.sort(key=lambda f: (natural(f.wing.name if f.wing else ""), natural(f.flat_number)))
-        wings, counts = [], {"paid": 0, "partial": 0, "unpaid": 0, "not_issued": 0, "none": 0}
-        for f in flats:
-            wing_name = f.wing.name if f.wing else ""
-            if not wings or wings[-1]["name"] != wing_name:
-                wings.append({"name": wing_name, "flats": []})
-            b = bills.get(f.id)
-            st = status_of(b)
-            counts[st] += 1
-            wings[-1]["flats"].append({
-                "id": str(f.id), "number": f.flat_number, "status": st,
-                "bill_id": str(b.id) if b is not None else None,
-                "outstanding": _money(b.outstanding) if st in ("partial", "unpaid") else None,
-            })
-        return {"cycle_id": str(cycle.id), "cycle_name": cycle.name, "counts": counts, "wings": wings}
+        counts = {"paid": 0, "partial": 0, "unpaid": 0, "not_issued": 0, "none": 0}
+        for r in bills.values():
+            counts[status_of(r)] += 1
+        counts["none"] = max(self._flats(society_id).count() - len(bills), 0)
+        return {"cycle_id": str(cycle.id), "cycle_name": cycle.name, "counts": counts}
 
     def _money_block(self, society_id: UUID) -> Optional[dict]:
         s = AccountsService(self.db).summary(society_id)
@@ -206,13 +230,13 @@ class DashboardService:
         }
 
     def _occupancy(self, society_id: UUID) -> dict:
-        flats = self._flats(society_id).all()
-        occupied = sum(1 for f in flats if f.occupancy_status not in (None, OccupancyStatus.VACANT))
+        total = self._flats(society_id).count()
+        occupied = (self._flats(society_id).filter(Flat.occupancy_status.isnot(None),
+                                                   Flat.occupancy_status != OccupancyStatus.VACANT).count())
         residents = (self.db.query(func.count(Resident.id))
                      .join(Flat, Resident.flat_id == Flat.id).join(Wing, Flat.wing_id == Wing.id)
                      .filter(Wing.society_id == society_id, Resident.is_active == True).scalar()) or 0
-        return {"flats": len(flats), "occupied": occupied, "vacant": len(flats) - occupied,
-                "residents": int(residents)}
+        return {"flats": total, "occupied": occupied, "vacant": total - occupied, "residents": int(residents)}
 
     def _today(self, society_id: UUID, tz) -> dict:
         start = utc_naive(datetime.combine(local_today(tz), datetime.min.time(), tzinfo=tz))
@@ -335,7 +359,7 @@ class DashboardService:
         return body
 
     def society(self, society_id: UUID, cycle_id: Optional[UUID] = None) -> dict:
-        """`cycle_id`: the billing cycle the collection card and the flat map are about; by default the current one
+        """`cycle_id`: the billing cycle the collection card and its charts are about; by default the current one
         (see `current_cycle`). A cycle that is not this society's is a 404."""
         from app.core.services_catalog import off_services
         off = off_services(self.db, society_id)
