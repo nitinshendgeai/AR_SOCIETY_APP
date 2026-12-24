@@ -210,6 +210,44 @@ void main() {
     });
   }
 
+  testWidgets('on a computer the collection has its figures, a rupee scale and no rings', (t) async {
+    t.view.physicalSize = const Size(1440, 2400);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    await t.pumpWidget(_wrap(() async => DashboardOverview.fromJson(_json(attention: [
+          {'key': 'complaints_open', 'count': 3, 'severity': 'info'},
+        ]))));
+    await t.pumpAndSettle();
+    expect(find.text('Collection rate'), findsOneWidget);
+    expect(find.text('₹58,500'), findsOneWidget);
+    expect(find.text('₹60K'), findsOneWidget);                 // top of the axis for ₹58,500
+    expect(find.text('Open complaints'), findsOneWidget);       // the number is in the badge, not repeated
+    expect(find.text('3'), findsOneWidget);
+    expect(find.byKey(const Key('status-donut')), findsNothing);
+  });
+
+  testWidgets('the header of a computer offers the billing cycle and the way into billing', (t) async {
+    t.view.physicalSize = const Size(1440, 900);
+    t.view.devicePixelRatio = 1.0;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final j = _json()
+      ..['cycles'] = [
+        {'id': 'c2', 'name': 'October 2026', 'is_current': true},
+      ]
+      ..['selected_cycle_id'] = 'c2';
+    await t.pumpWidget(ProviderScope(
+      overrides: [dashboardOverviewProvider('s1').overrideWith((ref) async => DashboardOverview.fromJson(j))],
+      child: MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: const Scaffold(body: Align(alignment: Alignment.topRight, child: OverviewHeaderActions(societyId: 's1')))),
+    ));
+    await t.pumpAndSettle();
+    expect(find.text('October 2026 · Current'), findsOneWidget);
+    expect(find.text('Open billing'), findsOneWidget);
+  });
+
   group('billing cycle selector', () {
     Map<String, dynamic> withCycles() => _json()
       ..['cycles'] = [

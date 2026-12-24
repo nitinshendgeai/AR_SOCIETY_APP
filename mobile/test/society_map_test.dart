@@ -52,15 +52,22 @@ void main() {
   }
 
   for (final (name, s) in [('phone', const Size(420, 3200)), ('desktop', const Size(1400, 2400))]) {
-    testWidgets('the ring and the status donut are shown on a $name, and no flat or wing is listed', (t) async {
+    testWidgets('the collection figures are shown on a $name, and no flat or wing is listed', (t) async {
       size(t, s);
       await t.pumpWidget(_wrap());
       await t.pumpAndSettle();
-      expect(find.byKey(const Key('ring-percent')), findsOneWidget);
       expect(find.text('91%'), findsOneWidget);
-      expect(find.byKey(const Key('status-donut')), findsOneWidget);
-      expect(find.text('Paid 2'), findsOneWidget);
-      expect(find.text('Owing 1'), findsOneWidget);
+      if (name == 'phone') {
+        // Rings on a phone; a computer shows the same figures as one row and a chart.
+        expect(find.byKey(const Key('ring-percent')), findsOneWidget);
+        expect(find.byKey(const Key('status-donut')), findsOneWidget);
+        expect(find.text('Paid 2'), findsOneWidget);
+        expect(find.text('Owing 1'), findsOneWidget);
+      } else {
+        expect(find.text('Collection rate'), findsOneWidget);
+        expect(find.text('Bills paid'), findsOneWidget);
+        expect(find.byKey(const Key('status-donut')), findsNothing);
+      }
       // counts only: no wing bar, no flat key, no flat number
       expect(find.textContaining('Wing'), findsNothing);
       for (final id in ['f1', 'f2', 'f3', 'f4', 'f5']) {

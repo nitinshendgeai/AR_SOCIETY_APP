@@ -114,7 +114,14 @@ class _DashboardShell extends ConsumerWidget {
   /// Under the title on a computer.
   final String? subtitle;
 
-  const _DashboardShell({required this.title, required this.children, this.onRefresh, this.subtitle});
+  /// Buttons at the right of the header on a computer.
+  final List<Widget> actions;
+
+  /// The page's widest content; wider for the overview, which has columns to fill.
+  final double? maxWidth;
+
+  const _DashboardShell(
+      {required this.title, required this.children, this.onRefresh, this.subtitle, this.actions = const [], this.maxWidth});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -122,6 +129,8 @@ class _DashboardShell extends ConsumerWidget {
     return AppPage(
       title: context.tr(title),
       subtitle: subtitle,
+      actions: actions,
+      maxWidth: maxWidth ?? 1280,
       showBack: false,
       // No drawer: on a phone the bottom bar and its More menu already hold the same menu (and a second hamburger
       // menu only crowded the header); on a computer the sidebar does.
@@ -582,9 +591,23 @@ class AdminDashboardScreen extends ConsumerWidget {
     // Every overview number, the active-staff count included, comes from one server call (AdminOverview).
     final societyComplaints = societyId == null ? AppRoutes.complaints : AppRoutes.complaintsSociety.replaceFirst(':societyId', societyId);
 
+    final actions = <OverviewAction>[
+      if (_on(user, 'visitors'))
+        OverviewAction(Icons.person_add_rounded, 'Add Visitor',
+            societyId == null ? null : () => context.push(AppRoutes.visitorsCreate, extra: societyId)),
+      if (_on(user, 'complaints'))
+        OverviewAction(Icons.report_problem_rounded, 'Complaints', () => context.push(societyComplaints)),
+      if (_on(user, 'staff')) ...[
+        OverviewAction(Icons.person_add_alt_1_rounded, 'Add Staff', () => context.push(AppRoutes.staffAdd)),
+        OverviewAction(Icons.badge_rounded, 'Staff List', () => context.push(AppRoutes.staffList)),
+      ],
+    ];
+
     return _DashboardShell(
       title: 'Society Overview',
       subtitle: desktop ? _societyAndDate(ref) : null,
+      maxWidth: desktop ? kContentMaxWidth : null,
+      actions: desktop && societyId != null ? [OverviewHeaderActions(societyId: societyId)] : const [],
       onRefresh: societyId == null ? null : () => _reloadOverview(ref, societyId),
       children: [
         if (!desktop) ...[
@@ -592,25 +615,27 @@ class AdminDashboardScreen extends ConsumerWidget {
           const SizedBox(height: 18),
         ],
         trialBanner,
-        if (societyId != null) AdminOverview(societyId: societyId),
-        const SizedBox(height: 18),
-        const _SectionLabel('Quick Actions'),
-        const SizedBox(height: 10),
-        _chipRow([
-          if (_on(user, 'visitors'))
-            _QuickActionChip(
-              icon: Icons.person_add_rounded, label: 'Add Visitor',
-              onTap: societyId != null
-                  ? () => context.push(AppRoutes.visitorsCreate, extra: societyId)
-                  : null,
-            ),
-          if (_on(user, 'complaints'))
-            _QuickActionChip(icon: Icons.report_problem_rounded, label: 'Complaints', route: societyComplaints),
-          if (_on(user, 'staff')) ...const [
-            _QuickActionChip(icon: Icons.person_add_alt_1_rounded, label: 'Add Staff', route: AppRoutes.staffAdd),
-            _QuickActionChip(icon: Icons.badge_rounded, label: 'Staff List', route: AppRoutes.staffList),
-          ],
-        ]),
+        if (societyId != null) AdminOverview(societyId: societyId, actions: desktop ? actions : const []),
+        if (!desktop || societyId == null) ...[
+          const SizedBox(height: 18),
+          const _SectionLabel('Quick Actions'),
+          const SizedBox(height: 10),
+          _chipRow([
+            if (_on(user, 'visitors'))
+              _QuickActionChip(
+                icon: Icons.person_add_rounded, label: 'Add Visitor',
+                onTap: societyId != null
+                    ? () => context.push(AppRoutes.visitorsCreate, extra: societyId)
+                    : null,
+              ),
+            if (_on(user, 'complaints'))
+              _QuickActionChip(icon: Icons.report_problem_rounded, label: 'Complaints', route: societyComplaints),
+            if (_on(user, 'staff')) ...const [
+              _QuickActionChip(icon: Icons.person_add_alt_1_rounded, label: 'Add Staff', route: AppRoutes.staffAdd),
+              _QuickActionChip(icon: Icons.badge_rounded, label: 'Staff List', route: AppRoutes.staffList),
+            ],
+          ]),
+        ],
         const SizedBox(height: 18),
       ],
     );
@@ -636,39 +661,57 @@ class CommitteeDashboardScreen extends ConsumerWidget {
     final who = _titleFor(user);
     final desktop = isDesktopLayout(context);
 
+    final complaints =
+        societyId == null ? AppRoutes.complaints : AppRoutes.complaintsSociety.replaceFirst(':societyId', societyId);
+    final visitors =
+        societyId == null ? AppRoutes.visitorsMy : AppRoutes.visitorsSociety.replaceFirst(':societyId', societyId);
+    final actions = <OverviewAction>[
+      if (_on(user, 'complaints'))
+        OverviewAction(Icons.report_problem_rounded, 'Complaints', () => context.push(complaints)),
+      OverviewAction(Icons.settings_outlined, 'Society Info', () => context.push(AppRoutes.societySettings)),
+      if (_on(user, 'staff'))
+        OverviewAction(Icons.people_rounded, 'Staff', () => context.push(AppRoutes.staffList)),
+      if (_on(user, 'visitors'))
+        OverviewAction(Icons.meeting_room_rounded, 'Visitors', () => context.push(visitors)),
+    ];
+
     // The committee sees the same overview as the admin: one request to the same endpoint (which already allows
     // committee), so the money, collection and "needs attention" figures are the server's, and identical.
     return _DashboardShell(
       title: '$who Dashboard',
       subtitle: desktop ? _societyAndDate(ref) : null,
+      maxWidth: desktop ? kContentMaxWidth : null,
+      actions: desktop && societyId != null ? [OverviewHeaderActions(societyId: societyId)] : const [],
       onRefresh: societyId == null ? null : () => _reloadOverview(ref, societyId),
       children: [
         if (!desktop) ...[
           _GreetingCard(user: user, subtitle: '${who == 'Committee' ? 'Committee Member' : 'Committee $who'} · Governance overview'),
           const SizedBox(height: 18),
         ],
-        if (societyId != null) AdminOverview(societyId: societyId),
-        const SizedBox(height: 18),
-        const _SectionLabel('Quick Actions'),
-        const SizedBox(height: 10),
-        // The committee runs the society, so these open the society-wide lists, as the menu does.
-        _chipRow([
-          if (_on(user, 'complaints'))
-            _QuickActionChip(
-              icon: Icons.report_problem_rounded,
-              label: 'Complaints',
-              route: societyId == null ? AppRoutes.complaints : AppRoutes.complaintsSociety.replaceFirst(':societyId', societyId),
-            ),
-          const _QuickActionChip(icon: Icons.settings_outlined, label: 'Society Info', route: AppRoutes.societySettings),
-          if (_on(user, 'staff'))
-            const _QuickActionChip(icon: Icons.people_rounded, label: 'Staff', route: AppRoutes.staffList),
-          if (_on(user, 'visitors'))
-            _QuickActionChip(
-              icon: Icons.meeting_room_rounded,
-              label: 'Visitors',
-              route: societyId == null ? AppRoutes.visitorsMy : AppRoutes.visitorsSociety.replaceFirst(':societyId', societyId),
-            ),
-        ]),
+        if (societyId != null) AdminOverview(societyId: societyId, actions: desktop ? actions : const []),
+        if (!desktop || societyId == null) ...[
+          const SizedBox(height: 18),
+          const _SectionLabel('Quick Actions'),
+          const SizedBox(height: 10),
+          // The committee runs the society, so these open the society-wide lists, as the menu does.
+          _chipRow([
+            if (_on(user, 'complaints'))
+              _QuickActionChip(
+                icon: Icons.report_problem_rounded,
+                label: 'Complaints',
+                route: societyId == null ? AppRoutes.complaints : AppRoutes.complaintsSociety.replaceFirst(':societyId', societyId),
+              ),
+            const _QuickActionChip(icon: Icons.settings_outlined, label: 'Society Info', route: AppRoutes.societySettings),
+            if (_on(user, 'staff'))
+              const _QuickActionChip(icon: Icons.people_rounded, label: 'Staff', route: AppRoutes.staffList),
+            if (_on(user, 'visitors'))
+              _QuickActionChip(
+                icon: Icons.meeting_room_rounded,
+                label: 'Visitors',
+                route: societyId == null ? AppRoutes.visitorsMy : AppRoutes.visitorsSociety.replaceFirst(':societyId', societyId),
+              ),
+          ]),
+        ],
         const SizedBox(height: 18),
       ],
     );

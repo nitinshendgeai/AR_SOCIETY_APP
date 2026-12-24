@@ -202,7 +202,9 @@ Color _severityColor(String s) => switch (s) {
 /// society today. One request; each block shows only what the server could work out.
 class AdminOverview extends ConsumerWidget {
   final String societyId;
-  const AdminOverview({super.key, required this.societyId});
+  /// The dashboard's shortcuts, placed beside "Society today" on a computer (a phone's dashboard lists its own).
+  final List<OverviewAction> actions;
+  const AdminOverview({super.key, required this.societyId, this.actions = const []});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -227,7 +229,9 @@ class AdminOverview extends ConsumerWidget {
       data: (o) => _Body(
           o: o,
           societyId: societyId,
-          selector: o.cycles.isEmpty
+          actions: actions,
+          // On a computer the picker sits in the page header (OverviewCycleButton).
+          selector: o.cycles.isEmpty || isDesktopLayout(context)
               ? null
               : _CycleSelector(
                   cycles: o.cycles,
@@ -326,7 +330,9 @@ class _Body extends StatelessWidget {
 
   /// The billing cycle picker; null when the society has no cycle yet.
   final Widget? selector;
-  const _Body({required this.o, required this.societyId, required this.onRetry, this.selector});
+  final List<OverviewAction> actions;
+  const _Body(
+      {required this.o, required this.societyId, required this.onRetry, this.selector, this.actions = const []});
 
   @override
   Widget build(BuildContext context) {
@@ -336,40 +342,76 @@ class _Body extends StatelessWidget {
         : (o.collection != null && o.map != null)
             ? _Hero(c: o.collection!, map: o.map!)
             : _CollectionCard(c: o.collection);
+    final desktop = isDesktopLayout(context);
     final Widget attention = o.failed('attention')
         ? _SectionError(title: 'Needs attention', onRetry: onRetry)
-        : _AttentionCard(items: o.attention, societyId: societyId);
-    final desktop = isDesktopLayout(context);
+        : desktop
+            ? _AttentionPanel(items: o.attention, societyId: societyId)
+            : _AttentionCard(items: o.attention, societyId: societyId);
+    if (desktop) return _desktopBody(context, attention);
     final List<Widget> money = o.failed('money')
         ? [_SectionError(title: 'Money', onRetry: onRetry)]
         : o.money != null
             ? [const _Label('Money'), const SizedBox(height: 10), _MoneyRow(m: o.money!)]
             : const [];
     return LayoutBuilder(builder: (context, box) {
-      // The collection card with charts is tall, so it shares a row only on a computer.
-      final wide = box.maxWidth >= 860 && (collection is! _Hero || desktop);
+      // The collection card with charts is tall, so on a phone layout it never shares a row.
+      final wide = box.maxWidth >= 860 && collection is! _Hero;
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        // On a computer the money comes first; on a phone it follows what needs attention.
-        if (desktop && money.isNotEmpty) ...[...money, const SizedBox(height: 16)],
         if (selector != null) ...[selector!, const SizedBox(height: 14)],
         if (wide)
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(flex: 3, child: collection),
+            Expanded(flex: 5, child: collection),
             const SizedBox(width: 16),
-            Expanded(flex: 2, child: attention),
+            Expanded(flex: 4, child: attention),
           ])
         else ...[
           collection,
           const SizedBox(height: 16),
           attention,
         ],
-        if (!desktop && money.isNotEmpty) ...[const SizedBox(height: 20), ...money],
+        if (money.isNotEmpty) ...[const SizedBox(height: 20), ...money],
         const SizedBox(height: 20),
         const AccountsAgentTile(),
         const SizedBox(height: 20),
         const _Label('Society today'),
         const SizedBox(height: 10),
         _Glance(o: o, societyId: societyId, onRetry: onRetry),
+      ]);
+    });
+  }
+
+  /// A computer: money in a top row, the collection chart beside what needs attention, then today and the shortcuts.
+  Widget _desktopBody(BuildContext context, Widget attention) {
+    final Widget collection = o.failed('collection')
+        ? _SectionError(title: 'Maintenance collection', onRetry: onRetry)
+        : o.collection == null || o.collection!.bills == 0
+            ? _CollectionCard(c: o.collection)
+            : _CollectionPanel(c: o.collection!);
+    final today = _Frame(
+      title: context.tr('Society today'),
+      child: _Glance(o: o, societyId: societyId, onRetry: onRetry, framed: false),
+    );
+    return LayoutBuilder(builder: (context, box) {
+      final wide = box.maxWidth >= 860;
+      Widget row(Widget main, Widget side) => wide
+          ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(flex: 2, child: main),
+              const SizedBox(width: 16),
+              Expanded(flex: 1, child: side),
+            ])
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [main, const SizedBox(height: 16), side]);
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (o.failed('money')) ...[
+          _SectionError(title: 'Money', onRetry: onRetry),
+          const SizedBox(height: 16),
+        ] else if (o.money != null) ...[
+          _KpiStrip(m: o.money!),
+          const SizedBox(height: 16),
+        ],
+        row(collection, attention),
+        const SizedBox(height: 16),
+        if (actions.isEmpty) today else row(today, _ActionsPanel(actions: actions)),
       ]);
     });
   }
@@ -590,7 +632,8 @@ class _TrendBars extends StatelessWidget {
 class _Bar extends StatelessWidget {
   final double height;
   final Color color;
-  const _Bar({required this.height, required this.color});
+  final double width;
+  const _Bar({required this.height, required this.color, this.width = 12});
   @override
   Widget build(BuildContext context) {
     final target = height < 2 && height > 0 ? 2.0 : height;
@@ -600,7 +643,7 @@ class _Bar extends StatelessWidget {
       duration: AppMotion.reduced(context) ? Duration.zero : const Duration(milliseconds: 650),
       curve: Curves.easeOutCubic,
       builder: (context, h, _) => Container(
-          width: 12,
+          width: width,
           height: h,
           decoration: BoxDecoration(color: color, borderRadius: const BorderRadius.vertical(top: Radius.circular(3)))),
     );
@@ -663,7 +706,6 @@ class _Hero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (c.bills == 0) return _NotBilled(c: c);
-    final desktop = isDesktopLayout(context);
     final ringPanel = Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
       Text(c.cycleName, style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary)),
       const SizedBox(height: 10),
@@ -682,7 +724,7 @@ class _Hero extends StatelessWidget {
         Text('${_n(c.draftBills, 'bill is', 'bills are')} made but not issued yet, so not counted here.',
             textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.3)),
       ],
-      if (!desktop && c.trend.length > 1) ...[
+      if (c.trend.length > 1) ...[
         const SizedBox(height: 16),
         _TrendBars(points: c.trend),
       ],
@@ -692,19 +734,6 @@ class _Hero extends StatelessWidget {
       title: 'Maintenance collection',
       trailing: TextButton(onPressed: () => context.go(AppRoutes.maintenanceBilling), child: const Text('Billing')),
       child: LayoutBuilder(builder: (context, box) {
-        // On a computer the trend and the status chart sit beside the ring.
-        if (desktop && box.maxWidth >= 480) {
-          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 220, child: ringPanel),
-            const SizedBox(width: 24),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                if (c.trend.length > 1) ...[_TrendBars(points: c.trend), const SizedBox(height: 20)],
-                mapPanel,
-              ]),
-            ),
-          ]);
-        }
         if (box.maxWidth >= 720) {
           return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             SizedBox(width: 280, child: ringPanel),
@@ -837,14 +866,14 @@ class _Glance extends StatelessWidget {
   final DashboardOverview o;
   final String societyId;
   final VoidCallback onRetry;
-  const _Glance({required this.o, required this.societyId, required this.onRetry});
+  final bool framed;
+  const _Glance({required this.o, required this.societyId, required this.onRetry, this.framed = true});
 
   @override
   Widget build(BuildContext context) {
     final fraction = o.flats == 0 ? 0.0 : o.occupied / o.flats;
     final partial = o.failed('occupancy') || o.failed('today') || o.failed('staff');
-    return _Frame(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    final content = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (partial) ...[
           Semantics(
             liveRegion: true,
@@ -898,8 +927,8 @@ class _Glance extends StatelessWidget {
           if (o.activeStaff != null)
             _Stat(Icons.badge_rounded, '${o.activeStaff}', 'Active staff', () => context.go(AppRoutes.staffList)),
         ]),
-      ]),
-    );
+      ]);
+    return framed ? _Frame(child: content) : content;
   }
 }
 
@@ -954,4 +983,367 @@ class AccountsAgentTile extends ConsumerWidget {
           onTap: () => context.push(AppRoutes.accountsAgent)),
     ]);
   }
+}
+
+// ── Computer layout ──────────────────────────────────────────────────────────
+
+/// A shortcut offered on the overview.
+class OverviewAction {
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+  const OverviewAction(this.icon, this.label, this.onTap);
+}
+
+/// The billing cycle picker and the way into Billing, for the page header on a computer.
+class OverviewHeaderActions extends ConsumerWidget {
+  final String societyId;
+  const OverviewHeaderActions({super.key, required this.societyId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(dashboardOverviewProvider(societyId));
+    final o = async.valueOrNull;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      if (o != null && o.cycles.isNotEmpty) ...[
+        SizedBox(
+          width: 320,
+          child: _CycleSelector(
+              cycles: o.cycles,
+              selectedId: o.selectedCycleId,
+              loading: async.isLoading,
+              onPick: (c) => ref.read(dashboardCycleProvider(societyId).notifier).state = c.isCurrent ? null : c.id),
+        ),
+        const SizedBox(width: 10),
+      ],
+      FilledButton(onPressed: () => context.go(AppRoutes.maintenanceBilling), child: Text(context.tr('Open billing'))),
+    ]);
+  }
+}
+
+/// The four money figures as one compact row.
+class _KpiStrip extends StatelessWidget {
+  final MoneyBlock m;
+  const _KpiStrip({required this.m});
+
+  @override
+  Widget build(BuildContext context) {
+    final surplus = m.fyIncome - m.fyExpense;
+    final tiles = [
+      _Kpi('Cash and bank', _inr(m.cash + m.bank), 'Bank ${_inr(m.bank)}', AppTheme.primary,
+          () => context.go(AppRoutes.accounts)),
+      _Kpi(
+          "Members' dues",
+          _inr(m.membersDues),
+          m.membersDuesInAdvance && m.membersDues > 0 ? 'Net advance received' : 'Receivable',
+          m.membersDues > 0 && !m.membersDuesInAdvance ? AppTheme.error : AppTheme.success,
+          () => context.go(AppRoutes.accountsMembers)),
+      _Kpi('Income ${m.fy}', _inr(m.fyIncome), 'This financial year', AppTheme.success,
+          () => context.go(AppRoutes.accounts)),
+      _Kpi('Spent ${m.fy}', _inr(m.fyExpense),
+          surplus >= 0 ? 'Surplus ${_inr(surplus)}' : 'Deficit ${_inr(-surplus)}', AppTheme.warning,
+          () => context.go(AppRoutes.accounts)),
+    ];
+    return IntrinsicHeight(
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (var i = 0; i < tiles.length; i++) ...[if (i > 0) const SizedBox(width: 16), Expanded(child: tiles[i])],
+      ]),
+    );
+  }
+}
+
+class _Kpi extends StatelessWidget {
+  final String label, value, note;
+  final Color color;
+  final VoidCallback onTap;
+  const _Kpi(this.label, this.value, this.note, this.color, this.onTap);
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppTheme.radiusL),
+          child: _Frame(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Container(width: 8, height: 8, decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(2))),
+                const SizedBox(width: 8),
+                Expanded(
+                    child: Text(label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary))),
+                Icon(Icons.chevron_right_rounded, size: 18, color: AppTheme.textTertiary),
+              ]),
+              const SizedBox(height: 8),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(value, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: AppTheme.textPrimary)),
+              ),
+              const SizedBox(height: 2),
+              Text(note,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// The cycle's figures in one row, a progress bar and the recent cycles on a rupee scale.
+class _CollectionPanel extends StatelessWidget {
+  final CollectionBlock c;
+  const _CollectionPanel({required this.c});
+
+  @override
+  Widget build(BuildContext context) {
+    final fraction = c.billed <= 0 ? 0.0 : (c.collected / c.billed).clamp(0.0, 1.0);
+    final color = _CollectionCard._pctColor(c.percent);
+    return _Frame(
+      title: 'Maintenance collection',
+      trailing: Text(c.cycleName, style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(spacing: 40, runSpacing: 12, children: [
+          _Figure('Collected', _inr(c.collected), AppTheme.textPrimary),
+          _Figure('Billed', _inr(c.billed), AppTheme.textPrimary),
+          _Figure('Outstanding', _inr(c.outstanding), c.outstanding > 0 ? AppTheme.error : AppTheme.textPrimary),
+          _Figure('Bills paid', '${c.paidBills} of ${c.bills}', AppTheme.textPrimary),
+          if (c.overdueBills > 0) _Figure('Overdue', '${c.overdueBills}', AppTheme.error),
+          _Figure('Collection rate', '${c.percent}%', color),
+        ]),
+        const SizedBox(height: 14),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: LinearProgressIndicator(value: fraction, minHeight: 8, backgroundColor: AppTheme.border, color: color),
+        ),
+        if (c.draftBills > 0) ...[
+          const SizedBox(height: 10),
+          Text('${_n(c.draftBills, 'bill is', 'bills are')} made but not issued yet, so not counted here.',
+              style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+        ],
+        if (c.trend.isNotEmpty) ...[const SizedBox(height: 22), _TrendChart(points: c.trend)],
+      ]),
+    );
+  }
+}
+
+class _Figure extends StatelessWidget {
+  final String label, value;
+  final Color color;
+  const _Figure(this.label, this.value, this.color);
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(context.tr(label), style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+        const SizedBox(height: 2),
+        Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: color)),
+      ]);
+}
+
+/// The smallest "round" step that four of cover [max].
+double _axisStep(double max) {
+  if (max <= 0) return 1;
+  var unit = 1.0;
+  while (unit * 10 <= max / 4) {
+    unit *= 10;
+  }
+  for (final m in const [1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 5.0]) {
+    if (unit * m * 4 >= max) return unit * m;
+  }
+  return unit * 10;
+}
+
+/// "₹3.5L", "₹50K": short enough for an axis.
+String _axisLabel(double v) {
+  String trim(double x) => x.toStringAsFixed(x == x.roundToDouble() ? 0 : 1);
+  if (v >= 100000) return '₹${trim(v / 100000)}L';
+  if (v >= 1000) return '₹${trim(v / 1000)}K';
+  return v == 0 ? '0' : '₹${trim(v)}';
+}
+
+/// Billed and collected for each recent cycle, against a rupee axis.
+class _TrendChart extends StatelessWidget {
+  final List<CollectionTrendPoint> points;
+  const _TrendChart({required this.points});
+
+  @override
+  Widget build(BuildContext context) {
+    final step = _axisStep(points.fold<double>(0, (m, p) => [m, p.billed, p.collected].reduce((a, b) => a > b ? a : b)));
+    final top = step * 4;
+    const height = 200.0;
+    final axisStyle = TextStyle(fontSize: 11, color: AppTheme.textSecondary);
+    return Column(children: [
+      SizedBox(
+        height: height + 16,
+        child: Stack(children: [
+          for (var i = 0; i <= 4; i++)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: height * i / 4,
+              child: Row(children: [
+                SizedBox(width: 48, height: 14, child: Text(_axisLabel(step * i), style: axisStyle)),
+                Expanded(child: Container(height: 1, color: AppTheme.border)),
+              ]),
+            ),
+          Positioned(
+            left: 48,
+            right: 0,
+            bottom: 7,
+            height: height,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              for (final p in points)
+                Expanded(
+                  child: Tooltip(
+                    message: '${p.name}\nBilled ${_inr(p.billed)}\nCollected ${_inr(p.collected)}',
+                    child: Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                      _Bar(height: height * p.billed / top, color: AppTheme.primary.withOpacity(0.25), width: 28),
+                      const SizedBox(width: 6),
+                      _Bar(height: height * p.collected / top, color: AppTheme.primary, width: 28),
+                    ]),
+                  ),
+                ),
+            ]),
+          ),
+        ]),
+      ),
+      const SizedBox(height: 4),
+      Padding(
+        padding: const EdgeInsets.only(left: 48),
+        child: Row(children: [
+          for (final p in points)
+            Expanded(
+                child: Text(_shortCycle(p.name),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: axisStyle)),
+        ]),
+      ),
+      const SizedBox(height: 8),
+      Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+        _Key(color: AppTheme.primary.withOpacity(0.25), label: 'Billed'),
+        const SizedBox(width: 14),
+        _Key(color: AppTheme.primary, label: 'Collected'),
+      ]),
+    ]);
+  }
+}
+
+/// What is waiting on the office, the Accounts Agent's work included, as one list with a count on each row.
+class _AttentionPanel extends ConsumerWidget {
+  final List<AttentionItem> items;
+  final String societyId;
+  const _AttentionPanel({required this.items, required this.societyId});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final agent = ref.watch(agentDashboardProvider).valueOrNull;
+    final urgent = agent == null ? 0 : (agent.open['CRITICAL'] ?? 0) + (agent.open['HIGH'] ?? 0);
+    final pending = agent?.pendingApprovals ?? 0;
+    void openAgent() => context.push(AppRoutes.accountsAgent);
+    final rows = <Widget>[
+      for (final i in items)
+        if (_attn.containsKey(i.key))
+          _CountRow(
+              count: i.count,
+              text: _attn[i.key]!.text(i),
+              color: _severityColor(i.severity),
+              onTap: () => _attn[i.key]!.open(context, societyId)),
+      if (urgent > 0)
+        _CountRow(
+            count: urgent,
+            text: 'Accounts Agent findings to review',
+            color: AppTheme.error,
+            onTap: openAgent),
+      if (pending > 0)
+        _CountRow(count: pending, text: 'corrections waiting for approval', color: AppTheme.primary, onTap: openAgent),
+    ];
+    return _Frame(
+      title: 'Needs attention',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(children: [
+              Icon(Icons.check_circle_rounded, color: AppTheme.success, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: Text('All clear. Nothing is waiting on the office right now.',
+                      style: TextStyle(fontSize: 13.5, color: AppTheme.textSecondary, height: 1.35))),
+            ]),
+          ),
+        for (var i = 0; i < rows.length; i++) ...[if (i > 0) const Divider(height: 1), rows[i]],
+        // The way into the agent stays when it has nothing to report.
+        if (urgent == 0 && pending == 0)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+                onPressed: openAgent,
+                icon: const Icon(Icons.policy_rounded, size: 18),
+                label: const Text('Accounts Agent')),
+          ),
+      ]),
+    );
+  }
+}
+
+class _CountRow extends StatelessWidget {
+  final int count;
+  final String text;
+  final Color color;
+  final VoidCallback onTap;
+  const _CountRow({required this.count, required this.text, required this.color, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    // The badge carries the number, so a sentence that starts with it does not say it twice.
+    final rest = text.startsWith('$count ') ? text.substring('$count '.length) : text;
+    final label = rest.isEmpty ? rest : '${rest[0].toUpperCase()}${rest.substring(1)}';
+    return Semantics(
+      button: true,
+      label: '$count $label',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          child: Row(children: [
+            Container(
+              constraints: const BoxConstraints(minWidth: 44),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: color.withOpacity(0.12), borderRadius: BorderRadius.circular(8)),
+              // The number is in the text colour: the status colours are for fills, not small text.
+              child: Text('$count', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppTheme.textPrimary)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Text(label, style: TextStyle(fontSize: 13.5, color: AppTheme.textPrimary, height: 1.3))),
+            Icon(Icons.chevron_right_rounded, size: 18, color: AppTheme.textTertiary),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionsPanel extends StatelessWidget {
+  final List<OverviewAction> actions;
+  const _ActionsPanel({required this.actions});
+
+  @override
+  Widget build(BuildContext context) => _Frame(
+        title: context.tr('Quick Actions'),
+        child: LayoutBuilder(
+          builder: (context, box) => Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final a in actions)
+              SizedBox(
+                width: (box.maxWidth - 8) / 2,
+                child: OutlinedButton.icon(
+                    onPressed: a.onTap,
+                    icon: Icon(a.icon, size: 18),
+                    label: Text(context.tr(a.label), maxLines: 1, overflow: TextOverflow.ellipsis)),
+              ),
+          ]),
+        ),
+      );
 }
