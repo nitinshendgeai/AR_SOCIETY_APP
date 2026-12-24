@@ -27,7 +27,7 @@ acceptance criteria §6. Phase 9 device verification and screenshots remain pend
 | 2 | Brand identity | **Approved / Merged** (PR #382, `a9c2bafc`) | 2026-12-11 | `docs/ui-ux/phases/02-brand-identity.md` |
 | 3 | Design system | **Approved, implemented, validated and merged** (PR #386, `4dfeb4ab`) | 2026-12-11 (proposal), 2026-12-12 (implementation) | `docs/ui-ux/phases/03-design-system.md` |
 | 4 | Responsive navigation | **Integrated with latest `main`; ready for PR review (local only: not pushed, merged or deployed)** | Direction 2026-12-12; checklist and DD-032 2026-12-13 | `docs/ui-ux/phases/04-navigation.md` |
-| 5 | Dashboards | Not started | — | `docs/ui-ux/phases/05-dashboards.md` |
+| 5 | Dashboards | Partly: admin/committee overview (DD-040) | — | `docs/ui-ux/phases/05-dashboards.md` |
 | 6 | Visitor management | Not started | — | `docs/ui-ux/phases/06-visitors.md` |
 | 7 | Remaining modules | Not started | — | `docs/ui-ux/phases/07-<module>.md` |
 | 8 | Visual polish | Not started | — | `docs/ui-ux/phases/08-polish.md` |

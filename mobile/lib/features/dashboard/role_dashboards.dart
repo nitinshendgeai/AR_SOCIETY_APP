@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ar_society_app/core/layout/app_shell.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:intl/intl.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -110,13 +111,17 @@ class _DashboardShell extends ConsumerWidget {
   /// Pull down to reload the figures; null for a dashboard whose figures reload another way.
   final Future<void> Function()? onRefresh;
 
-  const _DashboardShell({required this.title, required this.children, this.onRefresh});
+  /// Under the title on a computer.
+  final String? subtitle;
+
+  const _DashboardShell({required this.title, required this.children, this.onRefresh, this.subtitle});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Sign-out is not in this header: the desktop account menu and the phone's More sheet carry it.
     return AppPage(
       title: context.tr(title),
+      subtitle: subtitle,
       showBack: false,
       // No drawer: on a phone the bottom bar and its More menu already hold the same menu (and a second hamburger
       // menu only crowded the header); on a computer the sidebar does.
@@ -538,6 +543,13 @@ class _TrialStatusWidget extends StatelessWidget {
 
 // ── Admin Dashboard ───────────────────────────────────────────────────────────
 
+/// "Society name · Thu, 24 Dec": what a computer's overview header says in place of the greeting banner.
+String _societyAndDate(WidgetRef ref) {
+  final society = ref.watch(societyInfoProvider).valueOrNull?.name.trim() ?? '';
+  final date = DateFormat('EEE, d MMM').format(DateTime.now());
+  return society.isEmpty ? date : '$society · $date';
+}
+
 class AdminDashboardScreen extends ConsumerWidget {
   const AdminDashboardScreen({super.key});
 
@@ -545,6 +557,7 @@ class AdminDashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
     final societyId = user?.societyId;
+    final desktop = isDesktopLayout(context);
 
     Widget trialBanner = const SizedBox.shrink();
     if (societyId != null) {
@@ -571,10 +584,13 @@ class AdminDashboardScreen extends ConsumerWidget {
 
     return _DashboardShell(
       title: 'Society Overview',
+      subtitle: desktop ? _societyAndDate(ref) : null,
       onRefresh: societyId == null ? null : () => _reloadOverview(ref, societyId),
       children: [
-        _GreetingCard(user: user, subtitle: 'Society Admin · Operational dashboard'),
-        const SizedBox(height: 18),
+        if (!desktop) ...[
+          _GreetingCard(user: user, subtitle: 'Society Admin · Operational dashboard'),
+          const SizedBox(height: 18),
+        ],
         trialBanner,
         if (societyId != null) AdminOverview(societyId: societyId),
         const SizedBox(height: 18),
@@ -618,15 +634,19 @@ class CommitteeDashboardScreen extends ConsumerWidget {
     final user = ref.watch(currentUserProvider);
     final societyId = user?.societyId;
     final who = _titleFor(user);
+    final desktop = isDesktopLayout(context);
 
     // The committee sees the same overview as the admin: one request to the same endpoint (which already allows
     // committee), so the money, collection and "needs attention" figures are the server's, and identical.
     return _DashboardShell(
       title: '$who Dashboard',
+      subtitle: desktop ? _societyAndDate(ref) : null,
       onRefresh: societyId == null ? null : () => _reloadOverview(ref, societyId),
       children: [
-        _GreetingCard(user: user, subtitle: '${who == 'Committee' ? 'Committee Member' : 'Committee $who'} · Governance overview'),
-        const SizedBox(height: 18),
+        if (!desktop) ...[
+          _GreetingCard(user: user, subtitle: '${who == 'Committee' ? 'Committee Member' : 'Committee $who'} · Governance overview'),
+          const SizedBox(height: 18),
+        ],
         if (societyId != null) AdminOverview(societyId: societyId),
         const SizedBox(height: 18),
         const _SectionLabel('Quick Actions'),

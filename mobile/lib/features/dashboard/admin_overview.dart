@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ar_society_app/core/layout/app_shell.dart';
 import 'package:ar_society_app/core/motion/motion.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -223,20 +224,17 @@ class AdminOverview extends ConsumerWidget {
               label: const Text('Try again')),
         ]),
       ),
-      data: (o) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (o.cycles.isNotEmpty) ...[
-          _CycleSelector(
-              cycles: o.cycles,
-              selectedId: o.selectedCycleId,
-              loading: async.isLoading,
-              onPick: (c) => ref.read(dashboardCycleProvider(societyId).notifier).state = c.isCurrent ? null : c.id),
-          const SizedBox(height: 14),
-        ],
-        _Body(
-            o: o,
-            societyId: societyId,
-            onRetry: () => ref.invalidate(dashboardOverviewProvider(societyId))),
-      ]),
+      data: (o) => _Body(
+          o: o,
+          societyId: societyId,
+          selector: o.cycles.isEmpty
+              ? null
+              : _CycleSelector(
+                  cycles: o.cycles,
+                  selectedId: o.selectedCycleId,
+                  loading: async.isLoading,
+                  onPick: (c) => ref.read(dashboardCycleProvider(societyId).notifier).state = c.isCurrent ? null : c.id),
+          onRetry: () => ref.invalidate(dashboardOverviewProvider(societyId))),
     );
   }
 }
@@ -325,7 +323,10 @@ class _Body extends StatelessWidget {
   final DashboardOverview o;
   final String societyId;
   final VoidCallback onRetry;
-  const _Body({required this.o, required this.societyId, required this.onRetry});
+
+  /// The billing cycle picker; null when the society has no cycle yet.
+  final Widget? selector;
+  const _Body({required this.o, required this.societyId, required this.onRetry, this.selector});
 
   @override
   Widget build(BuildContext context) {
@@ -338,30 +339,31 @@ class _Body extends StatelessWidget {
     final Widget attention = o.failed('attention')
         ? _SectionError(title: 'Needs attention', onRetry: onRetry)
         : _AttentionCard(items: o.attention, societyId: societyId);
+    final desktop = isDesktopLayout(context);
+    final List<Widget> money = o.failed('money')
+        ? [_SectionError(title: 'Money', onRetry: onRetry)]
+        : o.money != null
+            ? [const _Label('Money'), const SizedBox(height: 10), _MoneyRow(m: o.money!)]
+            : const [];
     return LayoutBuilder(builder: (context, box) {
-      final hero = collection is _Hero;
-      final wide = box.maxWidth >= 860 && !hero;
+      // The collection card with charts is tall, so it shares a row only on a computer.
+      final wide = box.maxWidth >= 860 && (collection is! _Hero || desktop);
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        // On a computer the money comes first; on a phone it follows what needs attention.
+        if (desktop && money.isNotEmpty) ...[...money, const SizedBox(height: 16)],
+        if (selector != null) ...[selector!, const SizedBox(height: 14)],
         if (wide)
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(flex: 5, child: collection),
+            Expanded(flex: 3, child: collection),
             const SizedBox(width: 16),
-            Expanded(flex: 4, child: attention),
+            Expanded(flex: 2, child: attention),
           ])
         else ...[
           collection,
           const SizedBox(height: 16),
           attention,
         ],
-        if (o.failed('money')) ...[
-          const SizedBox(height: 20),
-          _SectionError(title: 'Money', onRetry: onRetry),
-        ] else if (o.money != null) ...[
-          const SizedBox(height: 20),
-          const _Label('Money'),
-          const SizedBox(height: 10),
-          _MoneyRow(m: o.money!),
-        ],
+        if (!desktop && money.isNotEmpty) ...[const SizedBox(height: 20), ...money],
         const SizedBox(height: 20),
         const AccountsAgentTile(),
         const SizedBox(height: 20),
@@ -461,6 +463,7 @@ class _CollectionCard extends StatelessWidget {
       );
     }
     final cl = c!;
+    if (cl.bills == 0) return _NotBilled(c: cl);
     final fraction = cl.billed <= 0 ? 0.0 : (cl.collected / cl.billed).clamp(0.0, 1.0);
     return _Frame(
       title: 'Maintenance collection',
@@ -531,9 +534,9 @@ class _Fact extends StatelessWidget {
       ]);
 }
 
-/// "October 2026" -> "Oct 26", so six labels fit across a phone. Other names stay as they are.
+/// "October 2026" and "October 2026 Maintenance" -> "Oct 26", so six labels fit across a phone. Other names stay as they are.
 String _shortCycle(String name) {
-  final m = RegExp(r'^([A-Za-z]{3})[A-Za-z]*\s+(\d{2})(\d{2})$').firstMatch(name.trim());
+  final m = RegExp(r'^([A-Za-z]{3})[A-Za-z]*\s+(\d{2})(\d{2})(\s+Maintenance)?$', caseSensitive: false).firstMatch(name.trim());
   return m == null ? name : '${m.group(1)} ${m.group(3)}';
 }
 
@@ -616,6 +619,40 @@ class _Key extends StatelessWidget {
       ]);
 }
 
+/// A cycle with nothing billed yet: says so, offers Billing, and keeps the history of the cycles that were billed.
+class _NotBilled extends StatelessWidget {
+  final CollectionBlock c;
+  const _NotBilled({required this.c});
+
+  @override
+  Widget build(BuildContext context) {
+    final drafts = c.draftBills > 0;
+    final history = [for (final p in c.trend) if (p.billed > 0 || p.collected > 0) p];
+    return _Frame(
+      title: 'Maintenance collection',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(c.cycleName, style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary)),
+        const SizedBox(height: 6),
+        Text(context.tr(drafts ? 'Bills not issued yet' : 'Bills not generated yet'),
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.textPrimary)),
+        const SizedBox(height: 4),
+        Text(
+            context.tr(drafts
+                ? 'Issue the bills to see what has been collected.'
+                : 'Generate the bills for this cycle to see what has been collected.'),
+            style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary, height: 1.4)),
+        const SizedBox(height: 12),
+        OutlinedButton(
+            onPressed: () => context.go(AppRoutes.maintenanceBilling), child: Text(context.tr('Open billing'))),
+        if (history.isNotEmpty) ...[
+          const SizedBox(height: 18),
+          _TrendBars(points: history),
+        ],
+      ]),
+    );
+  }
+}
+
 // ── The hero: the collection ring beside the status and per-wing charts (no flats listed) ─
 
 class _Hero extends StatelessWidget {
@@ -625,6 +662,8 @@ class _Hero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (c.bills == 0) return _NotBilled(c: c);
+    final desktop = isDesktopLayout(context);
     final ringPanel = Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
       Text(c.cycleName, style: TextStyle(fontSize: 12.5, color: AppTheme.textSecondary)),
       const SizedBox(height: 10),
@@ -643,7 +682,7 @@ class _Hero extends StatelessWidget {
         Text('${_n(c.draftBills, 'bill is', 'bills are')} made but not issued yet, so not counted here.',
             textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.3)),
       ],
-      if (c.trend.length > 1) ...[
+      if (!desktop && c.trend.length > 1) ...[
         const SizedBox(height: 16),
         _TrendBars(points: c.trend),
       ],
@@ -653,6 +692,19 @@ class _Hero extends StatelessWidget {
       title: 'Maintenance collection',
       trailing: TextButton(onPressed: () => context.go(AppRoutes.maintenanceBilling), child: const Text('Billing')),
       child: LayoutBuilder(builder: (context, box) {
+        // On a computer the trend and the status chart sit beside the ring.
+        if (desktop && box.maxWidth >= 480) {
+          return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 220, child: ringPanel),
+            const SizedBox(width: 24),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (c.trend.length > 1) ...[_TrendBars(points: c.trend), const SizedBox(height: 20)],
+                mapPanel,
+              ]),
+            ),
+          ]);
+        }
         if (box.maxWidth >= 720) {
           return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             SizedBox(width: 280, child: ringPanel),

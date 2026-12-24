@@ -178,6 +178,38 @@ void main() {
     expect(find.textContaining('All clear'), findsOneWidget);       // now a genuine result
   });
 
+  testWidgets('a cycle with nothing billed says so instead of drawing zeros', (t) async {
+    phone(t);
+    final j = _json();
+    final c = j['collection'] as Map<String, dynamic>;
+    c..['cycle_name'] = 'December 2026 Maintenance'..['bills'] = 0..['billed'] = '0'..['collected'] = '0'..['percent'] = 0;
+    c['trend'] = [
+      {'name': 'November 2026 Maintenance', 'billed': '58500.00', 'collected': '39075.00'},
+      {'name': 'December 2026 Maintenance', 'billed': '0', 'collected': '0'},
+    ];
+    await t.pumpWidget(_wrap(() async => DashboardOverview.fromJson(j)));
+    await t.pumpAndSettle();
+    expect(find.text('Bills not generated yet'), findsOneWidget);
+    expect(find.text('Open billing'), findsOneWidget);
+    expect(find.text('0%'), findsNothing);
+    expect(find.text('Nov 26'), findsOneWidget);
+    expect(find.text('Dec 26'), findsNothing);
+  });
+
+  for (final (width, moneyFirst) in const [(420.0, false), (1440.0, true)]) {
+    testWidgets('at ${width.toInt()} px the money cards come ${moneyFirst ? 'before' : 'after'} the collection', (t) async {
+      t.view.physicalSize = Size(width, 2400);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.resetPhysicalSize);
+      addTearDown(t.view.resetDevicePixelRatio);
+      await t.pumpWidget(_wrap(() async => DashboardOverview.fromJson(_json())));
+      await t.pumpAndSettle();
+      final money = t.getTopLeft(find.text('Cash and bank')).dy;
+      final collection = t.getTopLeft(find.text('Maintenance collection')).dy;
+      expect(money < collection, moneyFirst);
+    });
+  }
+
   group('billing cycle selector', () {
     Map<String, dynamic> withCycles() => _json()
       ..['cycles'] = [
