@@ -206,6 +206,10 @@ class MaintenanceChargeConfig(Base, TimestampMixin):
     society_id    = Column(UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=False, index=True)
     charge_type   = Column(Enum(ChargeType, values_callable=lambda e: [x.value for x in e]), nullable=False, index=True)
     name          = Column(String(150), nullable=False)
+    # The society's own category, when chosen; `charge_type` then holds what that category behaves like.
+    category_id   = Column(UUID(as_uuid=True), ForeignKey("maintenance_categories.id", ondelete="SET NULL"),
+                           nullable=True)
+    custom_category = relationship("MaintenanceCategory", lazy="joined")
     description   = Column(Text, nullable=True)
     default_amount = Column(Numeric(10, 2), nullable=True)      # per flat per cycle
     is_per_sqft   = Column(Boolean, default=False, nullable=False)   # amount × area_sqft

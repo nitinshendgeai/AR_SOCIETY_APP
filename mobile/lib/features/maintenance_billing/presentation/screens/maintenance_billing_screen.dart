@@ -11,6 +11,7 @@ import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart';
 import 'package:ar_society_app/features/parking/presentation/providers/parking_providers.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/category_field.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/providers/maintenance_billing_providers.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/billing_cycle_screen.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/flat_charges_tab.dart';
@@ -660,6 +661,7 @@ class _ChargeHeadSheetState extends ConsumerState<_ChargeHeadSheet> {
   late final _amountCtrl = TextEditingController(text: widget.existing?.defaultAmount ?? '');
   late final _taxCtrl = TextEditingController(text: widget.existing?.taxPercent ?? '0');
   late String _type = widget.existing?.chargeType ?? 'maintenance';
+  late String? _categoryId = widget.existing?.categoryId;
   late String _basis = widget.existing?.basis ?? 'fixed';
   late bool _service = widget.existing?.isServiceCharge ?? true;
   late bool _gst = widget.existing?.gstApplicable ?? true;
@@ -696,6 +698,7 @@ class _ChargeHeadSheetState extends ConsumerState<_ChargeHeadSheet> {
     _elementId = el.id;
     _ledger = null; // the element decides
     _type = el.category;
+    _categoryId = el.categoryId;
     _nameCtrl.text = el.name;
     _basis = el.defaultBasis;
     _amountCtrl.text = el.defaultAmount ?? '';
@@ -786,7 +789,7 @@ class _ChargeHeadSheetState extends ConsumerState<_ChargeHeadSheet> {
     await _run(
       () => _editing
           ? api.updateChargeHead(widget.existing!.id, {
-              'name': name, 'charge_type': _type, 'default_amount': amount, 'basis': _basis,
+              'name': name, 'charge_type': _type, 'category_id': _categoryId, 'default_amount': amount, 'basis': _basis,
               'is_service_charge': _service, 'gst_applicable': _gst, 'tax_percent': tax,
               'auto_from_expenses': auto, 'expense_months': months, 'expense_mode': mode,
               'two_wheeler_rate': twoWheeler,
@@ -799,7 +802,7 @@ class _ChargeHeadSheetState extends ConsumerState<_ChargeHeadSheet> {
             })
           : api.createChargeHead(
               societyId: widget.societyId, elementId: _elementId,
-              chargeType: _type, name: name, amount: amount,
+              chargeType: _type, categoryId: _categoryId, name: name, amount: amount,
               basis: _basis, isServiceCharge: _service, gstApplicable: _gst, taxPercent: tax,
               autoFromExpenses: auto, expenseMonths: months, expenseMode: mode,
               twoWheelerRate: twoWheeler,
@@ -871,14 +874,16 @@ class _ChargeHeadSheetState extends ConsumerState<_ChargeHeadSheet> {
                 style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
             const SizedBox(height: 14),
           ],
-          FormFieldBox(label: 'Type', required: true, child: DropdownButtonFormField<String>(
-            key: ValueKey('type-$_type'),
-            initialValue: _type,
-            isExpanded: true,
-            decoration: const InputDecoration(),
-            items: [for (final t in kChargeTypes) DropdownMenuItem(value: t.$1, child: Text(t.$2))],
-            onChanged: (v) => setState(() => _onTypeChanged(v ?? _type)),
-          )),
+          CategoryField(
+            label: 'Type',
+            societyId: widget.societyId,
+            category: _type,
+            categoryId: _categoryId,
+            onChanged: (type, id) => setState(() {
+              _onTypeChanged(type);
+              _categoryId = id;
+            }),
+          ),
           const SizedBox(height: 14),
           FormFieldBox(label: 'Name on bill', required: true, child: TextFormField(
             controller: _nameCtrl,
