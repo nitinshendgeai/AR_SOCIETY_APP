@@ -58,8 +58,9 @@ CENT = Decimal("0.01")
 ZERO = Decimal(0)
 # The vehicle kinds that pay a parking head's two-wheeler rate (VehicleType values).
 TWO_WHEELER_TYPES = {"motorcycle", "scooter", "bicycle"}
+# The lengths a cycle can state outright. "Monthly" is not one of them: it is what a cycle is saved as when nothing
+# was said (the app never says), so its length is read from its dates, as a custom cycle's is.
 FREQUENCY_MONTHS = {
-    CycleFrequency.MONTHLY: 1,
     CycleFrequency.QUARTERLY: 3,
     CycleFrequency.HALF_YEARLY: 6,
     CycleFrequency.YEARLY: 12,
@@ -103,11 +104,12 @@ def round_up_to_step(amount, step) -> Decimal:
 
 
 def cycle_months(cycle: BillingCycle) -> int:
+    """The months a cycle charges for: 1 Apr - 30 Jun is 3."""
     months = FREQUENCY_MONTHS.get(cycle.frequency)
     if months:
         return months
-    days = (cycle.cycle_end - cycle.cycle_start).days + 1
-    return max(1, round(days / 30.44))
+    by_dates = calendar_months(cycle.cycle_start, cycle.cycle_end)
+    return max(1, int(by_dates.quantize(Decimal(1), rounding=ROUND_HALF_UP)))
 
 
 def calendar_months(start: date, end: date) -> Decimal:

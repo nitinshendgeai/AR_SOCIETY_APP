@@ -376,8 +376,8 @@ def chk_parking(s) -> List:
     for a in allocs:
         if a.flat_id and _overlaps(a.start_date, _held_until(a), cycle.cycle_start, cycle.cycle_end):
             held[a.flat_id].append(a)
-    from app.modules.billing.services.maintenance_calculator import FREQUENCY_MONTHS
-    months = FREQUENCY_MONTHS.get(cycle.frequency, 1)
+    from app.modules.billing.services.maintenance_calculator import cycle_months
+    months = cycle_months(cycle)
     rate_head = paying[0] if len(paying) == 1 and not paying[0].auto_from_expenses else None
     for b in bills:
         billed = sum((_money(li.amount) for li in b.line_items if li.charge_type == ChargeType.PARKING), D0)

@@ -3,6 +3,8 @@ threshold, interest on arrears, and the preview. Expected values are
 worked out by hand in each test."""
 from datetime import date, timedelta
 from uuid import UUID
+
+import pytest
 from app.models.flat import OccupancyStatus
 from app.modules.billing.models.billing import MaintenanceBill
 from app.modules.parking.models.parking import (
@@ -270,3 +272,24 @@ def test_resident_cannot_change_maintenance_rules(client, db):
     r = client.put(f"/api/v1/billing/maintenance-settings/{society.id}",
                    json={"interest_rate_pct": "5"}, headers=resident["headers"])
     assert r.status_code == 403
+
+
+@pytest.mark.parametrize("start,end,months", [
+    (date(2027, 4, 1), date(2027, 4, 30), 1),
+    (date(2027, 2, 1), date(2027, 2, 28), 1),
+    (date(2027, 4, 1), date(2027, 6, 30), 3),
+    (date(2027, 4, 15), date(2027, 7, 14), 3),
+    (date(2027, 4, 1), date(2027, 9, 30), 6),
+    (date(2027, 4, 1), date(2028, 3, 31), 12),
+])
+def test_a_cycle_saved_without_a_frequency_charges_for_its_own_dates(client, db, start, end, months):
+    """The app sends only the dates, so the cycle is saved as "monthly": a three month cycle still bills three months."""
+    society, _flats, h = _rig(db, f"len{months}{start.month}{start.day}")
+    _charge(client, h, society.id, "Service charges", "fixed", "1000.00")
+    r = client.post("/api/v1/billing/cycles", json={
+        "society_id": str(society.id), "name": "Cycle", "cycle_start": str(start), "cycle_end": str(end),
+        "due_date": str(end + timedelta(days=10))}, headers=h)
+    assert r.status_code == 201, r.text
+    p = _preview(client, h, r.json()["id"])
+    assert p["months"] == months
+    assert set(_totals(p)) == {f"{1000 * months}.00"}
