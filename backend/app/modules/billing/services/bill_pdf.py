@@ -18,11 +18,11 @@ bye-laws 65-67, arrears and interest on arrears shown on the bill):
 - Current Bill Amount, Arrears/Advances, Current Interest/Late Fees,
   Previous Interest/Late Fees and the Total Maintenance Payable Amount;
 - Notes: how to pay by NEFT (beneficiary, account, IFSC, bank), interest on
-  late payment, queries within 7 days, dues subject to audit, the society's
+  late payment, dues subject to audit, the society's
   own notes;
 - "This is a Computer Generated bill, hence no signature is required.";
-- the receipts received towards the flat's previous bill, as a short table
-  (each payment's receipt itself is a separate document — receipt_pdf).
+- the flat's last receipt (its most recent payment, in full), as a short table
+  (the receipt itself is a separate document — receipt_pdf).
 
 Amounts print as "Rs." — the standard PDF fonts have no rupee glyph.
 """
@@ -363,15 +363,6 @@ def _is_interest(li) -> bool:
     return li.charge_type == ChargeType.PENALTY
 
 
-def _payments(bill: MaintenanceBill) -> list:
-    """(payment, amount set off against the bill): receipts not reversed,
-    and recorded payments set off against it (PaymentAllocation) that stand
-    — both count towards paid_amount."""
-    return [(r, r.amount) for r in bill.receipts if not r.is_reversed] + [
-        (a.payment, a.amount) for a in bill.allocations
-        if a.released_at is None and a.payment.is_active and a.payment.status != ReconciliationStatus.REJECTED]
-
-
 def society_header(society, width, compact: bool = False) -> List:
     """The letterhead, every line centred on a grey band over a red rule:
     the society's name, then Regn. No. and PAN (and GSTIN, on a tax
@@ -453,7 +444,6 @@ def generate_maintenance_bill_pdf(
     element_codes: Optional[Dict[str, str]] = None,
     element_names: Optional[Dict[str, str]] = None,
     accumulated_interest: Decimal = ZERO,
-    previous_bill: Optional[MaintenanceBill] = None,
     element_order: Optional[Dict[str, int]] = None,
     last_payment=None,
     area_based: Optional[set] = None,
@@ -461,10 +451,9 @@ def generate_maintenance_bill_pdf(
     """`element_codes`: {charge head name: standard element code} — decides
     which lines are monthly expenses. `accumulated_interest`: the unpaid
     interest inside the bill's arrears (Previous Interest/Late Fees).
-    `previous_bill`: the flat's bill before this one, whose receipts are
-    listed at the foot. `element_order`: {charge head name: its element's place in the society's list}, the order
-    the Boxed bill lists its particulars in. `last_payment`: the flat's most recent payment, printed as its last
-    receipt on the Boxed bill when the previous bill has none."""
+    `element_order`: {charge head name: its element's place in the society's list}, the order
+    the Boxed bill lists its particulars in. `last_payment`: the flat's most recent payment, printed at the foot
+    as its last receipt (not on the ADDA bill)."""
     society = bill.society
     society_name = society.name if society else "Society"
     buf = BytesIO()
@@ -473,7 +462,7 @@ def generate_maintenance_bill_pdf(
         author=society_name, pageCompression=1 if compress else 0, **PAGE_MARGINS,
     )
     doc.build(bill_story(bill, settings, doc.width, element_codes=element_codes, element_names=element_names,
-                         accumulated_interest=accumulated_interest, previous_bill=previous_bill,
+                         accumulated_interest=accumulated_interest,
                          element_order=element_order, last_payment=last_payment, area_based=area_based))
     return buf.getvalue()
 
@@ -481,7 +470,7 @@ def generate_maintenance_bill_pdf(
 def generate_bills_pdf(bills: List[dict], *, title: str, author: str, compress: bool = True) -> bytes:
     """Many bills in one PDF, each on its own page(s), in the order given. Each item is the keyword arguments of
     `bill_story` plus `bill` and `settings`: {"bill", "settings", "element_codes", "accumulated_interest",
-    "previous_bill"}."""
+    "last_payment"}."""
     buf = BytesIO()
     doc = SimpleDocTemplate(buf, pagesize=A4, title=title, author=author, pageCompression=1 if compress else 0,
                             **PAGE_MARGINS)
@@ -492,7 +481,6 @@ def generate_bills_pdf(bills: List[dict], *, title: str, author: str, compress: 
         story += bill_story(item["bill"], item.get("settings"), doc.width,
                             element_codes=item.get("element_codes"), element_names=item.get("element_names"),
                             accumulated_interest=item.get("accumulated_interest", ZERO),
-                            previous_bill=item.get("previous_bill"),
                             element_order=item.get("element_order"), last_payment=item.get("last_payment"),
                             area_based=item.get("area_based"))
     doc.build(story)
@@ -507,26 +495,24 @@ def bill_story(
     element_codes: Optional[Dict[str, str]] = None,
     element_names: Optional[Dict[str, str]] = None,
     accumulated_interest: Decimal = ZERO,
-    previous_bill: Optional[MaintenanceBill] = None,
     element_order: Optional[Dict[str, int]] = None,
     last_payment=None,
     area_based: Optional[set] = None,
 ) -> List:
-    """The flowables of one printed bill (the letterhead down to the receipts towards the previous bill), in the layout
-    the society chose (`MaintenanceSettings.bill_layout`). `element_order` and `last_payment` are used by the Boxed
-    layouts only."""
+    """The flowables of one printed bill (the letterhead down to the flat's last receipt), in the layout
+    the society chose (`MaintenanceSettings.bill_layout`). `element_order` is used by the Boxed and ADDA layouts."""
     layout = getattr(settings, "bill_layout", None) if settings is not None else None
     if layout == "adda":
         return adda_bill_story(bill, settings, width, element_names=element_names, accumulated_interest=accumulated_interest,
                                element_order=element_order, area_based=area_based)
     if layout in ("boxed", "boxed_plain"):
         return boxed_bill_story(bill, settings, width, element_codes=element_codes, element_names=element_names,
-                                accumulated_interest=accumulated_interest, previous_bill=previous_bill,
+                                accumulated_interest=accumulated_interest,
                                 plain_header=(layout == "boxed_plain"), element_order=element_order,
                                 last_payment=last_payment)
     if settings is not None and getattr(settings, "bill_layout", None) == "classic":
         return classic_bill_story(bill, settings, width, element_codes=element_codes, element_names=element_names,
-                                  accumulated_interest=accumulated_interest, previous_bill=previous_bill)
+                                  accumulated_interest=accumulated_interest, last_payment=last_payment)
     element_codes = element_codes or {}
     society = bill.society
     society_name = society.name if society else "Society"
@@ -665,8 +651,6 @@ def bill_story(
         grace = settings.interest_grace_days or 0
         notes.append(f"Interest @ {rate.normalize():f}% p.a. will be charged on dues not paid by the due date"
                      + (f" (grace period {grace} days)." if grace else "."))
-    notes.append("Any queries related to the bill should be raised within 7 days of bill issuance "
-                 "to the society office.")
     notes.append("Outstanding dues are subject to final audit.")
     if settings and settings.bill_notes:
         notes += [escape(line.strip()) for line in settings.bill_notes.splitlines() if line.strip()]
@@ -686,7 +670,7 @@ def bill_story(
     story.append(nb)
     story.append(Spacer(1, 10 * mm))
 
-    # ── Footer rule, and the receipts towards the previous bill ──
+    # ── Footer rule, and the flat's last receipt ──
     rule = HRFlowable(width="100%", thickness=2, color=RED)
     foot = Table([[rule, _p("This is a Computer Generated bill, hence no signature is required.", "foot"),
                    HRFlowable(width="100%", thickness=2, color=RED)]],
@@ -694,8 +678,8 @@ def bill_story(
     foot.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                               ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
     block = [foot]
-    if previous_bill is not None:
-        block += [Spacer(1, 3 * mm), _receipts_table(previous_bill, width)]
+    if last_payment is not None:
+        block += [Spacer(1, 3 * mm), _receipts_table(last_payment, width)]
     story.append(KeepTogether(block))
 
     return story
@@ -703,7 +687,7 @@ def bill_story(
 
 # ── The classic layout ────────────────────────────────────────────────────────
 # Every charge head on its own line (heads not charged print 0.00), the totals box, numbered notes, and the receipt slip
-# for the flat's previous bill at the foot over the signature line: the layout many older societies still print.
+# for the flat's last payment at the foot over the signature line: the layout many older societies still print.
 
 def _classic_notes(bill: MaintenanceBill, settings: Optional[MaintenanceSettings], society_name: str, van) -> List[str]:
     notes: List[str] = []
@@ -712,7 +696,6 @@ def _classic_notes(bill: MaintenanceBill, settings: Optional[MaintenanceSettings
         grace = settings.interest_grace_days or 0
         notes.append(f"Interest @ {rate.normalize():f}% p.a. will be charged on dues not paid by the due date"
                      + (f" (grace period {grace} days)." if grace else "."))
-    notes.append("Please inform the society office within 7 days in case of any discrepancy.")
     notes.append("Please mention your flat no. and bill no. on the back of the cheque.")
     if settings and (settings.bank_account_number or settings.upi_id or van):
         pay_to = settings.bank_account_name or society_name
@@ -734,19 +717,23 @@ def _classic_notes(bill: MaintenanceBill, settings: Optional[MaintenanceSettings
     return notes
 
 
-def _receipt_slip(prev: MaintenanceBill, payment, amount, flat, resident, width) -> Table:
-    """One payment received towards the previous bill, as the slip printed at the foot of the classic bill."""
+def _receipt_slip(payment, flat, resident, width) -> Table:
+    """The flat's last receipt, as the slip printed at the foot of the classic bill."""
     cheque = payment.payment_mode == PaymentMode.CHEQUE
     ref = (getattr(payment, "cheque_number", None) or payment.transaction_ref or "") \
         if payment.payment_mode != PaymentMode.CASH else ""
     mode = MODE_LABEL.get(payment.payment_mode, payment.payment_mode.value)
     vide = " ".join(x for x in [mode, ref, payment.bank_name if cheque and payment.bank_name else ""] if x)
     who = member_names(flat, resident)
+    amount = payment.amount
+    on_bill = getattr(payment, "bill", None)
+    towards = (f"Towards Bill No. {escape(on_bill.invoice_number)} Dated : {_dm(on_bill.bill_date)}"
+               if on_bill is not None else "Received on account")
     amt_box = Table([[_p(f"Rs. {_inr(amount)}", "cell_rb")]], colWidths=[40 * mm])
     amt_box.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.8, RULE), ("ALIGN", (0, 0), (-1, -1), "RIGHT"),
                                  ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]))
     rows = [
-        [Paragraph("<font color='#0B4A8B'><b><u>RECEIPT for Previous Bill</u></b></font>", S["cell_c"]), "", ""],
+        [Paragraph("<font color='#0B4A8B'><b><u>LAST RECEIPT</u></b></font>", S["cell_c"]), "", ""],
         [Paragraph(f"Receipt No.: <b>{escape(payment.receipt_number)}</b>", S["cell"]), "",
          Paragraph(f"Date : <b>{payment.payment_date.strftime('%d/%m/%Y')}</b>", S["cell_r"])],
         [Paragraph("Received with thanks from <b>" + escape(" & ".join(who)) + "</b>", S["cell"]), "",
@@ -754,7 +741,7 @@ def _receipt_slip(prev: MaintenanceBill, payment, amount, flat, resident, width)
         [_p(rs_in_words(amount)), "", amt_box],
         [Paragraph(f"Vide {escape(vide)}" if vide else "Vide Cash", S["cell"]), "",
          _p("Subject to realisation of cheque" if cheque else "", "small_r")],
-        [Paragraph(f"Towards Bill No. {escape(prev.invoice_number)} Dated : {_dm(prev.bill_date)}", S["cell"]), "", ""],
+        [Paragraph(towards, S["cell"]), "", ""],
     ]
     t = Table(rows, colWidths=[width * 0.5, width * 0.1, width * 0.4])
     t.setStyle(TableStyle([
@@ -777,12 +764,12 @@ def classic_bill_story(
     element_codes: Optional[Dict[str, str]] = None,
     element_names: Optional[Dict[str, str]] = None,
     accumulated_interest: Decimal = ZERO,
-    previous_bill: Optional[MaintenanceBill] = None,
+    last_payment=None,
 ) -> List:
     """The flowables of one bill in the classic layout. The same figures as the standard layout, laid out differently:
     each maintenance element is its own line (a charge head prints under the name of the element it was made from, and
     two heads of one element add up to one line), the totals sit in one box with the amount in words, the notes are numbered, and the
-    receipts for the previous bill print as slips above the signature line."""
+    flat's last receipt prints as a slip above the signature line."""
     element_codes = element_codes or {}
     element_names = element_names or {}
     society = bill.society
@@ -919,13 +906,10 @@ def classic_bill_story(
     story += [Paragraph(f"{i}. {n}", notes_style) for i, n in enumerate(_classic_notes(bill, settings, society_name, van), 1)]
     story.append(Spacer(1, 4 * mm))
 
-    # ── The receipt slip(s) for the previous bill, and the signature line ──
+    # ── The last receipt's slip, and the signature line ──
     block: List = []
-    if previous_bill is not None:
-        paid = sorted(_payments(previous_bill), key=lambda pa: (pa[0].payment_date, pa[0].receipt_number))
-        for payment, amount in paid[-3:]:            # the latest three; earlier ones are on their own receipts
-            block += [_receipt_slip(previous_bill, payment, amount, flat, bill.resident, width),
-                      Spacer(1, 3 * mm)]
+    if last_payment is not None:
+        block += [_receipt_slip(last_payment, flat, bill.resident, width), Spacer(1, 3 * mm)]
     block.append(sign_off(society_name, width, ""))
     story.append(KeepTogether(block))
     return story
@@ -978,7 +962,6 @@ def boxed_bill_story(
     element_codes: Optional[Dict[str, str]] = None,
     element_names: Optional[Dict[str, str]] = None,
     accumulated_interest: Decimal = ZERO,
-    previous_bill: Optional[MaintenanceBill] = None,
     plain_header: bool = False,
     element_order: Optional[Dict[str, int]] = None,
     last_payment=None,
@@ -987,8 +970,7 @@ def boxed_bill_story(
     `plain_header`: the society's name in plain black type over its address, e-mail and registration number, inside the
     frame (the original Boxed letterhead); otherwise the grey letterhead band and the "Maintenance Bill" title.
     `element_order`: {charge head name: its element's place in the society's list}, the order the particulars print
-    in. `last_payment`: the flat's most recent payment, printed as its last receipt when nothing was paid against the
-    previous bill."""
+    in. `last_payment`: the flat's most recent payment, printed as its last receipt."""
     element_names = element_names or {}
     society = bill.society
     society_name = society.name if society else "Society"
@@ -1197,14 +1179,13 @@ def boxed_bill_story(
         grace = settings.interest_grace_days or 0
         terms.append(f"INTEREST WILL BE CHARGED @ {rate.normalize():f}% P.A. ON OUTSTANDING MAINTENANCE"
                      + (f" (GRACE PERIOD {grace} DAYS)" if grace else ""))
-    terms.append("IN CASE OF ANY DISCREPANCY IN BILL CONTACT COMMITTEE WITHIN 7 DAYS FROM DATE OF BILL")
     if settings and settings.bill_notes:
         terms += [escape(x.strip()).upper() for x in settings.bill_notes.splitlines() if x.strip()]
     story.append(frame([[P("<b>Terms &amp; Conditions :</b>", "t")]] + [
         [Paragraph(f"<b>{i}.</b>&nbsp;&nbsp;{x}", st["terms"])] for i, x in enumerate(terms, 1)], [width],
         [("TOPPADDING", (0, 1), (-1, -1), 0.5), ("BOTTOMPADDING", (0, 1), (-1, -1), 0.5)]))
 
-    # ── Receipt(s): what was paid against the previous bill; when nothing was, the flat's last receipt ──
+    # ── The flat's last receipt ──
     def receipt_frame(payment, amount, against: str, title: str):
         cheque = payment.payment_mode == PaymentMode.CHEQUE
         rows = [
@@ -1222,16 +1203,9 @@ def boxed_bill_story(
         ]
         return frame(rows, [width])
 
-    paid = []
-    if previous_bill is not None:
-        paid = sorted(_payments(previous_bill), key=lambda pa: (pa[0].payment_date, pa[0].receipt_number))[-3:]
-    for payment, amount in paid:
-        story.append(receipt_frame(payment, amount, f"Against Ref No Bill /{escape(previous_bill.invoice_number)}",
-                                   "R E C E I P T"))
-    if not paid and last_payment is not None:
-        # nothing was paid against the previous bill (it is unpaid, or the money was paid on account): the last receipt
-        on_bill = getattr(last_payment, "bill", None)
-        against = f"Against Ref No Bill /{escape(on_bill.invoice_number)}" if on_bill is not None else "On account"
+    if last_payment is not None:
+        against = f"Against Ref No Bill /{escape(last_payment.bill.invoice_number)}" \
+            if getattr(last_payment, "bill", None) is not None else "On account"
         story.append(receipt_frame(last_payment, last_payment.amount, against, "L A S T &nbsp; R E C E I P T"))
 
     story.append(Spacer(1, 1.5 * mm))
@@ -1487,30 +1461,29 @@ def _interest_working_table(bill: MaintenanceBill, width) -> Optional[Table]:
     return t
 
 
-def _receipts_table(prev: MaintenanceBill, width) -> Table:
-    """'Receipts: Towards Bill No. X for Apr-2026' — the payments received
-    against the flat's previous bill."""
-    month = prev.cycle.cycle_start.strftime("%b-%Y") if prev.cycle else prev.bill_date.strftime("%b-%Y")
+def _against(payment) -> str:
+    """The bill a payment was recorded against, or "On account"."""
+    on_bill = getattr(payment, "bill", None)
+    return f"Bill No. {on_bill.invoice_number}" if on_bill is not None else "On account"
+
+
+def _receipts_table(p, width) -> Table:
+    """'Last Receipt' — the flat's most recent payment, in full."""
     head = ["Receipt No.", "Date", "Amount", "Tra. Type", "Reference No.", "Cheque Bank Name", "Narration:"]
-    rows = [[_p(f"Receipts: Towards Bill No. {prev.invoice_number} for {month}", "cell_cb")] + [""] * 6,
-            [_p(h, "rc_b") for h in head]]
-    paid = sorted(_payments(prev), key=lambda pa: (pa[0].payment_date, pa[0].receipt_number))
-    for p, amount in paid:
-        cheque = p.payment_mode == PaymentMode.CHEQUE
-        ref = (getattr(p, "cheque_number", None) or p.transaction_ref or "") if p.payment_mode != PaymentMode.CASH else ""
-        narration = (p.notes or "").strip() or f"Maintenance paid for {month}"
-        rows.append([_p(p.receipt_number, "rc"), _p(p.payment_date.strftime("%d-%b-%y"), "rc"),
-                     _p(_inr(amount), "rc_r"), _p(MODE_LABEL.get(p.payment_mode, p.payment_mode.value).upper(), "rc"),
-                     _p(ref, "rc"), _p(p.bank_name if cheque and p.bank_name else "", "rc"), _p(narration, "rc")])
-    if not paid:
-        rows.append([_p("No receipts against this bill.", "rc")] + [""] * 6)
-    widths = [26 * mm, 17 * mm, 20 * mm, 22 * mm, 28 * mm, 28 * mm]
+    cheque = p.payment_mode == PaymentMode.CHEQUE
+    ref = (getattr(p, "cheque_number", None) or p.transaction_ref or "") if p.payment_mode != PaymentMode.CASH else ""
+    narration = (p.notes or "").strip() or "Maintenance payment"
+    rows = [[_p(f"Last Receipt: {_against(p)}", "cell_cb")] + [""] * 6,
+            [_p(h, "rc_b") for h in head],
+            [_p(p.receipt_number, "rc"), _p(p.payment_date.strftime("%d-%b-%y"), "rc"),
+             _p(_inr(p.amount), "rc_r"), _p(MODE_LABEL.get(p.payment_mode, p.payment_mode.value).upper(), "rc"),
+             _p(ref, "rc"), _p(p.bank_name if cheque and p.bank_name else "", "rc"), _p(narration, "rc")]]
+    widths = [31 * mm, 17 * mm, 20 * mm, 22 * mm, 27 * mm, 26 * mm]    # the first column holds a whole receipt no.
     widths.append(width - sum(widths))
     t = Table(rows, colWidths=widths)
     t.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 0.8, RULE), ("INNERGRID", (0, 1), (-1, -1), 0.6, RULE),
         ("LINEBELOW", (0, 0), (-1, 0), 0.6, RULE), ("SPAN", (0, 0), (-1, 0)),
-        *([("SPAN", (0, 2), (-1, 2))] if not paid else []),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3),
         ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 3),

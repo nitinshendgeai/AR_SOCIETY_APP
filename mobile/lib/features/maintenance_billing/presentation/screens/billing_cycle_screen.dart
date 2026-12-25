@@ -255,8 +255,8 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
             IconButton(
               key: const Key('bill-receipts-toggle'),
               tooltip: _withReceipts
-                  ? 'Printing with the previous bill\'s receipts (tap to leave them out)'
-                  : 'Printing without the previous bill\'s receipts (tap to include them)',
+                  ? 'Printing with the last receipt (tap to leave them out)'
+                  : 'Printing without the last receipt (tap to include them)',
               icon: Icon(_withReceipts ? Icons.receipt_long_rounded : Icons.receipt_long_outlined),
               onPressed: () => setState(() => _withReceipts = !_withReceipts),
             ),
@@ -442,7 +442,7 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
                 key: const Key('bill-receipts-toggle'),
                 checked: _withReceipts,
                 value: () => setState(() => _withReceipts = !_withReceipts),
-                child: Text(context.tr('Include previous receipts when printing')),
+                child: Text(context.tr('Include the last receipt when printing')),
               ),
             ],
             if (cycle.canRegenerate)

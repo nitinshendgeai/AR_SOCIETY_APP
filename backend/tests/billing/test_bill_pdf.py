@@ -2,17 +2,20 @@
 maintenance bill: letterhead band, member and bill details, the fixed bill
 heads (monthly expenses together as "Maintenance Charges", 0.00 for heads
 not charged), current bill / arrears / interest / total payable, the notes,
-and the receipts towards the flat's previous bill."""
+and the flat's last receipt."""
 import re
 from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import UUID
 
+import pytest
+
 from app.models.resident import Resident
 
 from app.modules.billing.models.billing import (
-    ChargeType, InvoiceLineItem, MaintenanceBill, PaymentMode, PaymentReceipt,
+    ChargeType, InvoiceLineItem, MaintenanceBill, OnlinePaymentSubmission, PaymentAllocation, PaymentMode,
+    PaymentReceipt,
 )
 from app.modules.billing.services.bill_pdf import (
     _bill_month, _inr, amount_in_words, bill_head, generate_maintenance_bill_pdf, rs_in_words,
@@ -143,13 +146,13 @@ def test_bill_layout_heads_totals_and_notes(client, db):
         "(b) Account No: 123456789012 with IFSC Code: SRCB0000123",
         "(c) Bank: Saraswat Bank", "(d) UPI ID: mbsociety@sbi",
         "* Interest @ 21% p.a. will be charged on dues not paid by the due date (grace period 5 days).",
-        "* Any queries related to the bill should be raised within 7 days of bill issuance",
         "* Outstanding dues are subject to final audit.",
         "* Parking stickers are issued at the office.",
         "This is a Computer Generated bill, hence no signature is required.",
     ]:
         assert expected in text, expected
-    assert "Receipts: Towards" not in text      # the flat's first bill
+    assert "within 7 days" not in text
+    assert "Last Receipt:" not in text          # the flat has paid nothing
     assert "Virtual A/c No." not in text        # the flat has none
 
 
@@ -188,15 +191,13 @@ def test_member_fallback_and_own_payments_not_listed(client, db):
 
     bill, text = _bill_pdf(db, bill.id)
     assert "Name : Vik Mehta" in text
-    # The foot lists receipts towards the previous bill only; this bill's
-    # payment has its own receipt document.
-    assert r.json()["receipt_number"] not in text and "Receipts: Towards" not in text
+    # A payment dated the day the bill was generated is the flat's last receipt.
+    assert f"Last Receipt: Bill No. {bill.invoice_number}" in text and r.json()["receipt_number"] in text
 
 
-def test_arrears_interest_and_previous_bill_receipts(client, db):
+def test_arrears_interest_and_last_receipt(client, db):
     """Arrears print without the interest billed earlier and still unpaid,
-    which shows as Previous Interest; the payments towards the previous bill
-    are listed at the foot."""
+    which shows as Previous Interest; the flat's last receipt is at the foot."""
     society, flat1, flat2, manager, resident, other, cycle_id = _generated_cycle(client, db, "pdf4")
     client.post(f"/api/v1/billing/cycles/{cycle_id}/issue-all", headers=manager["headers"])
     first = db.query(MaintenanceBill).filter_by(cycle_id=UUID(cycle_id), flat_id=flat1.id).one()
@@ -218,13 +219,12 @@ def test_arrears_interest_and_previous_bill_receipts(client, db):
     assert second.previous_dues == Decimal("900.00")
 
     _, text = _bill_pdf(db, second.id)
-    month = f"{first.cycle.cycle_start:%b-%Y}"
     for expected in [
         "Current Bill Amount 2,854.00 Arrears/Advances 854.00 Current Interest/ Late Fees 0.00 "
         "Previous Interest/ Late Fees 46.00 Total Maintenance Payable Amount Rs. 3,754.00",
-        f"Receipts: Towards Bill No. {first.invoice_number} for {month}",
+        f"Last Receipt: Bill No. {first.invoice_number}",
         "Receipt No. Date Amount Tra. Type Reference No. Cheque Bank Name Narration:",
-        f"10763 28-Jul-26 2,000.00 CHEQUE 004512 UBI Maintenance paid for {month}",
+        "10763 28-Jul-26 2,000.00 CHEQUE 004512 UBI Maintenance payment",
     ]:
         assert expected in text, expected
 
@@ -380,7 +380,7 @@ def test_classic_layout_lists_every_head_and_the_totals(client, db):
     assert "Current Bill Amount" not in text and "Computer Generated" not in text
 
 
-def test_classic_layout_prints_the_previous_bills_receipt_slip(client, db):
+def test_classic_layout_prints_the_last_receipt_slip(client, db):
     society, flat1, manager, first, cycle_id = _classic(client, db, "pdfl2")
     db.add(PaymentReceipt(society_id=society.id, bill_id=first.id, flat_id=flat1.id, receipt_number="10905",
                           payment_date=date(2026, 9, 28), amount=Decimal("2000.00"),
@@ -393,7 +393,7 @@ def test_classic_layout_prints_the_previous_bills_receipt_slip(client, db):
     second = db.query(MaintenanceBill).filter_by(cycle_id=UUID(second_cycle), flat_id=flat1.id).one()
     _, text = _bill_pdf(db, second.id, layout=None)
     for expected in [
-        "RECEIPT for Previous Bill", "Receipt No.: 10905", "Date : 28/09/2026",
+        "LAST RECEIPT", "Receipt No.: 10905", "Date : 28/09/2026",
         "Received with thanks from Asha Rao", "Tower A 101",
         "Rs. Two Thousand only.", "Rs. 2,000.00",
         "Vide Cheque 130364410038 HDFC BANK", "Subject to realisation of cheque",
@@ -401,9 +401,7 @@ def test_classic_layout_prints_the_previous_bills_receipt_slip(client, db):
         "For MB SOCIETY PDFL2",
     ]:
         assert expected in text, expected
-    # the flat's first bill has nothing to receipt
-    _, first_text = _bill_pdf(db, first.id, layout=None)
-    assert "RECEIPT for Previous Bill" not in first_text
+    assert "within 7 days" not in text
 
 
 def test_classic_layout_puts_each_owner_on_a_line_and_in_the_box(client, db):
@@ -558,8 +556,7 @@ def test_boxed_layout_follows_the_reference_page(client, db):
         "A/c No. : 8212833058", "IFS Code : IDIB000D088",
         "Terms & Conditions :", "1. PLEASE PAY BY A/C PAYEE CHEQUE ONLY IN FAVOUR OF - MB SOCIETY PDFX1 CHS LTD",
         "2. INTEREST WILL BE CHARGED @ 21% P.A. ON OUTSTANDING MAINTENANCE",
-        "3. IN CASE OF ANY DISCREPANCY IN BILL CONTACT COMMITTEE WITHIN 7 DAYS FROM DATE OF BILL",
-        "4. AREA MENTIONED IN THE BILL IS CARPET AREA",
+        "3. AREA MENTIONED IN THE BILL IS CARPET AREA",
         "This is a Computer Generated Invoice. No Need for Signature",
     ]:
         assert expected in text, expected
@@ -567,7 +564,7 @@ def test_boxed_layout_follows_the_reference_page(client, db):
     assert "R E C E I P T" not in text                                      # the flat's first bill: nothing to receipt
 
 
-def test_boxed_layout_prints_the_receipt_for_the_previous_bill(client, db):
+def test_boxed_layout_prints_the_last_receipt(client, db):
     society, flat1, manager, first = _boxed(client, db, "pdfx2")
     db.add(PaymentReceipt(society_id=society.id, bill_id=first.id, flat_id=flat1.id, receipt_number="1",
                           payment_date=date(2026, 4, 10), amount=Decimal("2000.00"),
@@ -580,7 +577,7 @@ def test_boxed_layout_prints_the_receipt_for_the_previous_bill(client, db):
     second = db.query(MaintenanceBill).filter_by(cycle_id=UUID(second_cycle), flat_id=flat1.id).one()
     _, text = _bill_pdf(db, second.id, layout=None)
     for expected in [
-        "R E C E I P T", "Receipt No. : 1", "Receipt Date : 10-4-2026",
+        "L A S T R E C E I P T", "Receipt No. : 1", "Receipt Date : 10-4-2026",
         "Received with thanks From Tower A 101 Asha Rao Unit No. : Tower A 101 Sum of Rs. 2,000.00 ( Two Thousand Only )",
         "By Cheque No. 531615 Dated 10-Apr-26 Drawn on The Greater Bombay Co-Op Bank",
         f"Against Ref No Bill /{first.invoice_number}", "Total Receipt : 2,000.00", "Subject to realization of Cheque",
@@ -653,7 +650,7 @@ def test_boxed_lists_the_particulars_in_the_element_lists_order(client, db):
     assert reversed_text.index("Amenities") < reversed_text.index("Service Charges")
 
 
-def test_boxed_shows_the_last_receipt_when_nothing_was_paid_against_the_previous_bill(client, db):
+def test_boxed_keeps_the_last_receipt_on_later_bills(client, db):
     society, flat1, manager, first = _boxed(client, db, "pdfx6")
     h = manager["headers"]
     db.add(PaymentReceipt(society_id=society.id, bill_id=first.id, flat_id=flat1.id, receipt_number="77",
@@ -698,6 +695,32 @@ def test_boxed_shows_the_last_receipt_when_nothing_was_paid_against_the_previous
 def _other_flat_id(db, flat):
     from app.models.flat import Flat
     return db.query(Flat).filter(Flat.wing_id == flat.wing_id, Flat.id != flat.id).first().id
+
+
+@pytest.mark.parametrize("layout", ["standard", "classic", "boxed"])
+def test_the_last_receipt_is_the_latest_payment_not_an_older_one_set_off(client, db, layout):
+    """An old advance being adjusted against the previous bill is not the last receipt: the newest payment is, in full."""
+    society, flat1, manager, first = _boxed(client, db, f"pdfadj{layout}")
+    h = manager["headers"]
+    old = OnlinePaymentSubmission(
+        society_id=society.id, flat_id=flat1.id, receipt_number="501", payment_date=date(2026, 1, 5),
+        amount=Decimal("9000.00"), payment_mode=PaymentMode.CASH)
+    db.add(old)
+    db.flush()
+    db.add(PaymentAllocation(society_id=society.id, flat_id=flat1.id, payment_id=old.id, bill_id=first.id,
+                             amount=Decimal("1500.00")))
+    db.add(OnlinePaymentSubmission(
+        society_id=society.id, flat_id=flat1.id, receipt_number="502", payment_date=date(2026, 3, 20),
+        amount=Decimal("700.00"), payment_mode=PaymentMode.CASH))
+    db.commit()
+    second_cycle = _cycle(client, h, society.id, name="Nov 2026").json()["id"]
+    assert client.post(f"/api/v1/billing/cycles/{second_cycle}/generate-bills", headers=h).status_code == 200
+    second = db.query(MaintenanceBill).filter_by(cycle_id=UUID(second_cycle), flat_id=flat1.id).one()
+    _, text = _bill_pdf(db, second.id, layout=layout)
+    assert "502" in text and "700.00" in text
+    for printed in ("Receipt No. : 501", "Receipt No.: 501", "501 05-Jan-26"):
+        assert printed not in text, printed
+    assert "1,500.00" not in text and "9,000.00" not in text
 
 
 def test_boxed_particulars_can_be_ordered_by_amount_highest_first(client, db):

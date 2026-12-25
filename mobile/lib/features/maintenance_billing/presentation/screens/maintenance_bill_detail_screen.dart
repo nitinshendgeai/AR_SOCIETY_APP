@@ -35,7 +35,7 @@ class MaintenanceBillDetailScreen extends ConsumerStatefulWidget {
 
 class _MaintenanceBillDetailScreenState extends ConsumerState<MaintenanceBillDetailScreen> {
   bool _busy = false;
-  bool _withReceipts = true; // print with the receipts towards the previous bill
+  bool _withReceipts = true; // print with the flat's last receipt
 
   void _refresh(MaintenanceBill bill) {
     ref.invalidate(maintenanceBillProvider(widget.billId));
@@ -150,8 +150,8 @@ class _MaintenanceBillDetailScreenState extends ConsumerState<MaintenanceBillDet
             IconButton(
               key: const Key('bill-receipts-toggle'),
               tooltip: _withReceipts
-                  ? 'Printing with the previous bill\'s receipts (tap to leave them out)'
-                  : 'Printing without the previous bill\'s receipts (tap to include them)',
+                  ? 'Printing with the last receipt (tap to leave them out)'
+                  : 'Printing without the last receipt (tap to include them)',
               icon: Icon(_withReceipts ? Icons.receipt_long_rounded : Icons.receipt_long_outlined),
               onPressed: () => setState(() => _withReceipts = !_withReceipts),
             ),

@@ -615,7 +615,7 @@ const Map<String, Map<String, String>> kTranslations = {
   '{n} bills deleted': {'hi': '{n} बिल हटाए गए', 'mr': '{n} बिले हटवली'},
   'Bill date': {'hi': 'बिल की तारीख', 'mr': 'बिलाची तारीख'},
   'Download ZIP': {'hi': 'ZIP डाउनलोड करें', 'mr': 'ZIP डाउनलोड करा'},
-  'Include previous receipts when printing': {'hi': 'प्रिंट में पिछली रसीदें शामिल करें', 'mr': 'प्रिंटमध्ये मागील पावत्या समाविष्ट करा'},
+  'Include the last receipt when printing': {'hi': 'प्रिंट में आख़िरी रसीद शामिल करें', 'mr': 'प्रिंटमध्ये शेवटची पावती समाविष्ट करा'},
   'Regenerate bills': {'hi': 'बिल फिर से बनाएँ', 'mr': 'बिले पुन्हा तयार करा'},
   'Why are some bills paid and others not?': {'hi': 'कुछ बिल चुकाए गए और कुछ नहीं, क्यों?', 'mr': 'काही बिले भरली आणि काही नाही, का?'},
   'Change due date': {'hi': 'देय तारीख बदलें', 'mr': 'देय तारीख बदला'},
