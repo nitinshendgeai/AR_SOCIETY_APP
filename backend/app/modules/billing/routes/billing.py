@@ -899,6 +899,25 @@ def generate_bills(cycle_id: UUID, request: Request, charge_interest: bool = Tru
     bills = BillingService(db).generate_bills_for_cycle(cycle_id, user, request, charge_interest)
     return {"bills_generated": len(bills), "cycle_id": str(cycle_id)}
 
+class GenerateSelected(OrmBase):
+    flat_ids: Optional[List[UUID]] = None     # the flats to bill; left out = every flat that has no bill yet
+
+@router.post("/cycles/{cycle_id}/generate-selected", dependencies=[Depends(manager_above)])
+def generate_selected_bills(cycle_id: UUID, data: GenerateSelected, request: Request, charge_interest: bool = True,
+                            db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Make the bills of one flat, several flats, or (flat_ids left out) every flat that has no bill in this cycle.
+    A flat that already has a bill here is refused when chosen, and skipped when all are asked for."""
+    bills = BillingService(db).generate_selected_bills(cycle_id, data.flat_ids, user, request, charge_interest)
+    return {"bills_generated": len(bills), "cycle_id": str(cycle_id),
+            "flat_ids": [str(b.flat_id) for b in bills]}
+
+@router.post("/cycles/{cycle_id}/delete-bills", dependencies=[Depends(manager_above)])
+def delete_unissued_bills(cycle_id: UUID, request: Request, db: Session = Depends(get_db),
+                          user: User = Depends(get_current_user)):
+    """Delete the cycle's bills that were never issued or paid, with what making them did (dues, one-off charges,
+    interest, expense working). The cycle stays, so its bills can be made again. Refused if any bill was issued."""
+    return BillingService(db).delete_unissued_bills(cycle_id, user, request)
+
 @router.post("/cycles/{cycle_id}/regenerate-bills", dependencies=[Depends(manager_above)])
 def regenerate_bills(cycle_id: UUID, request: Request, charge_interest: bool = True,
                      db: Session = Depends(get_db), user: User = Depends(get_current_user)):
