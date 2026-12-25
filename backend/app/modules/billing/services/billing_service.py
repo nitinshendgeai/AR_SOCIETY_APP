@@ -702,7 +702,8 @@ class BillingService:
                                 "interest_on_arrears": "charged" if charge_interest else "left out by choice"})
 
     def _generate_bills(self, cycle_id: UUID, user: User, keep_flats: Optional[set] = None,
-                        charge_interest: bool = True) -> List[MaintenanceBill]:
+                        charge_interest: bool = True, select: Optional[set] = None,
+                        select_all: bool = False) -> List[MaintenanceBill]:
         """generate_bills_for_cycle without the commit and the audit entry (which commits), so a caller can undo it
         with a savepoint. `keep_flats` is for a regenerate: the flats whose bills of this cycle stand (issued or paid)
         are left out, and what those bills took of each actual-expense pool is not shared out again. None for a first
@@ -710,7 +711,10 @@ class BillingService:
         cycle = self.cycle_repo.get(cycle_id)
         if not cycle: raise HTTPException(404, "Billing cycle not found")
         assert_society_access(user, cycle.society_id)
-        partial = bool(keep_flats)
+        # `select` (or `select_all`) bills only those flats, the others standing as they are: a flat that already has a
+        # live bill in this cycle is refused when it is chosen, and skipped when all are asked for.
+        selecting = select is not None or select_all
+        partial = bool(keep_flats) or selecting
         if not partial:
             if cycle.is_finalized:
                 raise HTTPException(409, "Billing cycle already finalized")
@@ -726,9 +730,13 @@ class BillingService:
             raise HTTPException(422, "No charge configs found for this society. Add charges first.")
         if not calc.flats:
             raise HTTPException(422, "No active flats found for this society")
+        if selecting:
+            keep_flats = self._unselected_flats(cycle_id, calc, select, select_all)
+            calc.whole_share = True
         if partial:
             calc.skip_flats = set(keep_flats)
-            calc.pool_taken = self._pool_taken(cycle_id)
+            if not selecting:
+                calc.pool_taken = self._pool_taken(cycle_id)
 
         today = date.today()
         drafts = calc.calculate(cycle, today)
@@ -1027,6 +1035,67 @@ class BillingService:
             cycle.is_finalized = False
             cycle.total_flats_billed = 0
             cycle.total_amount_generated = 0
+
+    def _unselected_flats(self, cycle_id: UUID, calc: MaintenanceCalculator, select: Optional[set],
+                          select_all: bool) -> set:
+        """The active flats of the society that this selection leaves out (they keep their bills, or get none). Raises
+        when a chosen flat is not an active flat of the society or already has a live bill in this cycle."""
+        all_ids = {f.id for f in calc.flats}
+        billed = {b.flat_id for b in self.bill_repo.get_by_cycle(cycle_id) if b.bill_status != BillStatus.CANCELLED}
+        if select_all:
+            chosen = all_ids - billed
+            if not chosen:
+                raise HTTPException(409, "Every active flat already has a bill for this cycle")
+        else:
+            unknown = select - all_ids
+            if unknown:
+                raise HTTPException(422, "Some of the chosen flats are not active flats of this society")
+            clash = select & billed
+            if clash:
+                labels = sorted(self._bill_label(b) for b in self.bill_repo.get_by_cycle(cycle_id)
+                                if b.flat_id in clash and b.bill_status != BillStatus.CANCELLED)
+                raise HTTPException(409, "These flats already have a bill for this cycle, so they are not made again: "
+                                         + ", ".join(labels))
+            chosen = select
+        return all_ids - chosen
+
+    def generate_selected_bills(self, cycle_id: UUID, flat_ids: Optional[List[UUID]], user: User, request=None,
+                                charge_interest: bool = True) -> List[MaintenanceBill]:
+        """Make the bills of some flats of a cycle: the flats chosen (one or several), or every flat that has no bill yet
+        when `flat_ids` is None. A flat that already has a bill in this cycle is never made again."""
+        if flat_ids is not None and not flat_ids:
+            raise HTTPException(422, "Choose at least one flat, or leave the list out to make bills for every flat")
+        self._lock_cycle(cycle_id)
+        cycle = self.cycle_repo.get(cycle_id)
+        if not cycle: raise HTTPException(404, "Billing cycle not found")
+        assert_society_access(user, cycle.society_id)
+        select = set(flat_ids) if flat_ids is not None else None
+        bills = self._generate_bills(cycle_id, user, charge_interest=charge_interest,
+                                     select=select, select_all=select is None)
+        self.db.commit()
+        self._audit_generated(self.cycle_repo.get(cycle_id), bills, user, request, charge_interest)
+        return bills
+
+    def delete_unissued_bills(self, cycle_id: UUID, user: User, request=None) -> dict:
+        """Delete every bill of a cycle that has not been issued or paid, and undo what making them did (the flats'
+        running dues, the one-off charges, the interest counted on earlier bills, the expense working). The cycle
+        itself stays, so its bills can be made again. Refused when any bill of the cycle has been issued or paid."""
+        self._lock_cycle(cycle_id)
+        cycle = self.cycle_repo.get(cycle_id)
+        if not cycle: raise HTTPException(404, "Billing cycle not found")
+        assert_society_access(user, cycle.society_id)
+        bills = self.bill_repo.get_by_cycle(cycle_id)
+        if not bills:
+            raise HTTPException(409, "This cycle has no bills to delete")
+        reason = self.cycle_deletable(cycle, bills)
+        if reason:
+            raise HTTPException(409, reason)
+        removed = len([b for b in bills if b.bill_status != BillStatus.CANCELLED])
+        self._remove_unissued_bills(cycle, bills)
+        self._audit(AuditAction.DELETE, cycle, "BillingCycle", user, request,
+                    old_values={"bills_removed": removed}, new_values={"deleted_bills": True})
+        self.db.commit()
+        return {"bills_removed": removed, "cycle_id": str(cycle_id)}
 
     def regenerate_bills_for_cycle(self, cycle_id: UUID, user: User, request=None, charge_interest: bool = True):
         """Replace a cycle's unissued bills with new ones made from today's charges, rules, expenses and flats. The
