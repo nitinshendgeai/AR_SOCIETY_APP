@@ -9,6 +9,7 @@ import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/providers/maintenance_billing_providers.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/category_field.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/billing_sheet_frame.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/credit_ledger_field.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/head_sync_sheet.dart';
@@ -289,6 +290,7 @@ class _ElementSheetState extends ConsumerState<_ElementSheet> {
   late final _refCtrl = TextEditingController(text: widget.existing?.byeLawRef ?? '');
   late final _descCtrl = TextEditingController(text: widget.existing?.description ?? '');
   late String _category = widget.existing?.category ?? 'other';
+  late String? _categoryId = widget.existing?.categoryId;
   late String _basis = widget.existing?.defaultBasis ?? 'fixed';
   late bool _service = widget.existing?.isServiceCharge ?? false;
   late bool _gst = widget.existing?.gstApplicable ?? true;
@@ -315,6 +317,7 @@ class _ElementSheetState extends ConsumerState<_ElementSheet> {
     final fields = <String, dynamic>{
       'name': _nameCtrl.text.trim(),
       'category': _category,
+      'category_id': _categoryId,
       'default_basis': _basis,
       'default_amount': _optional(_amountCtrl.text),
       'is_service_charge': _service,
@@ -359,12 +362,15 @@ class _ElementSheetState extends ConsumerState<_ElementSheet> {
             validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : null,
           )),
           const SizedBox(height: 14),
-          FormFieldBox(label: 'Category (for reports)', child: DropdownButtonFormField<String>(
-            initialValue: _category,
-            decoration: const InputDecoration(),
-            items: [for (final t in kChargeTypes) DropdownMenuItem(value: t.$1, child: Text(t.$2))],
-            onChanged: (v) => setState(() => _category = v ?? _category),
-          )),
+          CategoryField(
+            societyId: widget.societyId,
+            category: _category,
+            categoryId: _categoryId,
+            onChanged: (category, id) => setState(() {
+              _category = category;
+              _categoryId = id;
+            }),
+          ),
           const SizedBox(height: 14),
           FormFieldBox(label: 'Default calculation', child: DropdownButtonFormField<String>(
             initialValue: _basis,

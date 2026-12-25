@@ -121,6 +121,14 @@ Rules that keep each cycle on one rate:
   separate expense head), so the preview warning is the check.
 - Issued bills never change. An unissued cycle's bills use the heads as they are when it is regenerated.
 
+## A society's own categories
+
+`maintenance_categories` holds names a society adds beside the built-in `ChargeType` values
+(`GET/POST /billing/categories`, `PATCH /billing/categories/{id}`; manager and above). Each **behaves like** one
+built-in type (never `penalty`), fixed at creation. An element in one stores `category_id` and keeps the built-in type
+in `category`, so bills and accounts need no special case. Choosing a built-in category clears `category_id`.
+A switched-off category stays on its elements and takes no new ones.
+
 ## Making and deleting a cycle's bills by flat
 
 - `POST /billing/cycles/{id}/generate-selected` with `{"flat_ids": [...]}` makes the bills of the chosen flats only. Leave `flat_ids` out to make the bills of every flat that has none yet. A flat that already has a live bill in the cycle is refused when chosen (409, naming it), and skipped when all are asked for.

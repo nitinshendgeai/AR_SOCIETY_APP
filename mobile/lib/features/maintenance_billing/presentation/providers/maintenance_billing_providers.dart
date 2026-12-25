@@ -16,6 +16,11 @@ final maintenanceElementsProvider = FutureProvider.autoDispose
       .listElements(key.societyId, includeInactive: key.includeInactive),
 );
 
+/// The society's own categories, switched-off ones included (an element may still be in one).
+final maintenanceCategoriesProvider = FutureProvider.autoDispose.family<List<MaintenanceCategory>, String>(
+  (ref, societyId) => ref.watch(maintenanceBillingApiProvider).listCategories(societyId),
+);
+
 final creditLedgersProvider = FutureProvider.autoDispose.family<List<CreditLedger>, String>(
   (ref, societyId) => ref.watch(maintenanceBillingApiProvider).creditLedgers(societyId),
 );

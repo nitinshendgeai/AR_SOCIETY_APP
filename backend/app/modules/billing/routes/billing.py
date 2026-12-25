@@ -361,6 +361,7 @@ class ElementCreate(OrmBase):
     society_id: UUID
     name: str = Field(..., min_length=1, max_length=150)
     category: ChargeType = ChargeType.OTHER
+    category_id: Optional[UUID] = None                  # the society's own category; overrides `category`
     default_basis: ChargeBasis = ChargeBasis.FIXED
     default_amount: Optional[Decimal] = Field(None, ge=0, **MONEY)
     is_service_charge: bool = False
@@ -374,6 +375,7 @@ class ElementCreate(OrmBase):
 class ElementUpdate(OrmBase):
     name: Optional[str] = Field(None, min_length=1, max_length=150)
     category: Optional[ChargeType] = None
+    category_id: Optional[UUID] = None                  # null goes back to the built-in `category`
     default_basis: Optional[ChargeBasis] = None
     default_amount: Optional[Decimal] = Field(None, ge=0, **MONEY)
     is_service_charge: Optional[bool] = None
@@ -414,6 +416,8 @@ def _element_out(e) -> dict:
         "description": e.description,
         "bye_law_ref": e.bye_law_ref,
         "category": e.category.value,
+        "category_id": str(e.category_id) if e.category_id else None,
+        "category_name": e.custom_category.name if e.custom_category else None,
         "default_basis": e.default_basis.value,
         "default_amount": str(e.default_amount) if e.default_amount is not None else None,
         "is_service_charge": e.is_service_charge,
@@ -424,6 +428,42 @@ def _element_out(e) -> dict:
         "is_system": e.is_system,
         "is_active": e.is_active,
     }
+
+class CategoryCreate(OrmBase):
+    society_id: UUID
+    name: str = Field(..., min_length=1, max_length=100)
+    behaves_like: ChargeType = ChargeType.OTHER
+
+
+class CategoryUpdate(OrmBase):
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    is_active: Optional[bool] = None
+
+
+def _category_out(c) -> dict:
+    return {"id": str(c.id), "name": c.name, "behaves_like": c.behaves_like, "is_active": c.is_active}
+
+
+@router.get("/categories/{society_id}", dependencies=[Depends(manager_above)])
+def list_categories(society_id: UUID, include_inactive: bool = False, db: Session = Depends(get_db),
+                    user: User = Depends(get_current_user)):
+    assert_society_access(user, society_id)
+    from app.modules.billing.services import categories
+    return [_category_out(c) for c in categories.list_categories(db, society_id, include_inactive)]
+
+
+@router.post("/categories", status_code=201, dependencies=[Depends(manager_above)])
+def create_category(data: CategoryCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.modules.billing.services import categories
+    return _category_out(categories.create_category(db, data.society_id, data.name, data.behaves_like, user))
+
+
+@router.patch("/categories/{category_id}", dependencies=[Depends(manager_above)])
+def update_category(category_id: UUID, data: CategoryUpdate, db: Session = Depends(get_db),
+                    user: User = Depends(get_current_user)):
+    from app.modules.billing.services import categories
+    return _category_out(categories.update_category(db, category_id, data.model_dump(exclude_unset=True), user))
+
 
 @router.get("/elements/{society_id}", dependencies=[Depends(manager_above)])
 def list_elements(society_id: UUID, include_inactive: bool = False, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
