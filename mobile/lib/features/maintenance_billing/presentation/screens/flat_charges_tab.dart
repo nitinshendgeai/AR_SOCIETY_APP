@@ -23,7 +23,7 @@ void showFlatChargeSheet(BuildContext context, String societyId) => showAppSheet
       builder: (_) => _FlatChargeSheet(societyId: societyId),
     );
 
-/// Opens the form to add the same additional charge to many flats at once (all rented flats, or chosen ones).
+/// Opens the form to add the same additional charge to many flats at once (all rented flats, or any flats chosen from the full list).
 void showBulkFlatChargeSheet(BuildContext context, String societyId) => showAppSheet(
       context: context,
       builder: (_) => _BulkFlatChargeSheet(societyId: societyId),
@@ -414,10 +414,10 @@ class _BulkFlatChargeSheet extends ConsumerStatefulWidget {
 
 class _BulkFlatChargeSheetState extends ConsumerState<_BulkFlatChargeSheet> {
   final _formKey = GlobalKey<FormState>();
-  final _title = TextEditingController(text: 'Non-occupancy charges');
+  final _title = TextEditingController(text: _rentedTitle);
   final _amount = TextEditingController();
   final _reason = TextEditingController();
-  bool _rented = true; // every rented (tenant occupied) flat, or the flats chosen below
+  bool _rented = true; // every rented (tenant occupied) flat, or the flats chosen below, rented or not
   final Set<String> _flatIds = {};
   bool _gst = false;
   bool _recurring = false;
@@ -440,12 +440,22 @@ class _BulkFlatChargeSheetState extends ConsumerState<_BulkFlatChargeSheet> {
     if (d != null) setState(() => done(d));
   }
 
-  /// Only flats that are let out today (tenant occupied) can be chosen.
-  static bool _isRented(FlatModel f) => f.isActive && f.occupancyStatus == 'tenant_occupied';
+  static const _rentedTitle = 'Non-occupancy charges';
+
+  /// The suggested title is for let-out flats only: it goes when any flat can be chosen, and comes back with "All
+  /// rented flats". A title the person typed is left alone.
+  void _setRented(bool rented) => setState(() {
+        _rented = rented;
+        if (!rented && _title.text == _rentedTitle) {
+          _title.clear();
+        } else if (rented && _title.text.isEmpty) {
+          _title.text = _rentedTitle;
+        }
+      });
 
   Future<void> _chooseFlats(List<FlatModel> all) async {
     if (all.isEmpty) {
-      AppToast.warning(context, 'No flat is marked rented (tenant occupied) right now');
+      AppToast.warning(context, 'The society has no flats yet');
       return;
     }
     final picked = await showAppSheet<Set<String>>(
@@ -530,10 +540,10 @@ class _BulkFlatChargeSheetState extends ConsumerState<_BulkFlatChargeSheet> {
           SegmentedButton<bool>(
             segments: const [
               ButtonSegment(value: true, label: Text('All rented flats'), icon: Icon(Icons.key_rounded)),
-              ButtonSegment(value: false, label: Text('Choose rented flats'), icon: Icon(Icons.checklist_rounded)),
+              ButtonSegment(value: false, label: Text('Choose flats'), icon: Icon(Icons.checklist_rounded)),
             ],
             selected: {_rented},
-            onSelectionChanged: (s) => setState(() => _rented = s.first),
+            onSelectionChanged: (s) => _setRented(s.first),
           ),
           const SizedBox(height: 8),
           if (_rented)
@@ -547,9 +557,9 @@ class _BulkFlatChargeSheetState extends ConsumerState<_BulkFlatChargeSheet> {
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
                   key: const ValueKey('bulk-choose-flats'),
-                  onPressed: () => _chooseFlats(list.where(_isRented).toList()),
+                  onPressed: () => _chooseFlats(list.where((f) => f.isActive).toList()),
                   icon: const Icon(Icons.checklist_rounded, size: 18),
-                  label: Text(_flatIds.isEmpty ? 'Choose from rented flats' : '${_flatIds.length} flats chosen'),
+                  label: Text(_flatIds.isEmpty ? 'Choose from all flats' : '${_flatIds.length} flats chosen'),
                 ),
               ),
             ),
@@ -653,18 +663,31 @@ class _FlatMultiPickerState extends State<_FlatMultiPicker> {
   @override
   Widget build(BuildContext context) {
     final shown = widget.flats.where((f) => _query.isEmpty || _label(f).toLowerCase().contains(_query)).toList();
+    final allShownTicked = shown.isNotEmpty && shown.every((f) => _ticked.contains(f.id));
     return AppSheetFrame(
-      title: 'Choose rented flats',
-      subtitle: '${widget.flats.length} rented flats · ${_ticked.length} chosen',
+      title: 'Choose flats',
+      subtitle: '${widget.flats.length} flats · ${_ticked.length} chosen',
       scrollBody: false,
       pinned: SheetSearchField(hint: 'Search a flat', onChanged: (v) => setState(() => _query = v.trim().toLowerCase())),
       footer: ElevatedButton(onPressed: () => Navigator.pop(context, _ticked), child: const Text('Done')),
       child: ListView(shrinkWrap: true, children: [
+        if (shown.isNotEmpty)
+          CheckboxListTile(
+            key: const ValueKey('bulk-select-all'),
+            dense: true,
+            value: allShownTicked,
+            title: Text(_query.isEmpty ? 'Select all' : 'Select all ${shown.length} found'),
+            onChanged: (v) => setState(() {
+              final ids = shown.map((f) => f.id);
+              v == true ? _ticked.addAll(ids) : _ticked.removeAll(ids);
+            }),
+          ),
         for (final f in shown)
           CheckboxListTile(
             dense: true,
             value: _ticked.contains(f.id),
             title: Text(_label(f)),
+            subtitle: f.occupancyStatus == 'tenant_occupied' ? const Text('Rented') : null,
             onChanged: (v) => setState(() => v == true ? _ticked.add(f.id) : _ticked.remove(f.id)),
           ),
       ]),
