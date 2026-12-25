@@ -437,6 +437,7 @@ class InvoiceLineItem(Base, TimestampMixin):
                             name="fk_invoice_line_items_flat_charge"), nullable=True, index=True)
 
     bill = relationship("MaintenanceBill", back_populates="line_items")
+    charge_config = relationship("MaintenanceChargeConfig", viewonly=True)
     allocation = relationship("BillingExpenseAllocation")
 
 

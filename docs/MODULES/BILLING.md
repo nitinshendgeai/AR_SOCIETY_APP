@@ -129,6 +129,8 @@ built-in type (never `penalty`), fixed at creation. An element in one stores `ca
 in `category`, so bills and accounts need no special case. Choosing a built-in category clears `category_id`.
 A switched-off category stays on its elements and takes no new ones.
 A charge head carries the same pair (`charge_type`, `category_id`), taken from its element unless chosen on the head.
+On the bill (PDF and summary) its lines are totalled under the category's own name instead of a standard bill head;
+this is read when the bill is shown, so bills already made follow the head's current category. Amounts never change.
 
 ## Making and deleting a cycle's bills by flat
 

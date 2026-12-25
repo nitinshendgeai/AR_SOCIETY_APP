@@ -115,7 +115,13 @@ _MONTHLY_EXPENSE_TYPES = {ChargeType.MAINTENANCE, ChargeType.AMENITIES}
 
 def bill_head(line, element_code: Optional[str] = None) -> str:
     """The bill head a line is shown under. `element_code`: the standard
-    element the line's charge head was created from, if any."""
+    element the line's charge head was created from, if any.
+
+    A head in one of the society's own categories is shown under that category's name."""
+    config = getattr(line, "charge_config", None)
+    own = getattr(config, "custom_category", None)
+    if own is not None:
+        return own.name
     desc = (line.description or "").lower()
     if element_code == "property_tax" or "property tax" in desc or "municipal tax" in desc:
         return "Property Tax"
@@ -575,7 +581,8 @@ def bill_story(
     amount_of = (lambda li: li.amount) if gst_charged else (lambda li: li.total)
     by_head: Dict[str, Decimal] = {h: ZERO for h in BILL_HEADS}
     for li in lines:
-        by_head[bill_head(li, element_codes.get(li.description))] += Decimal(amount_of(li))
+        head = bill_head(li, element_codes.get(li.description))
+        by_head[head] = by_head.get(head, ZERO) + Decimal(amount_of(li))     # own categories are not in BILL_HEADS
     heads = sorted(by_head.items(), key=lambda kv: -kv[1])        # largest amount first; equal amounts keep head order
     if gst_charged:
         heads += gst_rows(lines)
