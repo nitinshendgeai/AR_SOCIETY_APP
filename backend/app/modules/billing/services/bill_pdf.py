@@ -141,8 +141,8 @@ def bill_head(line, element_code: Optional[str] = None) -> str:
         return "In & Out Charges"
     if element_code == "water_charges" or (element_code is None and line.charge_type == ChargeType.WATER):
         return WATER
-    if element_code in MONTHLY_EXPENSE_ELEMENTS or (
-            element_code is None and line.charge_type in _MONTHLY_EXPENSE_TYPES):
+    # A head of type Maintenance (or Amenities) counts whichever element it was made from, a society's own included.
+    if element_code in MONTHLY_EXPENSE_ELEMENTS or line.charge_type in _MONTHLY_EXPENSE_TYPES:
         return MAINTENANCE
     return "Other Charges"
 
