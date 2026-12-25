@@ -246,6 +246,9 @@ class MaintenanceCalculator:
         # chose not to charge it this time); nothing is marked as counted, so a later cycle can still charge it.
         self.charge_interest: bool = True
         self.pool_taken: Dict[UUID, Decimal] = {}
+        # Bills made for some flats only (see BillingService.generate_selected_bills): each flat's share of an expense
+        # is its share of the WHOLE cycle, so the batches add up to the expense, whichever flats are in each batch.
+        self.whole_share: bool = False
         self.flat_charges = self._flat_charges_by_flat()
         self.waivers = self._waivers_by_flat()
         self._all_charges = list(self.charges)
@@ -363,11 +366,10 @@ class MaintenanceCalculator:
             taken = self.pool_taken.get(charge.id, ZERO)
             pool = spent - taken
             weights: Dict[UUID, Decimal] = {}
+            weights_all: Dict[UUID, Decimal] = {}
             no_area = 0
             for flat in self.flats:
                 period = periods.get(flat.id)
-                if flat.id in self.skip_flats:
-                    continue
                 if period is None:
                     continue
                 share = min(Decimal(1), period[2] / whole) if whole else Decimal(1)
@@ -381,9 +383,18 @@ class MaintenanceCalculator:
                     area = Decimal(str(flat.area_sqft)) if flat.area_sqft else ZERO
                     if area <= 0:
                         no_area += 1
-                    weights[flat.id] = area * share
+                    w = area * share
                 else:
-                    weights[flat.id] = share
+                    w = share
+                weights_all[flat.id] = w
+                if flat.id not in self.skip_flats:
+                    weights[flat.id] = w
+            if self.whole_share:
+                # This batch's part of the expense: its flats' shares of the whole cycle's weight, never the whole pool
+                whole_w = sum((w for w in weights_all.values() if w > 0), ZERO)
+                batch_w = sum((w for w in weights.values() if w > 0), ZERO)
+                pool = money(spent * batch_w / whole_w) if whole_w else ZERO
+                taken = ZERO
             pending = spend.pending.get(charge.element_id, ZERO)
             label = f"{charge.name}: "
             window = f"{cycle.cycle_start:%d %b %Y} – {cycle.cycle_end:%d %b %Y}"
@@ -414,10 +425,15 @@ class MaintenanceCalculator:
             if not amounts:
                 self.warnings.append(f"{label}there is no flat to share ₹{pool:,.2f} over — nothing is billed.")
                 continue
+            rate = pool / total_weight
+            if self.whole_share:
+                whole_w = sum((w for w in weights_all.values() if w > 0), ZERO)
+                total_weight = whole_w
+                rate = spent / whole_w
             self.allocations[charge.id] = AllocationResult(
                 charge=charge, element_name=charge.element.name if charge.element else None,
                 method=method_for(charge.basis), period_start=cycle.cycle_start, period_end=cycle.cycle_end,
-                pool=pool, total_weight=total_weight, rate=pool / total_weight, sources=list(sources),
+                pool=pool, total_weight=total_weight, rate=rate, sources=list(sources),
                 amounts=amounts, pending=pending)
         if spend.unlinked:
             names = ", ".join(f"{n} (₹{v:,.2f})" for n, v in sorted(spend.unlinked.items()))

@@ -121,6 +121,12 @@ Rules that keep each cycle on one rate:
   separate expense head), so the preview warning is the check.
 - Issued bills never change. An unissued cycle's bills use the heads as they are when it is regenerated.
 
+## Making and deleting a cycle's bills by flat
+
+- `POST /billing/cycles/{id}/generate-selected` with `{"flat_ids": [...]}` makes the bills of the chosen flats only. Leave `flat_ids` out to make the bills of every flat that has none yet. A flat that already has a live bill in the cycle is refused when chosen (409, naming it), and skipped when all are asked for.
+- Each flat's share of an actual-expense head is its share of the whole cycle's weight, so bills made in batches add up to what one full generation would give. Batches use `MaintenanceCalculator.whole_share`; the full generation and regenerate are unchanged.
+- `POST /billing/cycles/{id}/delete-bills` deletes the cycle's bills that were never issued or paid, and undoes what making them did (dues, one-off charges, interest, expense working). The cycle stays, so its bills can be made again. Refused (409) if any bill of the cycle has been issued or paid; cancel those instead.
+
 ## Elements and charge heads: keeping them in step
 An element holds a *default* calculation (basis and amount). A charge head is a **copy** taken when it is created, and the
 bill uses the heads - so editing an element never changes a head already made. The Maintenance Elements page shows, per

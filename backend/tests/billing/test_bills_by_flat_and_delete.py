@@ -1,0 +1,110 @@
+"""Making a cycle's bills for chosen flats (one, several, or every flat with no bill yet), and deleting a cycle's
+bills that were never issued (the cycle stays so its bills can be made again)."""
+from datetime import date
+from decimal import Decimal
+from uuid import UUID
+
+from app.models.flat import Flat
+from app.modules.billing.models.billing import DueTracker, MaintenanceBill
+from tests.billing.test_budget_suggestions import _bill
+from tests.billing.test_period_expense_billing import _setup
+
+B = "/api/v1/billing"
+D = Decimal
+
+
+def _flat_ids(db, society):
+    return {f.flat_number: f.id for f in db.query(Flat).filter(Flat.wing.has(society_id=society.id))}
+
+
+def _live(db, cycle_id):
+    return {b.flat.flat_number: b for b in db.query(MaintenanceBill).filter(
+        MaintenanceBill.cycle_id == UUID(cycle_id), MaintenanceBill.bill_status != "cancelled")}
+
+
+def _gen(client, h, cycle_id, body=None):
+    return client.post(f"{B}/cycles/{cycle_id}/generate-selected", json=body or {}, headers=h)
+
+
+def test_one_flat_only_is_billed_and_the_others_are_left_alone(client, db):
+    society, admin, manager, head, cycle_id, *_ = _setup(client, db, "bf1")
+    _bill(client, admin, society.id, "housekeeping", "4000.00", date.today())
+    ids = _flat_ids(db, society)
+    r = _gen(client, manager, cycle_id, {"flat_ids": [str(ids["101"])]})
+    assert r.status_code == 200, r.text
+    assert r.json()["bills_generated"] == 1 and r.json()["flat_ids"] == [str(ids["101"])]
+    db.expire_all()
+    assert set(_live(db, cycle_id)) == {"101"}
+
+
+def test_several_flats_then_the_rest_with_no_list_and_no_flat_is_made_twice(client, db):
+    society, admin, manager, head, cycle_id, *_ = _setup(client, db, "bf2")
+    _bill(client, admin, society.id, "housekeeping", "4000.00", date.today())
+    ids = _flat_ids(db, society)
+    assert _gen(client, manager, cycle_id, {"flat_ids": [str(ids["101"]), str(ids["102"])]}).status_code == 200
+
+    again = _gen(client, manager, cycle_id, {"flat_ids": [str(ids["102"]), str(ids["201"])]})
+    assert again.status_code == 409 and "102" in again.json()["detail"]
+    db.expire_all()
+    assert set(_live(db, cycle_id)) == {"101", "102"}                 # the refused request changed nothing
+
+    rest = _gen(client, manager, cycle_id)                             # no list: every flat with no bill yet
+    assert rest.status_code == 200, rest.text
+    assert rest.json()["bills_generated"] == 1
+    db.expire_all()
+    assert set(_live(db, cycle_id)) == {"101", "102", "201"}
+    assert _gen(client, manager, cycle_id).status_code == 409          # all of them have a bill now
+
+
+def test_an_empty_list_or_a_flat_of_another_society_is_refused(client, db):
+    society, admin, manager, head, cycle_id, *_ = _setup(client, db, "bf3")
+    _bill(client, admin, society.id, "housekeeping", "4000.00", date.today())
+    assert _gen(client, manager, cycle_id, {"flat_ids": []}).status_code == 422
+    from uuid import uuid4
+    assert _gen(client, manager, cycle_id, {"flat_ids": [str(uuid4())]}).status_code == 422
+
+
+def test_deleting_unissued_bills_keeps_the_cycle_and_undoes_the_dues(client, db):
+    society, admin, manager, head, cycle_id, *_ = _setup(client, db, "bf4")
+    _bill(client, admin, society.id, "housekeeping", "4000.00", date.today())
+    assert _gen(client, manager, cycle_id).status_code == 200
+    r = client.post(f"{B}/cycles/{cycle_id}/delete-bills", headers=manager)
+    assert r.status_code == 200, r.text
+    assert r.json()["bills_removed"] == 3
+    db.expire_all()
+    assert _live(db, cycle_id) == {}
+    trackers = db.query(DueTracker).filter(DueTracker.flat_id.in_(_flat_ids(db, society).values())).all()
+    assert trackers and all(t.total_billed == 0 and t.outstanding == 0 for t in trackers)
+    assert client.get(f"{B}/cycles/detail/{cycle_id}", headers=manager).status_code == 200   # the cycle stays
+    assert _gen(client, manager, cycle_id).status_code == 200          # and its bills can be made again
+
+
+def test_deleting_is_refused_once_a_bill_is_issued_and_nothing_is_deleted(client, db):
+    society, admin, manager, head, cycle_id, *_ = _setup(client, db, "bf5")
+    _bill(client, admin, society.id, "housekeeping", "4000.00", date.today())
+    assert _gen(client, manager, cycle_id).status_code == 200
+    bill = _live(db, cycle_id)["201"]
+    assert client.post(f"{B}/bills/{bill.id}/issue", headers=manager).status_code == 200
+    r = client.post(f"{B}/cycles/{cycle_id}/delete-bills", headers=manager)
+    assert r.status_code == 409 and "issued" in r.json()["detail"]
+    db.expire_all()
+    assert set(_live(db, cycle_id)) == {"101", "102", "201"}
+
+
+def test_deleting_a_cycle_with_no_bills_says_so(client, db):
+    society, admin, manager, head, cycle_id, *_ = _setup(client, db, "bf6")
+    r = client.post(f"{B}/cycles/{cycle_id}/delete-bills", headers=manager)
+    assert r.status_code == 409 and "no bills" in r.json()["detail"]
+
+
+def test_bills_made_in_batches_get_the_same_shares_as_one_full_generation(client, db):
+    """The expense is shared over the whole cycle, so two batches give each flat what one generation would have."""
+    society, admin, manager, head, cycle_id, *_ = _setup(client, db, "bf7")
+    _bill(client, admin, society.id, "housekeeping", "4000.00", date.today())
+    ids = _flat_ids(db, society)
+    assert _gen(client, manager, cycle_id, {"flat_ids": [str(ids["201"])]}).status_code == 200
+    assert _gen(client, manager, cycle_id, {"flat_ids": [str(ids["101"]), str(ids["102"])]}).status_code == 200
+    db.expire_all()
+    got = {k: sum(li.amount for li in b.line_items if li.description == head["name"])
+           for k, b in _live(db, cycle_id).items()}
+    assert got == {"101": D("1000.00"), "102": D("1000.00"), "201": D("2000.00")}
