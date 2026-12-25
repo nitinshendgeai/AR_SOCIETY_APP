@@ -899,6 +899,7 @@ def preview_cycle(cycle_id: UUID, db: Session = Depends(get_db), user: User = De
         "cycle_id": str(cycle_id),
         "cycle_start": calc.cycle.cycle_start.isoformat(),
         "cycle_end": calc.cycle.cycle_end.isoformat(),
+        "due_date": calc.cycle.due_date.isoformat(),      # the latest a chosen bill date may be
         "months": cycle_months(calc.cycle),
         "flats_count": len(flats),
         "total": str(money(sum((d.total for d in calc.drafts), Decimal(0)))),

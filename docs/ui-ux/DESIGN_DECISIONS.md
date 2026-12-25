@@ -527,3 +527,10 @@ and 6 was added (an addition, not an assertion change).
   deleting the cycle.
 - **Note:** on a computer the two buttons sit under the summary cards because the header is full.
 - **Approver:** project owner.
+
+## DD-043 — Billing: chosen bill date; cycle header "More" menu (APPROVED 2026-12-25; implemented)
+
+- **What:** a "Bill date" row on the bill preview and in the regenerate confirmation. On a computer the cycle screen's
+  header keeps Print all bills, the next step and Refresh; the other actions are in a "More" menu. Phones unchanged.
+- **Why:** the date printed on a bill could not be chosen, and the header ran past its width.
+- **Approver:** project owner ("Approve both").
