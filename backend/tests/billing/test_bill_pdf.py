@@ -81,6 +81,10 @@ def test_monthly_expenses_share_one_head_and_levies_keep_their_own():
     assert head("Cheque Bounce Charges") == "Cheque Bounce Charges"
     assert head("In & Out Charges") == "In & Out Charges"
     assert head("Festival Fund") == "Other Charges"
+    # A head the society made itself, and fire / pest / CCTV, are running costs when their type says Maintenance
+    for code in ("legal", "main_gate_security", "fire_safety", "pest_control", "cctv"):
+        assert head("Own head", ChargeType.MAINTENANCE, code) == "Maintenance Charges", code
+    assert head("Own head", ChargeType.OTHER, "legal") == "Other Charges"
     assert head("Contingency Fund") == "Contingency Fund"
     assert head("Reserve", ChargeType.OTHER, "contingency_fund") == "Contingency Fund"
     assert head("Legal Charges", ChargeType.OTHER, "education_fund") == "Maintenance Charges"
