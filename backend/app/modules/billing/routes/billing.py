@@ -843,10 +843,15 @@ def plan_maintenance(data: PlanRequest, db: Session = Depends(get_db), user: Use
         raise HTTPException(422, str(exc))
 
 
+def _draft_interest(draft) -> list:
+    """The interest-on-arrears amounts on one flat's draft bill."""
+    return [l.amount for l in draft.lines
+            if l.charge_type == ChargeType.PENALTY and l.description.startswith("Interest on arrears")]
+
+
 def _interest_figures(calc) -> dict:
     """What the drafts charge as interest on arrears: the total, the flats it falls on, and the rate."""
-    amounts = [l.amount for d in calc.drafts for l in d.lines
-               if l.charge_type == ChargeType.PENALTY and l.description.startswith("Interest on arrears")]
+    amounts = [a for d in calc.drafts for a in _draft_interest(d)]
     rate = calc.settings.interest_rate_pct
     return {"total": str(money(sum(amounts, Decimal(0)))), "flats": len(amounts),
             "rate_pct": str(rate.normalize()) if rate else None}
@@ -866,6 +871,8 @@ def preview_cycle(cycle_id: UUID, db: Session = Depends(get_db), user: User = De
             "area_sqft": d.flat.area_sqft,
             "occupancy": d.flat.occupancy_status.value if d.flat.occupancy_status else None,
             "previous_dues": str(d.previous_dues),
+            # Interest on arrears inside this flat's bill, so a choice of some flats can say what it would charge
+            "interest": str(money(sum(_draft_interest(d), Decimal(0)))),
             "period_start": d.period_start.isoformat() if d.period_start else None,
             "period_end": d.period_end.isoformat() if d.period_end else None,
             "months": str(d.months.normalize()) if d.months else None,

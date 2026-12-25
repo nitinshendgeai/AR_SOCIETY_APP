@@ -5,8 +5,9 @@ import 'package:ar_society_app/features/maintenance_billing/presentation/screens
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
-import 'package:ar_society_app/core/theme/design_tokens.dart' show AppTone, kToneColors;
+import 'package:ar_society_app/core/theme/design_tokens.dart' show AppSpacing, AppTone, kToneColors;
 import 'package:ar_society_app/features/accounts/presentation/widgets/accounts_widgets.dart' show PdfActions;
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/providers/maintenance_billing_providers.dart';
@@ -71,6 +72,30 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
     ));
     if (generated == true) _refresh();
   }
+
+  /// Bill the flats of this cycle that have no bill yet.
+  Future<void> _billOthers(BillingCycle cycle) async {
+    final made = await Navigator.push<bool>(context, MaterialPageRoute(
+      builder: (_) => CyclePreviewScreen(cycleId: widget.cycleId, cycleName: cycle.name, billOthers: true),
+    ));
+    if (made == true) _refresh();
+  }
+
+  /// Delete the bills that were never issued; the cycle stays.
+  Future<void> _deleteBills(BillingCycle cycle) async {
+    final ok = await _confirm(
+      context.trf('Delete {n} unissued bills?', {'n': cycle.generatedCount}),
+      context.tr('The cycle stays, so you can make the bills again.'),
+      context.tr('Delete bills'),
+    );
+    if (!ok || !mounted) return;
+    await _run(() async {
+      final n = await ref.read(maintenanceBillingApiProvider).deleteBills(widget.cycleId);
+      if (mounted) AppToast.success(context, context.trf('{n} bills deleted', {'n': n}));
+    });
+  }
+
+  bool _canDeleteBills(BillingCycle c) => c.isFinalized && c.canDelete && c.generatedCount > 0;
 
   Future<void> _issueAll(int count) async {
     final ok = await _confirm(
@@ -262,18 +287,7 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
           if (desktop && action != null)
             HeaderActionButton(icon: action.$2, label: action.$1, onPressed: _busy ? null : action.$3),
         ],
-      bottomNavigationBar: desktop
-          ? null
-          : action != null
-              // Until a bill is issued the bills can be thrown away and made again.
-              ? _bar(action.$1, action.$2, action.$3,
-                  secondary: cycle != null && cycle.canRegenerate
-                      ? ('Regenerate Bills', Icons.restart_alt_rounded, () => _regenerate(cycle))
-                      : null)
-              // Every bill was cancelled: nothing to issue, but the bills can be made again.
-              : cycle != null && cycle.canRegenerate
-                  ? _bar('Regenerate Bills', Icons.restart_alt_rounded, () => _regenerate(cycle))
-                  : null,
+      bottomNavigationBar: desktop || cycle == null ? null : _phoneBar(cycle, action),
       body: cycleAsync.when(
         loading: () => const AppLoader(),
         error: (e, _) => AppErrorState(message: friendlyErrorMessage(e), onRetry: _refresh),
@@ -293,8 +307,11 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
                   subtitle: 'Calculate bills to preview each flat\'s amount from your charge heads and rules, then generate.',
                 ),
               )
-            else if (desktop)
-              SliverToBoxAdapter(child: _billsTable(billsAsync))
+            else if (desktop) ...[
+              // Under the summary, not in the header: the header is already full of the cycle's actions.
+              SliverToBoxAdapter(child: _desktopBillActions(cycle)),
+              SliverToBoxAdapter(child: _billsTable(billsAsync)),
+            ]
             else ...[
               SliverToBoxAdapter(child: _filters()),
               ...billsAsync.when<List<Widget>>(
@@ -342,6 +359,60 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
         ),
       ),
     );
+  }
+
+  /// Desktop: billing the other flats and deleting the unissued bills.
+  Widget _desktopBillActions(BillingCycle cycle) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+        child: Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton.icon(
+            key: const Key('bill-other-flats'),
+            onPressed: _busy ? null : () => _billOthers(cycle),
+            icon: const Icon(Icons.group_add_rounded, size: 18),
+            label: Text(context.tr('Bill other flats')),
+          ),
+          if (_canDeleteBills(cycle))
+            OutlinedButton.icon(
+              key: const Key('delete-bills'),
+              style: OutlinedButton.styleFrom(foregroundColor: kToneColors[AppTone.danger]!.foreground),
+              onPressed: _busy ? null : () => _deleteBills(cycle),
+              icon: const Icon(Icons.delete_sweep_rounded, size: 18),
+              label: Text(context.tr('Delete bills')),
+            ),
+        ]),
+      );
+
+  /// The phone's bottom bar: the next step, regenerating, and billing other flats or deleting the unissued bills.
+  Widget? _phoneBar(BillingCycle cycle, (String, IconData, VoidCallback)? action) {
+    final regenerate = cycle.canRegenerate
+        ? ('Regenerate Bills', Icons.restart_alt_rounded, () => _regenerate(cycle))
+        : null;
+    final main = action ?? regenerate;          // every bill cancelled: nothing to issue, but they can be made again
+    final extras = <Widget>[
+      if (cycle.isFinalized)
+        Expanded(
+          child: OutlinedButton(
+            key: const Key('bill-other-flats'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(0, AppSpacing.minTouch)),
+            onPressed: _busy ? null : () => _billOthers(cycle),
+            child: Text(context.tr('Bill other flats'), textAlign: TextAlign.center),
+          ),
+        ),
+      if (_canDeleteBills(cycle))
+        Expanded(
+          child: OutlinedButton(
+            key: const Key('delete-bills'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, AppSpacing.minTouch),
+              foregroundColor: kToneColors[AppTone.danger]!.foreground,
+            ),
+            onPressed: _busy ? null : () => _deleteBills(cycle),
+            child: Text(context.tr('Delete bills'), textAlign: TextAlign.center),
+          ),
+        ),
+    ];
+    if (main == null && extras.isEmpty) return null;
+    return _bar(main, secondary: action != null ? regenerate : null, extras: extras);
   }
 
   /// The cycle's next step: a bottom bar on phones, a header button on desktop.
@@ -416,18 +487,20 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
           ),
       ];
 
-  Widget _bar(String label, IconData icon, VoidCallback onPressed, {(String, IconData, VoidCallback)? secondary}) =>
+  Widget _bar((String, IconData, VoidCallback)? main,
+          {(String, IconData, VoidCallback)? secondary, List<Widget> extras = const []}) =>
       SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            ElevatedButton.icon(
-              onPressed: _busy ? null : onPressed,
-              icon: _busy
-                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                  : Icon(icon),
-              label: Text(label),
-            ),
+            if (main != null)
+              ElevatedButton.icon(
+                onPressed: _busy ? null : main.$3,
+                icon: _busy
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : Icon(main.$2),
+                label: Text(main.$1),
+              ),
             if (secondary != null) ...[
               const SizedBox(height: 10),
               Text(
@@ -442,6 +515,15 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
                 icon: Icon(secondary.$2),
                 label: Text(secondary.$1),
               ),
+            ],
+            if (extras.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Row(children: [
+                for (var i = 0; i < extras.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  extras[i],
+                ],
+              ]),
             ],
           ]),
         ),

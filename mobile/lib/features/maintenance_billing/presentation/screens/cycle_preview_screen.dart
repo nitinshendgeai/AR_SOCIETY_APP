@@ -19,7 +19,9 @@ import 'package:ar_society_app/shared/widgets/app_form.dart';
 class CyclePreviewScreen extends ConsumerStatefulWidget {
   final String cycleId;
   final String cycleName;
-  const CyclePreviewScreen({super.key, required this.cycleId, required this.cycleName});
+  /// The cycle already has bills: list only the flats without one.
+  final bool billOthers;
+  const CyclePreviewScreen({super.key, required this.cycleId, required this.cycleName, this.billOthers = false});
 
   @override
   ConsumerState<CyclePreviewScreen> createState() => _CyclePreviewScreenState();
@@ -28,8 +30,20 @@ class CyclePreviewScreen extends ConsumerStatefulWidget {
 class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
   bool _generating = false;
   String _search = '';
+  /// Flats the person unticked; every other flat listed is billed.
+  final Set<String> _unticked = {};
 
-  Future<void> _generate(int count) async {
+  /// The flats that can be billed here: all of the preview's, or those without a bill. Null while the bills load.
+  List<FlatPreview>? _billable(CyclePreview p) {
+    if (!widget.billOthers) return p.flats;
+    final bills = ref.watch(cycleBillsProvider(widget.cycleId)).valueOrNull;
+    if (bills == null) return null;
+    final billed = {for (final b in bills) if (!b.isCancelled) b.flatId};
+    return [for (final f in p.flats) if (!billed.contains(f.flatId)) f];
+  }
+
+  /// [flatIds] null: every flat of the cycle.
+  Future<void> _generate(int count, List<String>? flatIds, InterestFigures interest) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -42,12 +56,14 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    final interest = ref.read(cyclePreviewProvider(widget.cycleId)).valueOrNull?.interest ?? const InterestFigures();
     final chargeInterest = await askChargeInterest(context, interest);        // null: cancelled
     if (chargeInterest == null || !mounted) return;
     setState(() => _generating = true);
     try {
-      final n = await ref.read(maintenanceBillingApiProvider).generateBills(widget.cycleId, chargeInterest: chargeInterest);
+      final api = ref.read(maintenanceBillingApiProvider);
+      final n = flatIds == null
+          ? await api.generateBills(widget.cycleId, chargeInterest: chargeInterest)
+          : await api.generateSelected(widget.cycleId, flatIds, chargeInterest: chargeInterest);
       if (mounted) {
         AppToast.success(context, '$n bills generated — review, then issue them');
         Navigator.pop(context, true);
@@ -63,20 +79,36 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
   Widget build(BuildContext context) {
     final previewAsync = ref.watch(cyclePreviewProvider(widget.cycleId));
     final preview = previewAsync.valueOrNull;
+    final billable = preview == null ? null : _billable(preview);
+    final chosen = billable == null
+        ? const <FlatPreview>[]
+        : [for (final f in billable) if (!_unticked.contains(f.flatId)) f];
+    // Every flat of a cycle with no bills yet is the plain generation; anything else names the flats.
+    final everything = !widget.billOthers && preview != null && chosen.length == preview.flats.length;
+    final count = everything ? preview.flatsCount : chosen.length;
+
+    InterestFigures interest() {
+      if (everything) return preview.interest;
+      final amounts = [for (final f in chosen) if (amountOf(f.interest) > 0) amountOf(f.interest)];
+      return InterestFigures(
+          total: amounts.fold(0.0, (s, a) => s + a), flats: amounts.length, ratePct: preview!.interest.ratePct);
+    }
 
     return AppPage(
       title: 'Preview · ${widget.cycleName}',
-      bottomNavigationBar: preview == null || preview.flatsCount == 0
+      bottomNavigationBar: preview == null || billable == null || (everything ? count == 0 : billable.isEmpty)
           ? null
           : SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
                 child: ElevatedButton.icon(
-                  onPressed: _generating || preview.blockers.isNotEmpty ? null : () => _generate(preview.flatsCount),
+                  onPressed: _generating || preview.blockers.isNotEmpty || count == 0
+                      ? null
+                      : () => _generate(count, everything ? null : [for (final f in chosen) f.flatId], interest()),
                   icon: _generating
                       ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Icon(Icons.auto_awesome_rounded),
-                  label: Text('Generate ${preview.flatsCount} Bills'),
+                  label: Text(context.trf('Generate {n} Bills', {'n': count})),
                 ),
               ),
             ),
@@ -89,9 +121,25 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
           ),
         ),
         data: (p) {
+          if (billable == null) {
+            final bills = ref.watch(cycleBillsProvider(widget.cycleId));
+            return bills.hasError
+                ? AppErrorState(
+                    message: friendlyErrorMessage(bills.error!),
+                    onRetry: () => ref.invalidate(cycleBillsProvider(widget.cycleId)))
+                : const AppLoader();
+          }
+          if (widget.billOthers && billable.isEmpty) {
+            return Center(child: AppEmptyState(
+              icon: Icons.task_alt_rounded,
+              title: context.tr('Every flat has a bill'),
+              subtitle: context.tr('There is no flat left to bill in this cycle.'),
+            ));
+          }
           final q = _search.toLowerCase();
-          final flats = q.isEmpty ? p.flats : p.flats.where((f) => f.flatLabel.toLowerCase().contains(q)).toList();
-          final avg = p.flatsCount > 0 ? amountOf(p.total) / p.flatsCount : 0.0;
+          final flats = q.isEmpty ? billable : billable.where((f) => f.flatLabel.toLowerCase().contains(q)).toList();
+          final total = everything ? p.total : chosen.fold(0.0, (s, f) => s + amountOf(f.total)).toStringAsFixed(2);
+          final avg = count > 0 ? amountOf(total) / count : 0.0;
           return RefreshIndicator(
             onRefresh: () async => ref.invalidate(cyclePreviewProvider(widget.cycleId)),
             child: ListView(
@@ -105,14 +153,14 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
                   KpiCard(
                     icon: Icons.receipt_long_rounded,
                     label: 'Total to bill',
-                    value: formatRupees(p.total),
+                    value: formatRupees(total),
                     color: AppTheme.primary,
                     note: p.months == 1 ? '1 month' : '${p.months} months',
                   ),
                   KpiCard(
                     icon: Icons.home_work_rounded,
                     label: 'Flats',
-                    value: '${p.flatsCount}',
+                    value: '$count',
                     color: AppTheme.success,
                     note: 'avg ${formatRupees('$avg')}',
                   ),
@@ -154,7 +202,7 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
                   ),
                 ],
                 const SizedBox(height: 16),
-                if (p.flats.length > 6) ...[
+                if (billable.length > 6) ...[
                   TextField(
                     decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.search_rounded),
@@ -165,7 +213,20 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
                   ),
                   const SizedBox(height: 12),
                 ],
-                if (p.flats.isEmpty)
+                if (billable.isNotEmpty)
+                  Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    TextButton(
+                      key: const Key('flats-select-all'),
+                      onPressed: () => setState(_unticked.clear),
+                      child: Text(context.tr('Select all')),
+                    ),
+                    TextButton(
+                      key: const Key('flats-clear'),
+                      onPressed: () => setState(() => _unticked.addAll(billable.map((f) => f.flatId))),
+                      child: Text(context.tr('Clear')),
+                    ),
+                  ]),
+                if (billable.isEmpty)
                   const Padding(
                     padding: EdgeInsets.only(top: 32),
                     child: AppEmptyState(
@@ -174,7 +235,13 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
                       subtitle: 'Check the warnings above, your charge heads, and flat areas.',
                     ),
                   ),
-                for (final f in flats) _FlatPreviewCard(flat: f),
+                for (final f in flats)
+                  _FlatPreviewCard(
+                    key: ValueKey('flat-card-${f.flatId}'),
+                    flat: f,
+                    ticked: !_unticked.contains(f.flatId),
+                    onTick: (v) => setState(() => v ? _unticked.remove(f.flatId) : _unticked.add(f.flatId)),
+                  ),
               ],
             ),
           );
@@ -275,7 +342,9 @@ class _HeadSourcesCard extends StatelessWidget {
 
 class _FlatPreviewCard extends StatelessWidget {
   final FlatPreview flat;
-  const _FlatPreviewCard({required this.flat});
+  final bool ticked;
+  final ValueChanged<bool> onTick;
+  const _FlatPreviewCard({super.key, required this.flat, required this.ticked, required this.onTick});
 
   @override
   Widget build(BuildContext context) {
@@ -292,6 +361,12 @@ class _FlatPreviewCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
+        leading: Checkbox(
+          key: Key('flat-tick-${flat.flatId}'),
+          value: ticked,
+          semanticLabel: flat.flatLabel,
+          onChanged: (v) => onTick(v ?? false),
+        ),
         title: Text(flat.flatLabel, style: const TextStyle(fontWeight: FontWeight.w600)),
         subtitle: meta.isEmpty ? null : Text(meta.join(' · '), style: const TextStyle(fontSize: 12)),
         trailing: Text(formatRupees(flat.total), style: const TextStyle(fontWeight: FontWeight.w700)),

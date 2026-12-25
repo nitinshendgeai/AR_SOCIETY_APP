@@ -107,3 +107,7 @@ From the user, 2026-12-11:
   - Android 12+: the Android system splash (launcher icon); its background is not set by the app and not yet
     verified, nor is the launcher-icon → Flutter splash transition.
   - Web needs no device check for this: navy loader → navy Flutter splash from the first frame.
+
+## Billing: bills by flat (2026-12-25)
+
+- Approved and implemented; screenshots pending a demo backend: `phases/07-billing-bills-by-flat.md`.

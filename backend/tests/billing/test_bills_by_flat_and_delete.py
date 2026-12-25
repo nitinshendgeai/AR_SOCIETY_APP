@@ -108,3 +108,17 @@ def test_bills_made_in_batches_get_the_same_shares_as_one_full_generation(client
     got = {k: sum(li.amount for li in b.line_items if li.description == head["name"])
            for k, b in _live(db, cycle_id).items()}
     assert got == {"101": D("1000.00"), "102": D("1000.00"), "201": D("2000.00")}
+
+
+def test_preview_of_a_partly_billed_cycle_shows_what_the_remaining_flats_will_get(client, db):
+    """The app lists the flats with no bill from the preview: their amounts and interest must be what they will get."""
+    society, admin, manager, head, cycle_id, *_ = _setup(client, db, "bf8")
+    _bill(client, admin, society.id, "housekeeping", "4000.00", date.today())
+    ids = _flat_ids(db, society)
+    assert _gen(client, manager, cycle_id, {"flat_ids": [str(ids["101"]), str(ids["102"])]}).status_code == 200
+    preview = client.get(f"{B}/cycles/{cycle_id}/preview", headers=manager).json()
+    left = next(f for f in preview["flats"] if f["flat_id"] == str(ids["201"]))
+    assert D(left["interest"]) == 0
+    assert _gen(client, manager, cycle_id, {"flat_ids": [str(ids["201"])]}).status_code == 200
+    db.expire_all()
+    assert _live(db, cycle_id)["201"].total_amount == D(left["total"])
