@@ -1679,8 +1679,7 @@ class BillingService:
         """What the printed bill needs beyond the bill itself: which standard
         element each charge head came from (decides the bill head it's shown
         under) and where its element stands in the society's list, the unpaid interest inside the arrears, and
-        the flat's previous bill and last payment (their receipts are listed at the foot, unless `with_receipts`
-        is off)."""
+        the flat's last payment (its receipt prints at the foot, unless `with_receipts` is off)."""
         if heads is None:
             heads = self._element_heads(bill.society_id)
         if names is None:
@@ -1711,7 +1710,6 @@ class BillingService:
             "element_order": order,
             "area_based": area_based,
             "accumulated_interest": interest,
-            "previous_bill": earlier[0] if earlier and with_receipts else None,
             "last_payment": self._last_payment(bill) if with_receipts else None,
         }
 

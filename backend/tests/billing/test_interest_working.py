@@ -1,11 +1,11 @@
 """The interest working printed on a bill: which earlier bills the interest was charged on, the unpaid amount, the days
-and the rate, adding up to the Interest line. And printing a bill with or without the previous bill's receipts."""
+and the rate, adding up to the Interest line. And printing a bill with or without the last receipt."""
 import json
 from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from app.modules.billing.models.billing import MaintenanceBill
+from app.modules.billing.models.billing import MaintenanceBill, OnlinePaymentSubmission, PaymentMode
 from app.modules.billing.services.bill_pdf import generate_maintenance_bill_pdf
 from app.modules.billing.services.billing_service import BillingService
 from app.modules.billing.services.maintenance_calculator import _split_interest
@@ -74,12 +74,15 @@ def test_split_is_whole_paise_and_adds_up_to_the_total():
 
 
 def test_bill_pdf_route_can_leave_out_the_previous_receipts(client, db):
-    _s, _f, h, bill = _second_bill(client, db, "iwk5")
+    society, flat, h, bill = _second_bill(client, db, "iwk5")
+    db.add(OnlinePaymentSubmission(society_id=society.id, flat_id=flat.id, receipt_number="1",
+                                   payment_date=date.today(), amount=Decimal("100.00"), payment_mode=PaymentMode.CASH))
+    db.commit()
     with_r = client.get(f"{API}/bills/{bill.id}/pdf", headers=h)
     without = client.get(f"{API}/bills/{bill.id}/pdf?with_receipts=false", headers=h)
     assert with_r.status_code == without.status_code == 200
-    assert "Receipts: Towards" in _pdf_text(db, bill, True)
-    assert "Receipts: Towards" not in _pdf_text(db, bill, False)
+    assert "Last Receipt:" in _pdf_text(db, bill, True)
+    assert "Last Receipt:" not in _pdf_text(db, bill, False)
     assert without.content[:4] == b"%PDF"
     cycle = str(bill.cycle_id)
     assert client.get(f"{API}/cycles/{cycle}/bills.pdf?with_receipts=false", headers=h).status_code == 200

@@ -365,7 +365,7 @@ class MaintenanceRules {
   final String? billNotes;
 
   /// How the bill prints: 'standard' (the heads grouped into a fixed list) or 'classic' (every head on its own line, a
-  /// receipt slip for the previous bill at the foot).
+  /// slip for the last receipt at the foot).
   final String billLayout;
 
   /// The order the Boxed bill lists its particulars in: 'elements' (the society's element order) or 'amount' (the
@@ -2160,7 +2160,7 @@ class MaintenanceBillingApi {
   }
 
   /// Every bill of a cycle in one PDF, flat by flat (cancelled bills left out).
-  /// [withReceipts] false leaves out the receipts towards each flat's previous bill.
+  /// [withReceipts] false leaves out the each flat's last receipt.
   Future<Uint8List> cycleBillsPdf(String cycleId, {bool withReceipts = true}) async {
     final r = await _dio.get<List<int>>(
       '/billing/cycles/$cycleId/bills.pdf',
