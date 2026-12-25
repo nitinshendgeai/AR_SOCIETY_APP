@@ -19,6 +19,7 @@ from sqlalchemy import func, or_
 from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 
+from app.modules.billing.services.categories import apply_to_element
 from app.modules.billing.models.billing import (
     FinancialPeriod, MaintenanceChargeConfig, BillingCycle,
     MaintenanceBill, InvoiceLineItem, PaymentReceipt, DueTracker, PenaltyRule, FlatCharge, FlatChargeStatus,
@@ -467,6 +468,7 @@ class BillingService:
         while code in codes:
             code, n = f"{base}_{n}", n + 1
         data = {k: v for k, v in data.items() if v is not None}
+        apply_to_element(self.db, society_id, data)
         self._check_element_ledger(society_id, data.get("is_fund_contribution"), data.get("credit_ledger_id"))
         data.setdefault("sort_order", max((e.sort_order for e in existing), default=0) + 10)
         el = MaintenanceElement(**data, code=code, is_system=False)
@@ -482,6 +484,9 @@ class BillingService:
         if "is_fund_contribution" in data or "credit_ledger_id" in data:
             self._check_element_ledger(el.society_id, data.get("is_fund_contribution", el.is_fund_contribution),
                                        data.get("credit_ledger_id", el.credit_ledger_id))
+        if data.get("category") is None:
+            data.pop("category", None)                    # the column is required: null means "leave it"
+        apply_to_element(self.db, el.society_id, data, current=el)
         for field, value in data.items():
             setattr(el, field, value)
         self._audit(AuditAction.UPDATE, el, "MaintenanceElement", user,

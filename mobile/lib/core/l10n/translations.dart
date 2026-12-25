@@ -222,6 +222,15 @@ const Map<String, Map<String, String>> kTranslations = {
   'Executive summary, expense details, maintenance by flat and other receipts, as Excel.': {
     'hi': 'कार्यकारी सारांश, खर्च का विवरण, फ़्लैट-वार मेंटेनेंस और अन्य प्राप्तियाँ, Excel में।',
     'mr': 'कार्यकारी सारांश, खर्चाचा तपशील, सदनिकानुसार देखभाल आणि इतर प्राप्ती, Excel मध्ये.'},
+  // Maintenance categories (drafts: need native-speaker review)
+  '+ Add category': {'hi': '+ श्रेणी जोड़ें', 'mr': '+ श्रेणी जोडा'},
+  'Add category': {'hi': 'श्रेणी जोड़ें', 'mr': 'श्रेणी जोडा'},
+  'Manage my categories': {'hi': 'मेरी श्रेणियाँ प्रबंधित करें', 'mr': 'माझ्या श्रेण्या व्यवस्थापित करा'},
+  'My categories': {'hi': 'मेरी श्रेणियाँ', 'mr': 'माझ्या श्रेण्या'},
+  'Rename category': {'hi': 'श्रेणी का नाम बदलें', 'mr': 'श्रेणीचे नाव बदला'},
+  'Behaves like': {'hi': 'किसकी तरह काम करे', 'mr': 'कशाप्रमाणे वागेल'},
+  'Enter a name': {'hi': 'नाम लिखें', 'mr': 'नाव लिहा'},
+  'Bills and accounts treat it the same way. This cannot be changed later.': {'hi': 'बिल और खाते इसे उसी तरह मानेंगे। इसे बाद में बदला नहीं जा सकता।', 'mr': 'बिले आणि खाती याला तसेच मानतील. हे नंतर बदलता येत नाही.'},
   // Admin overview on a computer (drafts: need native-speaker review)
   'Billed': {'hi': 'बिल की राशि', 'mr': 'बिल रक्कम'},
   'Outstanding': {'hi': 'बकाया', 'mr': 'थकबाकी'},

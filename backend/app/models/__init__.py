@@ -132,7 +132,7 @@ from app.modules.notice.models.notice import (
 
 # Billing module models
 from app.modules.billing.models.billing import (
-    FinancialPeriod, MaintenanceChargeConfig, BillingCycle,
+    FinancialPeriod, MaintenanceChargeConfig, BillingCycle, MaintenanceCategory,
     MaintenanceBill, InvoiceLineItem, PaymentReceipt,
     DueTracker, PenaltyRule, OnlinePaymentSubmission,
     ChargeType, BillStatus, PaymentMode, PenaltyCalculationType, CycleFrequency,

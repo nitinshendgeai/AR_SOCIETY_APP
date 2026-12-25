@@ -134,6 +134,21 @@ class FinancialPeriod(Base, TimestampMixin):
         return f"<FinancialPeriod {self.name}>"
 
 
+# ── MaintenanceCategory ───────────────────────────────────────────────────────
+
+class MaintenanceCategory(Base, TimestampMixin):
+    """
+    A society's own element category, listed after the built-in ones. It "behaves like" one built-in ChargeType:
+    an element in it carries that type, so bills and accounts treat it exactly as they treat the built-in one.
+    """
+    __tablename__ = "maintenance_categories"
+    __table_args__ = (UniqueConstraint("society_id", "name", name="uq_maintenance_category_name"),)
+
+    society_id   = Column(UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=False, index=True)
+    name         = Column(String(100), nullable=False)
+    behaves_like = Column(String(30), nullable=False)          # a ChargeType value; fixed once created
+
+
 # ── MaintenanceElement ────────────────────────────────────────────────────────
 
 class MaintenanceElement(Base, TimestampMixin):
@@ -154,6 +169,9 @@ class MaintenanceElement(Base, TimestampMixin):
     bye_law_ref       = Column(String(150), nullable=True)
     category          = Column(Enum(ChargeType, values_callable=lambda e: [x.value for x in e]),
                                default=ChargeType.OTHER, nullable=False)
+    # The society's own category, when it chose one; `category` then holds what that category behaves like.
+    category_id       = Column(UUID(as_uuid=True), ForeignKey("maintenance_categories.id", ondelete="SET NULL"),
+                               nullable=True)
     default_basis     = Column(Enum(ChargeBasis, values_callable=lambda e: [x.value for x in e]),
                                default=ChargeBasis.FIXED, nullable=False)
     default_amount    = Column(Numeric(12, 2), nullable=True)
@@ -170,6 +188,7 @@ class MaintenanceElement(Base, TimestampMixin):
     is_fund_contribution = Column(Boolean, nullable=True)
 
     society = relationship("Society")
+    custom_category = relationship("MaintenanceCategory", lazy="joined")
 
     def __repr__(self):
         return f"<MaintenanceElement {self.code}>"

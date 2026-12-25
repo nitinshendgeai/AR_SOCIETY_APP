@@ -94,6 +94,8 @@ class MaintenanceElement {
   final String? description;
   final String? byeLawRef;
   final String category;
+  /// The society's own category, when the element is in one; [category] is then what it behaves like.
+  final String? categoryId;
   final String defaultBasis;
   final String? defaultAmount;
   final bool isServiceCharge;
@@ -115,6 +117,7 @@ class MaintenanceElement {
     this.description,
     this.byeLawRef,
     required this.category,
+    this.categoryId,
     required this.defaultBasis,
     this.defaultAmount,
     this.isServiceCharge = false,
@@ -136,6 +139,7 @@ class MaintenanceElement {
         description: j['description'] as String?,
         byeLawRef: j['bye_law_ref'] as String?,
         category: j['category'] as String,
+        categoryId: j['category_id'] as String?,
         defaultBasis: j['default_basis'] as String,
         defaultAmount: j['default_amount'] as String?,
         isServiceCharge: j['is_service_charge'] as bool? ?? false,
@@ -147,6 +151,19 @@ class MaintenanceElement {
         isFundContribution: j['is_fund_contribution'] as bool?,
         creditLedgerId: j['credit_ledger_id'] as String?,
       );
+}
+
+/// A category the society made itself, listed after [kChargeTypes].
+class MaintenanceCategory {
+  final String id, name, behavesLike;
+  final bool isActive;
+  const MaintenanceCategory({required this.id, required this.name, required this.behavesLike, this.isActive = true});
+
+  factory MaintenanceCategory.fromJson(Map<String, dynamic> j) => MaintenanceCategory(
+      id: j['id'] as String,
+      name: j['name'] as String,
+      behavesLike: j['behaves_like'] as String,
+      isActive: j['is_active'] as bool? ?? true);
 }
 
 /// A charge head whose basis or amount differs from the element it was made from: "Update charge heads" would copy
@@ -1906,6 +1923,21 @@ class MaintenanceBillingApi {
     final r = await _dio.post('/billing/elements/$societyId/sheet-import',
         data: form, queryParameters: {'apply': apply});
     return SheetImportResult.fromJson(r.data as Map<String, dynamic>);
+  }
+
+  Future<List<MaintenanceCategory>> listCategories(String societyId) async => _list(
+        (await _dio.get('/billing/categories/$societyId', queryParameters: {'include_inactive': true})).data,
+        MaintenanceCategory.fromJson,
+      );
+
+  Future<MaintenanceCategory> createCategory(String societyId, String name, String behavesLike) async {
+    final r = await _dio.post('/billing/categories',
+        data: {'society_id': societyId, 'name': name, 'behaves_like': behavesLike});
+    return MaintenanceCategory.fromJson(r.data as Map<String, dynamic>);
+  }
+
+  Future<void> updateCategory(String id, Map<String, dynamic> changes) async {
+    await _dio.patch('/billing/categories/$id', data: changes);
   }
 
   Future<MaintenanceElement> createElement(String societyId, Map<String, dynamic> fields) async {

@@ -121,6 +121,14 @@ Rules that keep each cycle on one rate:
   separate expense head), so the preview warning is the check.
 - Issued bills never change. An unissued cycle's bills use the heads as they are when it is regenerated.
 
+## A society's own categories
+
+`maintenance_categories` holds names a society adds beside the built-in `ChargeType` values
+(`GET/POST /billing/categories`, `PATCH /billing/categories/{id}`; manager and above). Each **behaves like** one
+built-in type (never `penalty`), fixed at creation. An element in one stores `category_id` and keeps the built-in type
+in `category`, so bills and accounts need no special case. Choosing a built-in category clears `category_id`.
+A switched-off category stays on its elements and takes no new ones.
+
 ## Elements and charge heads: keeping them in step
 An element holds a *default* calculation (basis and amount). A charge head is a **copy** taken when it is created, and the
 bill uses the heads - so editing an element never changes a head already made. The Maintenance Elements page shows, per
