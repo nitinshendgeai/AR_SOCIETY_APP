@@ -93,3 +93,26 @@ def test_charge_head_takes_and_changes_the_category(client, db):
     r = client.post(f"{API}/charges", headers=admin, json={"society_id": str(society.id), "element_id": el["id"],
                                                            "charge_type": "water", "name": "Plain water"})
     assert r.json()["category_id"] is None
+
+
+def test_own_category_is_its_own_line_on_the_bill_summary(client, db):
+    from tests.conftest import make_wing, make_flat
+    society, admin = _rig(db, "h")
+    flat = make_flat(db, make_wing(db, society.id, "A").id, "101")
+    cat = _category(client, admin, society, name="Festival Fund", behaves_like="amenities").json()
+    el = _element(client, admin, society, category_id=cat["id"], default_amount="150")
+    r = client.post(f"{API}/charges", headers=admin, json={"society_id": str(society.id), "element_id": el["id"]})
+    assert r.status_code == 201, r.text
+    r = client.post(f"{API}/cycles", headers=admin, json={
+        "society_id": str(society.id), "name": "Jan", "cycle_start": "2026-01-01", "cycle_end": "2026-01-31",
+        "due_date": "2026-02-10"})
+    assert r.status_code == 201, r.text
+    cycle = r.json()["id"]
+    r = client.post(f"{API}/cycles/{cycle}/generate-bills", headers=admin)
+    assert r.status_code in (200, 201), r.text
+    bills = client.get(f"{API}/cycles/{cycle}/bills", headers=admin).json()
+    bills = bills["items"] if isinstance(bills, dict) else bills
+    detail = client.get(f"{API}/bills/{bills[0]['id']}", headers=admin).json()
+    assert {"name": "Festival Fund", "amount": "150.00"} in detail["summary"]["heads"], detail["summary"]
+    pdf = client.get(f"{API}/bills/{bills[0]['id']}/pdf", headers=admin)
+    assert pdf.status_code == 200, pdf.text
