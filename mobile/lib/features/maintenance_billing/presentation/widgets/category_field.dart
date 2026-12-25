@@ -11,14 +11,20 @@ import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 const _add = '+add';
 const _own = 'own:';
 
-/// The element's category: the built-in ones, then the society's own, then "Add category".
+/// An element's category or a charge head's type: the built-in ones, then the society's own, then "Add category".
 class CategoryField extends ConsumerStatefulWidget {
   final String societyId;
   final String category;
   final String? categoryId;
   final void Function(String category, String? categoryId) onChanged;
+  final String label;
   const CategoryField(
-      {super.key, required this.societyId, required this.category, this.categoryId, required this.onChanged});
+      {super.key,
+      required this.societyId,
+      required this.category,
+      this.categoryId,
+      required this.onChanged,
+      this.label = 'Category (for reports)'});
 
   @override
   ConsumerState<CategoryField> createState() => _CategoryFieldState();
@@ -47,7 +53,7 @@ class _CategoryFieldState extends ConsumerState<CategoryField> {
     final value = categoryId != null && offered.any((c) => c.id == categoryId) ? '$_own$categoryId' : category;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       FormFieldBox(
-        label: 'Category (for reports)',
+        label: widget.label,
         child: DropdownButtonFormField<String>(
           // Rebuilt when the choice or the list changes, so a category just added shows as chosen.
           key: ValueKey('category-$value-${offered.length}-$_asked'),

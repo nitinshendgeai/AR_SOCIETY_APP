@@ -75,3 +75,21 @@ def test_another_society_cannot_see_or_use_the_category(client, db):
     r = client.post(f"{API}/elements", headers=other_admin,
                     json={"society_id": str(other.id), "name": "N", "category_id": cat["id"]})
     assert r.status_code == 422
+
+
+def test_charge_head_takes_and_changes_the_category(client, db):
+    society, admin = _rig(db, "g")
+    cat = _category(client, admin, society).json()
+    el = _element(client, admin, society, category_id=cat["id"], default_amount="100")
+    r = client.post(f"{API}/charges", headers=admin, json={"society_id": str(society.id), "element_id": el["id"]})
+    assert r.status_code == 201, r.text
+    head = r.json()
+    assert (head["charge_type"], head["category_id"], head["category_name"]) == ("water", cat["id"], "Solar")
+    url = f"{API}/charges/{head['id']}"
+    r = client.patch(url, headers=admin, json={"charge_type": "amenities", "category_id": None})
+    assert (r.json()["charge_type"], r.json()["category_id"]) == ("amenities", None)
+    r = client.patch(url, headers=admin, json={"category_id": cat["id"]})
+    assert (r.json()["charge_type"], r.json()["category_id"]) == ("water", cat["id"])
+    r = client.post(f"{API}/charges", headers=admin, json={"society_id": str(society.id), "element_id": el["id"],
+                                                           "charge_type": "water", "name": "Plain water"})
+    assert r.json()["category_id"] is None

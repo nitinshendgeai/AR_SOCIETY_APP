@@ -19,7 +19,7 @@ from sqlalchemy import func, or_
 from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 
-from app.modules.billing.services.categories import apply_to_element
+from app.modules.billing.services.categories import apply_category
 from app.modules.billing.models.billing import (
     FinancialPeriod, MaintenanceChargeConfig, BillingCycle,
     MaintenanceBill, InvoiceLineItem, PaymentReceipt, DueTracker, PenaltyRule, FlatCharge, FlatChargeStatus,
@@ -147,10 +147,13 @@ class BillingService:
             element = self.get_element(data["element_id"])
             if element.society_id != data["society_id"]:
                 raise HTTPException(422, "That element belongs to a different society")
+            chose_type = "charge_type" in data          # a caller's own type is not overridden by the element's
             for key, value in self._element_defaults(element).items():
-                data.setdefault(key, value)
+                if value is not None and not (key == "category_id" and chose_type):
+                    data.setdefault(key, value)
         if not data.get("charge_type") or not data.get("name"):
             raise HTTPException(422, "Pick an element, or give the charge head a type and name")
+        apply_category(self.db, data["society_id"], data, field="charge_type")
         data = self._sync_basis(data)
         self._check_dates(data.get("effective_from"), data.get("effective_to"))
         self._check_auto_budget(data.get("auto_from_expenses"), data.get("element_id"), data.get("basis"),
@@ -364,6 +367,9 @@ class BillingService:
         assert_society_access(user, config.society_id)
         old = {"name": config.name, "amount": str(config.default_amount), "active": config.is_active}
         data = self._sync_basis(dict(data))
+        if data.get("charge_type") is None:
+            data.pop("charge_type", None)                 # the column is required: null means "leave it"
+        apply_category(self.db, config.society_id, data, current=config, field="charge_type")
         self._check_dates(data.get("effective_from", config.effective_from),
                           data.get("effective_to", config.effective_to))
         if "credit_ledger_id" in data or "charge_type" in data:
@@ -391,7 +397,7 @@ class BillingService:
     @staticmethod
     def _element_defaults(element: MaintenanceElement) -> dict:
         return {
-            "charge_type": element.category, "name": element.name,
+            "charge_type": element.category, "category_id": element.category_id, "name": element.name,
             "basis": element.default_basis, "default_amount": element.default_amount,
             "is_service_charge": element.is_service_charge,
             "gst_applicable": element.gst_applicable,
@@ -468,7 +474,7 @@ class BillingService:
         while code in codes:
             code, n = f"{base}_{n}", n + 1
         data = {k: v for k, v in data.items() if v is not None}
-        apply_to_element(self.db, society_id, data)
+        apply_category(self.db, society_id, data)
         self._check_element_ledger(society_id, data.get("is_fund_contribution"), data.get("credit_ledger_id"))
         data.setdefault("sort_order", max((e.sort_order for e in existing), default=0) + 10)
         el = MaintenanceElement(**data, code=code, is_system=False)
@@ -486,7 +492,7 @@ class BillingService:
                                        data.get("credit_ledger_id", el.credit_ledger_id))
         if data.get("category") is None:
             data.pop("category", None)                    # the column is required: null means "leave it"
-        apply_to_element(self.db, el.society_id, data, current=el)
+        apply_category(self.db, el.society_id, data, current=el)
         for field, value in data.items():
             setattr(el, field, value)
         self._audit(AuditAction.UPDATE, el, "MaintenanceElement", user,

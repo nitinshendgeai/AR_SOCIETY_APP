@@ -128,6 +128,7 @@ Rules that keep each cycle on one rate:
 built-in type (never `penalty`), fixed at creation. An element in one stores `category_id` and keeps the built-in type
 in `category`, so bills and accounts need no special case. Choosing a built-in category clears `category_id`.
 A switched-off category stays on its elements and takes no new ones.
+A charge head carries the same pair (`charge_type`, `category_id`), taken from its element unless chosen on the head.
 
 ## Making and deleting a cycle's bills by flat
 

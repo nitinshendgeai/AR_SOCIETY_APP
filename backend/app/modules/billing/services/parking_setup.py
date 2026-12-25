@@ -149,7 +149,7 @@ def save_setup(db: Session, society_id: UUID, data: dict, user: User) -> dict:
         else:
             head.basis, head.default_amount, head.is_per_sqft = basis, amount, False
         head.auto_from_expenses, head.expense_mode = auto, exp_mode
-        head.parking_zone_id, head.charge_type = zone.id, ChargeType.PARKING
+        head.parking_zone_id, head.charge_type, head.category_id = zone.id, ChargeType.PARKING, None
         head.is_active = bool(it["enabled"])
         db.flush()
         changed.append(head.name)

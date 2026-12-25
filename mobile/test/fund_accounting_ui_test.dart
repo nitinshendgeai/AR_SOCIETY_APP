@@ -49,6 +49,7 @@ class _FakeBilling extends MaintenanceBillingApi {
 
   @override
   Future<ChargeHead> createChargeHead({
+      String? categoryId,
     required String societyId,
     String? elementId,
     required String chargeType,

@@ -70,8 +70,9 @@ def update_category(db: Session, category_id: UUID, changes: dict, user: User):
     return row
 
 
-def apply_to_element(db: Session, society_id: UUID, values: dict, current=None) -> None:
-    """Keep an element's `category` and `category_id` agreeing before it is saved (changes `values` in place)."""
+def apply_category(db: Session, society_id: UUID, values: dict, current=None, field: str = "category") -> None:
+    """Keep the built-in type (`field`: an element's `category`, a charge head's `charge_type`) and `category_id`
+    agreeing before the row is saved (changes `values` in place)."""
     category_id = values.get("category_id")
     if category_id is not None:
         row = db.get(MaintenanceCategory, category_id)
@@ -79,8 +80,8 @@ def apply_to_element(db: Session, society_id: UUID, values: dict, current=None) 
             raise HTTPException(422, "That category is not one of this society's")
         if not row.is_active and (current is None or current.category_id != row.id):
             raise HTTPException(422, f"The category '{row.name}' is switched off")
-        values["category"] = ChargeType(row.behaves_like)
-    elif "category_id" not in values and values.get("category") is not None and current is not None:
+        values[field] = ChargeType(row.behaves_like)
+    elif "category_id" not in values and values.get(field) is not None and current is not None:
         # A built-in category chosen by a caller that knows nothing of custom ones replaces the custom one.
-        if current.category_id is not None and values["category"] != current.category:
+        if current.category_id is not None and values[field] != getattr(current, field):
             values["category_id"] = None

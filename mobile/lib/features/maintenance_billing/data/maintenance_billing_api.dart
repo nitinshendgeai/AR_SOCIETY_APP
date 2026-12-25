@@ -252,6 +252,8 @@ class SheetImportResult {
 class ChargeHead {
   final String id;
   final String chargeType;
+  /// The society's own category, when the head is in one; [chargeType] is then what it behaves like.
+  final String? categoryId;
   final String name;
   final String? description;
   final String? defaultAmount;
@@ -289,6 +291,7 @@ class ChargeHead {
   const ChargeHead({
     required this.id,
     required this.chargeType,
+    this.categoryId,
     required this.name,
     this.description,
     this.defaultAmount,
@@ -321,6 +324,7 @@ class ChargeHead {
   factory ChargeHead.fromJson(Map<String, dynamic> j) => ChargeHead(
         id: j['id'] as String,
         chargeType: j['charge_type'] as String,
+        categoryId: j['category_id'] as String?,
         name: j['name'] as String,
         description: j['description'] as String?,
         defaultAmount: j['default_amount'] as String?,
@@ -1813,6 +1817,7 @@ class MaintenanceBillingApi {
     required String societyId,
     String? elementId,
     required String chargeType,
+    String? categoryId,
     required String name,
     required String amount,
     required String basis,
@@ -1832,6 +1837,7 @@ class MaintenanceBillingApi {
       'society_id': societyId,
       if (elementId != null) 'element_id': elementId,
       'charge_type': chargeType,
+      if (categoryId != null) 'category_id': categoryId,
       'name': name,
       'default_amount': amount,
       'basis': basis,

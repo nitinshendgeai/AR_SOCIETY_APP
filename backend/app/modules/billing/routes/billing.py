@@ -62,6 +62,7 @@ class ChargeConfigCreate(OrmBase):
     society_id: UUID
     element_id: Optional[UUID] = None
     charge_type: Optional[ChargeType] = None; name: Optional[str] = None
+    category_id: Optional[UUID] = None           # the society's own category; overrides `charge_type`
     default_amount: Optional[Decimal] = Field(default=None, ge=0, **MONEY); is_per_sqft: Optional[bool] = None
     basis: Optional[ChargeBasis] = None
     is_service_charge: Optional[bool] = None; gst_applicable: Optional[bool] = None
@@ -207,6 +208,7 @@ def list_periods(society_id: UUID, db: Session = Depends(get_db), user: User = D
 class ChargeConfigUpdate(OrmBase):
     name: Optional[str] = None
     charge_type: Optional[ChargeType] = None
+    category_id: Optional[UUID] = None                                  # null goes back to the built-in type
     default_amount: Optional[Decimal] = Field(default=None, ge=0, **MONEY)
     is_per_sqft: Optional[bool] = None
     basis: Optional[ChargeBasis] = None
@@ -230,6 +232,8 @@ def _charge_out(c) -> dict:
         "id": str(c.id),
         "society_id": str(c.society_id),
         "charge_type": c.charge_type.value,
+        "category_id": str(c.category_id) if c.category_id else None,
+        "category_name": c.custom_category.name if c.custom_category else None,
         "name": c.name,
         "description": c.description,
         "default_amount": str(c.default_amount) if c.default_amount is not None else None,
