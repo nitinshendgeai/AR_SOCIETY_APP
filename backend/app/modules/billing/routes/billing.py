@@ -903,6 +903,7 @@ def preview_cycle(cycle_id: UUID, db: Session = Depends(get_db), user: User = De
         "cycle_id": str(cycle_id),
         "cycle_start": calc.cycle.cycle_start.isoformat(),
         "cycle_end": calc.cycle.cycle_end.isoformat(),
+        "due_date": calc.cycle.due_date.isoformat(),      # the latest a chosen bill date may be
         "months": cycle_months(calc.cycle),
         "flats_count": len(flats),
         "total": str(money(sum((d.total for d in calc.drafts), Decimal(0)))),
@@ -942,23 +943,25 @@ def preview_cycle(cycle_id: UUID, db: Session = Depends(get_db), user: User = De
     }
 
 @router.post("/cycles/{cycle_id}/generate-bills", dependencies=[Depends(manager_above)])
-def generate_bills(cycle_id: UUID, request: Request, charge_interest: bool = True,
+def generate_bills(cycle_id: UUID, request: Request, charge_interest: bool = True, bill_date: Optional[date] = None,
                    db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Make the cycle's bills. `charge_interest=false`: the arrears are carried on the bills but no interest is charged
     on them (the app asks, and says how much it would be); nothing is marked as counted, so a later cycle can still
     charge it. Left out, interest is charged as before."""
-    bills = BillingService(db).generate_bills_for_cycle(cycle_id, user, request, charge_interest)
+    bills = BillingService(db).generate_bills_for_cycle(cycle_id, user, request, charge_interest, bill_date)
     return {"bills_generated": len(bills), "cycle_id": str(cycle_id)}
 
 class GenerateSelected(OrmBase):
     flat_ids: Optional[List[UUID]] = None     # the flats to bill; left out = every flat that has no bill yet
+    bill_date: Optional[date] = None          # the date on the bills; left out = the cycle's start (or today)
 
 @router.post("/cycles/{cycle_id}/generate-selected", dependencies=[Depends(manager_above)])
 def generate_selected_bills(cycle_id: UUID, data: GenerateSelected, request: Request, charge_interest: bool = True,
                             db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Make the bills of one flat, several flats, or (flat_ids left out) every flat that has no bill in this cycle.
     A flat that already has a bill here is refused when chosen, and skipped when all are asked for."""
-    bills = BillingService(db).generate_selected_bills(cycle_id, data.flat_ids, user, request, charge_interest)
+    bills = BillingService(db).generate_selected_bills(cycle_id, data.flat_ids, user, request, charge_interest,
+                                                       data.bill_date)
     return {"bills_generated": len(bills), "cycle_id": str(cycle_id),
             "flat_ids": [str(b.flat_id) for b in bills]}
 
@@ -971,10 +974,12 @@ def delete_unissued_bills(cycle_id: UUID, request: Request, db: Session = Depend
 
 @router.post("/cycles/{cycle_id}/regenerate-bills", dependencies=[Depends(manager_above)])
 def regenerate_bills(cycle_id: UUID, request: Request, charge_interest: bool = True,
+                     bill_date: Optional[date] = None,
                      db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Delete the cycle's unissued and cancelled bills and make them again from today's charges, rules and expenses.
     Bills that are issued or paid stay as they are; if the new bills cannot be made the old ones stay."""
-    replaced, created, kept = BillingService(db).regenerate_bills_for_cycle(cycle_id, user, request, charge_interest)
+    replaced, created, kept = BillingService(db).regenerate_bills_for_cycle(cycle_id, user, request, charge_interest,
+                                                                           bill_date)
     return {"bills_replaced": replaced, "bills_generated": len(created), "bills_kept": kept,
             "cycle_id": str(cycle_id)}
 

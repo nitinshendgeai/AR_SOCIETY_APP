@@ -677,17 +677,26 @@ class BillingService:
                 for (name, a, b), flats in sorted(found.items(), key=lambda item: (item[0][1], item[0][0]))]
 
     def generate_bills_for_cycle(self, cycle_id: UUID, user: User,
-                                  request=None, charge_interest: bool = True) -> List[MaintenanceBill]:
+                                  request=None, charge_interest: bool = True,
+                                  bill_date: Optional[date] = None) -> List[MaintenanceBill]:
         """
         Generate one MaintenanceBill per flat for a billing cycle.
         Uses active charge configs for the society.
         Prevents duplicate generation.
         """
         self._lock_cycle(cycle_id)
-        bills = self._generate_bills(cycle_id, user, charge_interest=charge_interest)
+        bills = self._generate_bills(cycle_id, user, charge_interest=charge_interest, bill_date=bill_date)
         self.db.commit()
         self._audit_generated(self.cycle_repo.get(cycle_id), bills, user, request, charge_interest)
         return bills
+
+    def _check_bill_date(self, cycle: BillingCycle, bill_date: date) -> None:
+        """A chosen bill date is the date on the bill and on its entry in the accounts, so it cannot be in the future,
+        and a bill cannot be dated after it falls due."""
+        if bill_date > society_today(self.db, cycle.society_id):
+            raise HTTPException(422, "The bill date can't be later than today")
+        if bill_date > cycle.due_date:
+            raise HTTPException(422, f"The bill date can't be after the due date ({cycle.due_date:%d %b %Y})")
 
     def _lock_cycle(self, cycle_id: UUID) -> None:
         """Take the society's and then the cycle's row for this transaction. Making or replacing every bill takes a
@@ -709,7 +718,7 @@ class BillingService:
 
     def _generate_bills(self, cycle_id: UUID, user: User, keep_flats: Optional[set] = None,
                         charge_interest: bool = True, select: Optional[set] = None,
-                        select_all: bool = False) -> List[MaintenanceBill]:
+                        select_all: bool = False, bill_date: Optional[date] = None) -> List[MaintenanceBill]:
         """generate_bills_for_cycle without the commit and the audit entry (which commits), so a caller can undo it
         with a savepoint. `keep_flats` is for a regenerate: the flats whose bills of this cycle stand (issued or paid)
         are left out, and what those bills took of each actual-expense pool is not shared out again. None for a first
@@ -744,6 +753,8 @@ class BillingService:
             if not selecting:
                 calc.pool_taken = self._pool_taken(cycle_id)
 
+        if bill_date is not None:
+            self._check_bill_date(cycle, bill_date)
         today = date.today()
         drafts = calc.calculate(cycle, today)
         overlaps = self._period_overlaps(calc, cycle)
@@ -763,8 +774,8 @@ class BillingService:
 
         # The bill, and its entry in the accounts, carry the billing cycle's start date (a bill for July to September
         # is dated 1 July however late it is generated), never a day later than today. Interest on arrears is still
-        # counted up to `today`, the day the bills are generated.
-        bill_date = min(cycle.cycle_start, today)
+        # counted up to `today`, the day the bills are generated. A date chosen by the person making the bills wins.
+        bill_date = bill_date or min(cycle.cycle_start, today)
         # Everything the loop needs is read once, and the bills are written together at the end: a query or a flush
         # per flat made this take minutes for a large society.
         flat_ids = [d.flat.id for d in drafts]
@@ -1066,7 +1077,8 @@ class BillingService:
         return all_ids - chosen
 
     def generate_selected_bills(self, cycle_id: UUID, flat_ids: Optional[List[UUID]], user: User, request=None,
-                                charge_interest: bool = True) -> List[MaintenanceBill]:
+                                charge_interest: bool = True,
+                                bill_date: Optional[date] = None) -> List[MaintenanceBill]:
         """Make the bills of some flats of a cycle: the flats chosen (one or several), or every flat that has no bill yet
         when `flat_ids` is None. A flat that already has a bill in this cycle is never made again."""
         if flat_ids is not None and not flat_ids:
@@ -1077,7 +1089,7 @@ class BillingService:
         assert_society_access(user, cycle.society_id)
         select = set(flat_ids) if flat_ids is not None else None
         bills = self._generate_bills(cycle_id, user, charge_interest=charge_interest,
-                                     select=select, select_all=select is None)
+                                     select=select, select_all=select is None, bill_date=bill_date)
         self.db.commit()
         self._audit_generated(self.cycle_repo.get(cycle_id), bills, user, request, charge_interest)
         return bills
@@ -1103,7 +1115,8 @@ class BillingService:
         self.db.commit()
         return {"bills_removed": removed, "cycle_id": str(cycle_id)}
 
-    def regenerate_bills_for_cycle(self, cycle_id: UUID, user: User, request=None, charge_interest: bool = True):
+    def regenerate_bills_for_cycle(self, cycle_id: UUID, user: User, request=None, charge_interest: bool = True,
+                                   bill_date: Optional[date] = None):
         """Replace a cycle's unissued bills with new ones made from today's charges, rules, expenses and flats. The
         old bills are deleted (cancelled ones too, unless they were issued: those stay as a record) and new ones
         created, and nothing else changes; if the new ones cannot be made (no charges, an expense already billed in
@@ -1125,7 +1138,7 @@ class BillingService:
         try:
             self._remove_unissued_bills(cycle, removable, stay)
             created = self._generate_bills(cycle_id, user, keep_flats={b.flat_id for b in stay},
-                                           charge_interest=charge_interest)
+                                           charge_interest=charge_interest, bill_date=bill_date)
             savepoint.commit()
         except Exception:
             savepoint.rollback()

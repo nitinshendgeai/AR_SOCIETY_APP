@@ -24,7 +24,7 @@ class _FakeBilling extends MaintenanceBillingApi {
       });
 
   @override
-  Future<int> generateBills(String cycleId, {bool chargeInterest = true}) async {
+  Future<int> generateBills(String cycleId, {bool chargeInterest = true, DateTime? billDate}) async {
     generated.add(chargeInterest);
     return 12;
   }

@@ -613,4 +613,12 @@ const Map<String, Map<String, String>> kTranslations = {
   'Delete {n} unissued bills?': {'hi': '{n} बिना जारी किए बिल हटाएँ?', 'mr': 'जारी न केलेली {n} बिले हटवायची?'},
   'The cycle stays, so you can make the bills again.': {'hi': 'चक्र बना रहेगा, इसलिए आप बिल फिर से बना सकते हैं।', 'mr': 'चक्र तसेच राहील, त्यामुळे तुम्ही बिले पुन्हा तयार करू शकता.'},
   '{n} bills deleted': {'hi': '{n} बिल हटाए गए', 'mr': '{n} बिले हटवली'},
+  'Bill date': {'hi': 'बिल की तारीख', 'mr': 'बिलाची तारीख'},
+  'Download ZIP': {'hi': 'ZIP डाउनलोड करें', 'mr': 'ZIP डाउनलोड करा'},
+  'Include previous receipts when printing': {'hi': 'प्रिंट में पिछली रसीदें शामिल करें', 'mr': 'प्रिंटमध्ये मागील पावत्या समाविष्ट करा'},
+  'Regenerate bills': {'hi': 'बिल फिर से बनाएँ', 'mr': 'बिले पुन्हा तयार करा'},
+  'Why are some bills paid and others not?': {'hi': 'कुछ बिल चुकाए गए और कुछ नहीं, क्यों?', 'mr': 'काही बिले भरली आणि काही नाही, का?'},
+  'Change due date': {'hi': 'देय तारीख बदलें', 'mr': 'देय तारीख बदला'},
+  'Correct name or period': {'hi': 'नाम या अवधि सुधारें', 'mr': 'नाव किंवा कालावधी दुरुस्त करा'},
+  'Delete this cycle': {'hi': 'यह चक्र हटाएँ', 'mr': 'हे चक्र हटवा'},
 };

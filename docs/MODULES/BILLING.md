@@ -137,6 +137,10 @@ A charge head carries the same pair (`charge_type`, `category_id`), taken from i
 - The cycle preview gives each flat's `interest`, so the app can ask about interest for just the flats chosen.
 - `POST /billing/cycles/{id}/delete-bills` deletes the cycle's bills that were never issued or paid, and undoes what making them did (dues, one-off charges, interest, expense working). The cycle stays, so its bills can be made again. Refused (409) if any bill of the cycle has been issued or paid; cancel those instead.
 
+## Choosing the bill date
+
+`generate-bills` and `regenerate-bills` take `?bill_date=`, and `generate-selected` takes `bill_date` in its body. It is the date on the bills and on their entry in the accounts. It can't be later than today or after the cycle's due date (422). Left out, it is the cycle's start, or today if that is earlier; a regenerate without it goes back to that default. Interest on arrears is still counted up to the day of generation.
+
 ## Elements and charge heads: keeping them in step
 An element holds a *default* calculation (basis and amount). A charge head is a **copy** taken when it is created, and the
 bill uses the heads - so editing an element never changes a head already made. The Maintenance Elements page shows, per

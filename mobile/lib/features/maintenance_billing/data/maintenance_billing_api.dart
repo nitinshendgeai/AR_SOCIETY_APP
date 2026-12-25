@@ -770,6 +770,7 @@ class CyclePreview {
   final CycleReadiness readiness;
   final DateTime? cycleStart;
   final DateTime? cycleEnd;
+  final DateTime? dueDate;
   final List<FlatPreview> flats;
   /// Every active charge head and how it bills, heads on actual expenses first.
   final List<PreviewHead> heads;
@@ -778,7 +779,7 @@ class CyclePreview {
 
   const CyclePreview({this.interest = const InterestFigures(), required this.months, required this.flatsCount, required this.total,
       required this.warnings, this.expenseAllocations = const [], this.readiness = const CycleReadiness(),
-      this.cycleStart, this.cycleEnd, required this.flats, this.heads = const [], this.blockers = const []});
+      this.cycleStart, this.cycleEnd, this.dueDate, required this.flats, this.heads = const [], this.blockers = const []});
 
   factory CyclePreview.fromJson(Map<String, dynamic> j) => CyclePreview(
         interest: InterestFigures.fromJson(j['interest'] as Map<String, dynamic>?),
@@ -793,6 +794,7 @@ class CyclePreview {
         ],
         cycleStart: j['cycle_start'] == null ? null : _date(j['cycle_start']),
         cycleEnd: j['cycle_end'] == null ? null : _date(j['cycle_end']),
+        dueDate: j['due_date'] == null ? null : _date(j['due_date']),
         readiness: j['readiness'] == null
             ? const CycleReadiness()
             : CycleReadiness.fromJson(j['readiness'] as Map<String, dynamic>),
@@ -1803,6 +1805,9 @@ class BillPlan {
   PlanPeriod of(String period) => periods[period] ?? periods['monthly']!;
 }
 
+String _isoDay(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
 class MaintenanceBillingApi {
   final Dio _dio;
   MaintenanceBillingApi({Dio? dio}) : _dio = dio ?? ApiClient.instance;
@@ -2088,16 +2093,18 @@ class MaintenanceBillingApi {
   }
 
   /// [chargeInterest] false: the arrears come forward but no interest is charged on them (asked of the person first).
-  Future<int> generateBills(String cycleId, {bool chargeInterest = true}) async {
+  Future<int> generateBills(String cycleId, {bool chargeInterest = true, DateTime? billDate}) async {
     final r = await _dio.post('/billing/cycles/$cycleId/generate-bills',
-        queryParameters: {'charge_interest': chargeInterest}, options: _longRunning);
+        queryParameters: {'charge_interest': chargeInterest, if (billDate != null) 'bill_date': _isoDay(billDate)},
+        options: _longRunning);
     return (r.data as Map<String, dynamic>)['bills_generated'] as int;
   }
 
   /// The bills of chosen flats only; a flat that already has a bill in the cycle is refused by the server.
-  Future<int> generateSelected(String cycleId, List<String> flatIds, {bool chargeInterest = true}) async {
+  Future<int> generateSelected(String cycleId, List<String> flatIds,
+      {bool chargeInterest = true, DateTime? billDate}) async {
     final r = await _dio.post('/billing/cycles/$cycleId/generate-selected',
-        data: {'flat_ids': flatIds}, queryParameters: {'charge_interest': chargeInterest}, options: _longRunning);
+        data: {'flat_ids': flatIds, if (billDate != null) 'bill_date': _isoDay(billDate)}, queryParameters: {'charge_interest': chargeInterest}, options: _longRunning);
     return (r.data as Map<String, dynamic>)['bills_generated'] as int;
   }
 
@@ -2117,9 +2124,10 @@ class MaintenanceBillingApi {
     return (r.data['bills_removed'] as num?)?.toInt() ?? 0;
   }
 
-  Future<int> regenerateBills(String cycleId, {bool chargeInterest = true}) async {
+  Future<int> regenerateBills(String cycleId, {bool chargeInterest = true, DateTime? billDate}) async {
     final r = await _dio.post('/billing/cycles/$cycleId/regenerate-bills',
-        queryParameters: {'charge_interest': chargeInterest}, options: _longRunning);
+        queryParameters: {'charge_interest': chargeInterest, if (billDate != null) 'bill_date': _isoDay(billDate)},
+        options: _longRunning);
     return (r.data as Map<String, dynamic>)['bills_generated'] as int;
   }
 

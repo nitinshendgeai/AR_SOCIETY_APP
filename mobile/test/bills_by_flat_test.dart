@@ -22,10 +22,18 @@ class _FakeBilling extends MaintenanceBillingApi {
   final selected = <List<String>>[];
   var all = 0;
   var deleted = 0;
+  final dates = <DateTime?>[];
+  bool regenerable = false;
+
+  @override
+  Future<int> regenerateBills(String cycleId, {bool chargeInterest = true, DateTime? billDate}) async {
+    dates.add(billDate);
+    return billed.length;
+  }
 
   @override
   Future<CyclePreview> previewCycle(String cycleId) async => CyclePreview.fromJson({
-        'months': 1, 'flats_count': 3, 'total': '6000.00', 'warnings': [], 'heads': [],
+        'cycle_start': '2025-06-01', 'due_date': '2099-01-01', 'months': 1, 'flats_count': 3, 'total': '6000.00', 'warnings': [], 'heads': [],
         'flats': [
           for (final (id, total) in [('f1', '1000.00'), ('f2', '2000.00'), ('f3', '3000.00')])
             {'flat_id': id, 'flat_label': 'A / $id', 'lines': [], 'total': total, 'tax': '0', 'previous_dues': '0'},
@@ -36,7 +44,7 @@ class _FakeBilling extends MaintenanceBillingApi {
   Future<BillingCycle> getCycle(String cycleId) async => BillingCycle.fromJson({
         'id': cycleId, 'name': 'June 2030', 'cycle_start': '2030-06-01', 'cycle_end': '2030-06-30',
         'due_date': '2030-06-10', 'frequency': 'monthly', 'is_finalized': billed.isNotEmpty && deleted == 0,
-        'can_delete': !issued, 'bills_count': billed.length, 'generated_count': issued ? 0 : billed.length,
+        'can_delete': !issued, 'can_regenerate': regenerable, 'bills_count': billed.length, 'generated_count': issued ? 0 : billed.length,
       });
 
   @override
@@ -50,13 +58,16 @@ class _FakeBilling extends MaintenanceBillingApi {
       ];
 
   @override
-  Future<int> generateBills(String cycleId, {bool chargeInterest = true}) async {
+  Future<int> generateBills(String cycleId, {bool chargeInterest = true, DateTime? billDate}) async {
+    dates.add(billDate);
     all++;
     return 3;
   }
 
   @override
-  Future<int> generateSelected(String cycleId, List<String> flatIds, {bool chargeInterest = true}) async {
+  Future<int> generateSelected(String cycleId, List<String> flatIds,
+      {bool chargeInterest = true, DateTime? billDate}) async {
+    dates.add(billDate);
     selected.add(flatIds);
     return flatIds.length;
   }
@@ -115,17 +126,6 @@ Future<void> _confirmGenerate(WidgetTester t) async {
   await t.pumpAndSettle();
 }
 
-/// The cycle screen's desktop header (title and its many actions) already overflows for a cycle awaiting issue,
-/// without the buttons tested here (which sit under the summary cards). Only that error is ignored.
-void _ignoreHeaderOverflow(double width) {
-  if (width < 1024) return;
-  final before = FlutterError.onError;
-  FlutterError.onError = (d) {
-    if (!d.exceptionAsString().contains('A RenderFlex overflowed')) before?.call(d);
-  };
-  addTearDown(() => FlutterError.onError = before);
-}
-
 void main() {
   testWidgets('every flat starts ticked and generating all of them is the plain generation', (t) async {
     final api = _FakeBilling();
@@ -172,7 +172,6 @@ void main() {
 
   for (final (name, width) in [('phone', 390.0), ('desktop', 1440.0)]) {
     testWidgets('$name: unissued bills can be deleted after asking', (t) async {
-      _ignoreHeaderOverflow(width);
       final api = _FakeBilling(billed: ['f1', 'f2']);
       await _pump(t, api, _cycleScreen, width: width);
       await t.tap(find.byKey(const Key('delete-bills')));
@@ -193,6 +192,47 @@ void main() {
       await _pump(t, _FakeBilling(billed: ['f1'], issued: true), _cycleScreen, width: width);
       expect(find.byKey(const Key('delete-bills')), findsNothing);
       expect(find.byKey(const Key('bill-other-flats')), findsOneWidget);
+    });
+  }
+
+  testWidgets('a chosen bill date is sent; without one the server decides', (t) async {
+    final api = _FakeBilling();
+    await _pump(t, api, _preview);
+    expect(find.text(formatBillDate(DateTime(2025, 6, 1))), findsOneWidget);                 // the default: the cycle's start
+    await t.tap(find.byKey(const Key('bill-date')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('10').last);
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Generate 3 Bills'));
+    await t.pumpAndSettle();
+    await _confirmGenerate(t);
+    expect(api.dates, [DateTime(2025, 6, 10)]);
+  });
+
+  testWidgets('regenerating keeps the date the unissued bills carry', (t) async {
+    final api = _FakeBilling(billed: ['f1'])..regenerable = true;
+    await _pump(t, api, _cycleScreen, width: 1440);
+    await t.tap(find.byKey(const Key('cycle-more')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('regenerate-bills')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('bill-date')), findsOneWidget);
+    await t.tap(find.widgetWithText(ElevatedButton, 'Regenerate'));
+    await t.pumpAndSettle();
+    expect(api.dates, [DateTime(2030, 6, 1).isAfter(DateTime.now()) ? DateUtils.dateOnly(DateTime.now()) : DateTime(2030, 6, 1)]);
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  for (final width in [1280.0, 1440.0]) {
+    testWidgets('desktop $width: the header fits and the other actions are under More', (t) async {
+      await _pump(t, _FakeBilling(billed: ['f1', 'f2']), _cycleScreen, width: width);
+      expect(t.takeException(), isNull);
+      await t.tap(find.byKey(const Key('cycle-more')));
+      await t.pumpAndSettle();
+      for (final k in ['bills-zip', 'bill-receipts-toggle', 'cycle-due-date', 'cycle-edit', 'cycle-delete']) {
+        expect(find.byKey(Key(k)), findsOneWidget, reason: k);
+      }
     });
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/payment_check_screen.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/charge_interest_question.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/bill_date_row.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/maintenance_billing_screen.dart' show deleteBillingCycle;
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -135,15 +136,48 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
     if (deleted && mounted) Navigator.of(context).pop();
   }
 
-  Future<void> _regenerate(BillingCycle cycle) async {
-    final ok = await _confirm(
-      'Regenerate the unissued bills?',
-      'Bills not yet issued, and cancelled bills that were never issued, are deleted and made again from the charges, '
-      'rules and all approved expenses of this period as they are now. Bills already issued or paid stay as they are; '
-      'the new bills share only the expenses those bills did not take. Cancelled bills that were issued stay on record.',
-      'Regenerate',
+  /// Ask before regenerating, with the bill date for the new bills: the date the unissued ones carry now, so it is
+  /// not lost. Returns null when cancelled.
+  Future<({DateTime? billDate})?> _askRegenerate(BillingCycle cycle) async {
+    final bills = ref.read(cycleBillsProvider(widget.cycleId)).valueOrNull ?? const <MaintenanceBill>[];
+    final dates = {for (final b in bills) if (b.isGenerated) b.billDate};
+    var date = dates.length == 1 ? BillDateRow.clamp(dates.first, cycle.dueDate) : null;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setInner) => AlertDialog(
+          title: const Text('Regenerate the unissued bills?'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Text(
+                    'Bills not yet issued, and cancelled bills that were never issued, are deleted and made again from '
+                    'the charges, rules and all approved expenses of this period as they are now. Bills already issued '
+                    'or paid stay as they are; the new bills share only the expenses those bills did not take. '
+                    'Cancelled bills that were issued stay on record.'),
+                const SizedBox(height: 8),
+                BillDateRow(
+                  date: date ?? BillDateRow.clamp(cycle.cycleStart, null),
+                  dueDate: cycle.dueDate,
+                  onPicked: (d) => setInner(() => date = d),
+                ),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Regenerate')),
+          ],
+        ),
+      ),
     );
-    if (!ok || !mounted) return;
+    return ok == true ? (billDate: date) : null;
+  }
+
+  Future<void> _regenerate(BillingCycle cycle) async {
+    final asked = await _askRegenerate(cycle);
+    if (asked == null || !mounted) return;
     var interest = const InterestFigures();
     try {
       interest = (await ref.read(maintenanceBillingApiProvider).previewCycle(widget.cycleId)).interest;
@@ -152,7 +186,9 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
     final chargeInterest = await askChargeInterest(context, interest);          // null: cancelled
     if (chargeInterest == null || !mounted) return;
     await _run(() async {
-      final n = await ref.read(maintenanceBillingApiProvider).regenerateBills(widget.cycleId, chargeInterest: chargeInterest);
+      final n = await ref
+          .read(maintenanceBillingApiProvider)
+          .regenerateBills(widget.cycleId, chargeInterest: chargeInterest, billDate: asked.billDate);
       if (mounted) AppToast.success(context, '$n bills made again — review, then issue them');
     });
   }
@@ -213,7 +249,7 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
     final action = cycle == null ? null : _action(cycle);
     return AppPage(
       title: cycle?.name ?? 'Billing Cycle',
-      actions: [
+      actions: desktop ? _desktopActions(cycle, action) : [
           // Print or share every bill of the cycle as one PDF, flat by flat.
           if (cycle != null && cycle.isFinalized) ...[
             IconButton(
@@ -231,28 +267,15 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
               downloadLabel: 'Print all bills',
             ),
             // One PDF per bill, named Wing_Flat_Month_Year.pdf, in a ZIP.
-            if (desktop)
-              AppBarTextAction(
-                icon: Icons.folder_zip_rounded,
-                label: 'Download ZIP',
-                onPressed: _zipping ? null : () => _downloadZip(cycle),
-              )
-            else
-              IconButton(
-                key: const Key('bills-zip'),
-                tooltip: 'Download every bill as a ZIP (Wing_Flat_Month_Year.pdf)',
-                icon: _zipping
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.folder_zip_rounded),
-                onPressed: _zipping ? null : () => _downloadZip(cycle),
-              ),
-          ],
-          if (desktop && cycle != null && cycle.canRegenerate)
-            AppBarTextAction(
-              icon: Icons.restart_alt_rounded,
-              label: 'Regenerate bills',
-              onPressed: _busy ? null : () => _regenerate(cycle),
+            IconButton(
+              key: const Key('bills-zip'),
+              tooltip: 'Download every bill as a ZIP (Wing_Flat_Month_Year.pdf)',
+              icon: _zipping
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.folder_zip_rounded),
+              onPressed: _zipping ? null : () => _downloadZip(cycle),
             ),
+          ],
           if (cycle != null && cycle.billsCount > cycle.generatedCount)
             IconButton(
               key: const Key('cycle-payment-check'),
@@ -284,8 +307,6 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
               onPressed: _busy ? null : () => _changeDueDate(cycle),
             ),
           IconButton(icon: const Icon(Icons.refresh_rounded), tooltip: 'Refresh', onPressed: _refresh),
-          if (desktop && action != null)
-            HeaderActionButton(icon: action.$2, label: action.$1, onPressed: _busy ? null : action.$3),
         ],
       bottomNavigationBar: desktop || cycle == null ? null : _phoneBar(cycle, action),
       body: cycleAsync.when(
@@ -381,6 +402,72 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
             ),
         ]),
       );
+
+  /// Desktop header: printing, the next step and refresh stay in view; the rest is under "More", by name. (All of
+  /// them as buttons ran past the header's width.)
+  List<Widget> _desktopActions(BillingCycle? cycle, (String, IconData, VoidCallback)? action) {
+    PopupMenuItem<VoidCallback> item(Key key, IconData icon, String label, VoidCallback? run, {Color? color}) =>
+        PopupMenuItem<VoidCallback>(
+          key: key,
+          value: run,
+          enabled: run != null,
+          child: Row(children: [
+            Icon(icon, size: 20, color: color),
+            const SizedBox(width: 12),
+            Flexible(child: Text(label, style: TextStyle(color: color))),
+          ]),
+        );
+    final danger = kToneColors[AppTone.danger]!.foreground;
+    return [
+      if (cycle != null && cycle.isFinalized)
+        PdfActions(
+          load: () => ref.read(maintenanceBillingApiProvider).cycleBillsPdf(widget.cycleId, withReceipts: _withReceipts),
+          fileName: 'Bills-${cycle.name.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')}.pdf',
+          subject: 'Maintenance bills — ${cycle.name}',
+          downloadLabel: 'Print all bills',
+        ),
+      if (action != null) HeaderActionButton(icon: action.$2, label: action.$1, onPressed: _busy ? null : action.$3),
+      IconButton(icon: const Icon(Icons.refresh_rounded), tooltip: 'Refresh', onPressed: _refresh),
+      if (cycle != null)
+        PopupMenuButton<VoidCallback>(
+          key: const Key('cycle-more'),
+          tooltip: context.tr('More'),
+          icon: const Icon(Icons.more_vert_rounded),
+          onSelected: (run) => run(),
+          itemBuilder: (_) => [
+            if (cycle.isFinalized) ...[
+              item(const Key('bills-zip'), Icons.folder_zip_rounded, context.tr('Download ZIP'),
+                  _zipping ? null : () => _downloadZip(cycle)),
+              CheckedPopupMenuItem<VoidCallback>(
+                key: const Key('bill-receipts-toggle'),
+                checked: _withReceipts,
+                value: () => setState(() => _withReceipts = !_withReceipts),
+                child: Text(context.tr('Include previous receipts when printing')),
+              ),
+            ],
+            if (cycle.canRegenerate)
+              item(const Key('regenerate-bills'), Icons.restart_alt_rounded, context.tr('Regenerate bills'),
+                  _busy ? null : () => _regenerate(cycle)),
+            if (cycle.billsCount > cycle.generatedCount)
+              item(const Key('cycle-payment-check'), Icons.fact_check_rounded,
+                  context.tr('Why are some bills paid and others not?'), () => _paymentCheck(cycle)),
+            item(const Key('cycle-due-date'), Icons.event_rounded, context.tr('Change due date'),
+                _busy ? null : () => _changeDueDate(cycle)),
+            item(const Key('cycle-edit'), Icons.edit_calendar_rounded, context.tr('Correct name or period'),
+                _busy ? null : () => _editCycle(cycle)),
+            if (cycle.canDelete) ...[
+              const PopupMenuDivider(),
+              item(const Key('cycle-delete'), Icons.delete_outline_rounded, context.tr('Delete this cycle'),
+                  _busy ? null : () => _deleteCycle(cycle), color: danger),
+            ],
+          ],
+        ),
+    ];
+  }
+
+  void _paymentCheck(BillingCycle cycle) => Navigator.push(context, MaterialPageRoute(
+        builder: (_) => PaymentCheckScreen(cycleId: cycle.id, cycleName: cycle.name, societyId: widget.societyId),
+      ));
 
   /// The phone's bottom bar: the next step, regenerating, and billing other flats or deleting the unissued bills.
   Widget? _phoneBar(BillingCycle cycle, (String, IconData, VoidCallback)? action) {

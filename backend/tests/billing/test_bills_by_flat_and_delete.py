@@ -1,6 +1,6 @@
 """Making a cycle's bills for chosen flats (one, several, or every flat with no bill yet), and deleting a cycle's
 bills that were never issued (the cycle stays so its bills can be made again)."""
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from uuid import UUID
 
@@ -122,3 +122,34 @@ def test_preview_of_a_partly_billed_cycle_shows_what_the_remaining_flats_will_ge
     assert _gen(client, manager, cycle_id, {"flat_ids": [str(ids["201"])]}).status_code == 200
     db.expire_all()
     assert _live(db, cycle_id)["201"].total_amount == D(left["total"])
+
+
+def test_a_chosen_bill_date_is_put_on_the_bills_whichever_way_they_are_made(client, db):
+    society, admin, manager, head, cycle_id, *_ = _setup(client, db, "bf9")
+    _bill(client, admin, society.id, "housekeeping", "4000.00", date.today())
+    ids = _flat_ids(db, society)
+    chosen = date.today()
+    assert _gen(client, manager, cycle_id, {"flat_ids": [str(ids["101"])], "bill_date": str(chosen)}).status_code == 200
+    db.expire_all()
+    assert _live(db, cycle_id)["101"].bill_date == chosen
+    r = client.post(f"{B}/cycles/{cycle_id}/regenerate-bills?bill_date={chosen}", headers=manager)
+    assert r.status_code == 200, r.text
+    assert client.post(f"{B}/cycles/{cycle_id}/delete-bills", headers=manager).status_code == 200
+    assert client.post(f"{B}/cycles/{cycle_id}/generate-bills?bill_date={chosen}", headers=manager).status_code == 200
+    db.expire_all()
+    assert {b.bill_date for b in _live(db, cycle_id).values()} == {chosen}
+
+
+def test_a_bill_date_in_the_future_or_after_the_due_date_is_refused(client, db):
+    society, admin, manager, head, cycle_id, *_ = _setup(client, db, "bf10")
+    _bill(client, admin, society.id, "housekeeping", "4000.00", date.today())
+    r = client.post(f"{B}/cycles/{cycle_id}/generate-bills?bill_date={date.today() + timedelta(days=2)}",
+                    headers=manager)
+    assert r.status_code == 422 and "later than today" in r.json()["detail"]
+    due = date.fromisoformat(client.get(f"{B}/cycles/detail/{cycle_id}", headers=manager).json()["due_date"])
+    early = min(due, date.today()) - timedelta(days=1)
+    assert client.patch(f"{B}/cycles/{cycle_id}/due-date", json={"due_date": str(early)}, headers=manager).status_code == 200
+    r = _gen(client, manager, cycle_id, {"bill_date": str(date.today())})
+    assert r.status_code == 422 and "after the due date" in r.json()["detail"]
+    db.expire_all()
+    assert _live(db, cycle_id) == {}

@@ -36,8 +36,7 @@ Deleting issued or paid bills; translating the existing strings on these two scr
 ## Implementation notes
 - Deviation: on a computer, "Bill other flats" and "Delete bills" sit in a row under the summary cards, not in the
   header. The header had no room: adding them pushed it far past its width.
-- Follow-up (not in scope, existed before): the cycle screen's desktop header already overflows for a cycle awaiting
-  issue.
+- The desktop header overflow found here was fixed under DD-043, with the bill date field.
 
 ## Test results
 - `flutter test`: 1,324 passed, including `test/bills_by_flat_test.dart` (phone and desktop widths, Marathi buttons).

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/charge_interest_question.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/bill_date_row.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
@@ -32,6 +33,8 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
   String _search = '';
   /// Flats the person unticked; every other flat listed is billed.
   final Set<String> _unticked = {};
+  /// The bill date chosen here; null leaves it to the server (the cycle's start, or today if that is earlier).
+  DateTime? _billDate;
 
   /// The flats that can be billed here: all of the preview's, or those without a bill. Null while the bills load.
   List<FlatPreview>? _billable(CyclePreview p) {
@@ -62,8 +65,8 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
     try {
       final api = ref.read(maintenanceBillingApiProvider);
       final n = flatIds == null
-          ? await api.generateBills(widget.cycleId, chargeInterest: chargeInterest)
-          : await api.generateSelected(widget.cycleId, flatIds, chargeInterest: chargeInterest);
+          ? await api.generateBills(widget.cycleId, chargeInterest: chargeInterest, billDate: _billDate)
+          : await api.generateSelected(widget.cycleId, flatIds, chargeInterest: chargeInterest, billDate: _billDate);
       if (mounted) {
         AppToast.success(context, '$n bills generated — review, then issue them');
         Navigator.pop(context, true);
@@ -213,6 +216,12 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
                   ),
                   const SizedBox(height: 12),
                 ],
+                if (billable.isNotEmpty && p.cycleStart != null)
+                  BillDateRow(
+                    date: _billDate ?? BillDateRow.clamp(p.cycleStart!, null),
+                    dueDate: p.dueDate,
+                    onPicked: (d) => setState(() => _billDate = d),
+                  ),
                 if (billable.isNotEmpty)
                   Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     TextButton(
