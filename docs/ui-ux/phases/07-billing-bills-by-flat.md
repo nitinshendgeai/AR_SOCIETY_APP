@@ -1,6 +1,6 @@
 # Phase 7 — Billing cycle: delete unissued bills, bill chosen flats
 
-Status: Proposed (awaiting approval)
+Status: Implemented (approved 2026-12-25: "Approve, build all four")
 
 ## Findings
 - `billing_cycle_screen.dart`: once a cycle has any bill there is no way to bill more flats (`_action` offers only
@@ -32,3 +32,14 @@ New text through `context.tr`/`trf`, with Hindi and Marathi drafts marked for na
 
 ## Not in scope
 Deleting issued or paid bills; translating the existing strings on these two screens.
+
+## Implementation notes
+- Deviation: on a computer, "Bill other flats" and "Delete bills" sit in a row under the summary cards, not in the
+  header. The header had no room: adding them pushed it far past its width.
+- Follow-up (not in scope, existed before): the cycle screen's desktop header already overflows for a cycle awaiting
+  issue.
+
+## Test results
+- `flutter test`: 1,324 passed, including `test/bills_by_flat_test.dart` (phone and desktop widths, Marathi buttons).
+- `flutter analyze --no-fatal-infos`: no errors or warnings.
+- No running-app screenshots: there is no demo backend (DD-005). Command deck was not checked visually.

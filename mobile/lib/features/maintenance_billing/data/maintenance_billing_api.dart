@@ -482,13 +482,16 @@ class FlatPreview {
   final DateTime? periodStart;
   final DateTime? periodEnd;
   final String? months;
+  /// Interest on arrears inside [total].
+  final String interest;
 
   /// The bill's lines, largest amount first (ties keep the bill's own order), so the heaviest charges read first.
   List<PreviewLine> get linesByAmount => sortedByAmountDesc(lines, (l) => amountOf(l.total));
 
   const FlatPreview({required this.flatId, required this.flatLabel, this.areaSqft,
       this.occupancy, required this.previousDues, required this.lines,
-      required this.tax, required this.total, this.roundOff = '0', this.periodStart, this.periodEnd, this.months});
+      required this.tax, required this.total, this.roundOff = '0', this.periodStart, this.periodEnd, this.months,
+      this.interest = '0'});
 
   factory FlatPreview.fromJson(Map<String, dynamic> j) => FlatPreview(
         flatId: j['flat_id'] as String,
@@ -503,6 +506,7 @@ class FlatPreview {
         periodStart: j['period_start'] == null ? null : DateTime.parse(j['period_start'] as String),
         periodEnd: j['period_end'] == null ? null : DateTime.parse(j['period_end'] as String),
         months: j['months'] as String?,
+        interest: _str(j['interest'] ?? '0'),
       );
 }
 
@@ -2050,6 +2054,19 @@ class MaintenanceBillingApi {
     final r = await _dio.post('/billing/cycles/$cycleId/generate-bills',
         queryParameters: {'charge_interest': chargeInterest}, options: _longRunning);
     return (r.data as Map<String, dynamic>)['bills_generated'] as int;
+  }
+
+  /// The bills of chosen flats only; a flat that already has a bill in the cycle is refused by the server.
+  Future<int> generateSelected(String cycleId, List<String> flatIds, {bool chargeInterest = true}) async {
+    final r = await _dio.post('/billing/cycles/$cycleId/generate-selected',
+        data: {'flat_ids': flatIds}, queryParameters: {'charge_interest': chargeInterest}, options: _longRunning);
+    return (r.data as Map<String, dynamic>)['bills_generated'] as int;
+  }
+
+  /// Deletes the cycle's bills that were never issued or paid; the cycle stays. Returns how many went.
+  Future<int> deleteBills(String cycleId) async {
+    final r = await _dio.post('/billing/cycles/$cycleId/delete-bills', options: _longRunning);
+    return ((r.data as Map<String, dynamic>)['bills_removed'] as num?)?.toInt() ?? 0;
   }
 
   /// Deletes the cycle's unissued (and cancelled) bills and makes them again from today's charges, rules and

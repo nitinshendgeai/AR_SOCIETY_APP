@@ -594,4 +594,14 @@ const Map<String, Map<String, String>> kTranslations = {
   'Uncleared items': {'hi': 'अनक्लियर प्रविष्टियाँ', 'mr': 'क्लिअर न झालेल्या नोंदी'},
   'Bank entries not in books': {'hi': 'बैंक प्रविष्टियाँ जो किताबों में नहीं', 'mr': 'पुस्तकांत नसलेल्या बँक नोंदी'},
   'Monthly bank tally': {'hi': 'मासिक बैंक मिलान', 'mr': 'मासिक बँक ताळमेळ'},
+  // Billing: bills by flat (2026-12-25). Hindi and Marathi drafts, for native-speaker review.
+  'Generate {n} Bills': {'hi': '{n} बिल बनाएँ', 'mr': '{n} बिले तयार करा'},
+  'Select all': {'hi': 'सभी चुनें', 'mr': 'सर्व निवडा'},
+  'Every flat has a bill': {'hi': 'हर फ्लैट का बिल बन चुका है', 'mr': 'प्रत्येक फ्लॅटचे बिल तयार आहे'},
+  'There is no flat left to bill in this cycle.': {'hi': 'इस चक्र में कोई फ्लैट बिल के लिए बाकी नहीं है।', 'mr': 'या चक्रात बिल करायचा कोणताही फ्लॅट उरलेला नाही.'},
+  'Bill other flats': {'hi': 'बाकी फ्लैट के बिल बनाएँ', 'mr': 'उरलेल्या फ्लॅटची बिले करा'},
+  'Delete bills': {'hi': 'बिल हटाएँ', 'mr': 'बिले हटवा'},
+  'Delete {n} unissued bills?': {'hi': '{n} बिना जारी किए बिल हटाएँ?', 'mr': 'जारी न केलेली {n} बिले हटवायची?'},
+  'The cycle stays, so you can make the bills again.': {'hi': 'चक्र बना रहेगा, इसलिए आप बिल फिर से बना सकते हैं।', 'mr': 'चक्र तसेच राहील, त्यामुळे तुम्ही बिले पुन्हा तयार करू शकता.'},
+  '{n} bills deleted': {'hi': '{n} बिल हटाए गए', 'mr': '{n} बिले हटवली'},
 };

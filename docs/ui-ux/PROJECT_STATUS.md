@@ -110,4 +110,4 @@ From the user, 2026-12-11:
 
 ## Billing: bills by flat (2026-12-25)
 
-- Proposed, awaiting approval: `phases/07-billing-bills-by-flat.md`.
+- Approved and implemented; screenshots pending a demo backend: `phases/07-billing-bills-by-flat.md`.

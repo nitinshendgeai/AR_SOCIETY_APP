@@ -519,3 +519,11 @@ and 6 was added (an addition, not an assertion change).
 - Why: the user found the DD-040 layout unprofessional; approved from a mockup after a look at public dashboard guidance.
 - Supersedes DD-040's desktop layout.
 - Test change: `society_map_test.dart` expects the ring and donut on a phone only.
+
+## DD-042 — Billing cycle: bill chosen flats, delete unissued bills (APPROVED 2026-12-25; implemented)
+
+- **What:** checkboxes on the bill preview; "Bill other flats" and "Delete bills" on the cycle screen.
+- **Why:** bills could only be generated for every flat at once, and unissued bills could not be removed without
+  deleting the cycle.
+- **Note:** on a computer the two buttons sit under the summary cards because the header is full.
+- **Approver:** project owner.
