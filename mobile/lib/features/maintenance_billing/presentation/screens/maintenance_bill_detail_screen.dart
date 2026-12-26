@@ -3,7 +3,6 @@ import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/billing/domain/entities/billing_entities.dart' show paymentModeLabel;
@@ -12,7 +11,8 @@ import 'package:ar_society_app/features/maintenance_billing/presentation/widgets
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/providers/maintenance_billing_providers.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/billing_cycle_screen.dart' show billStatusColor;
-import 'package:ar_society_app/shared/utils/file_saver.dart';
+import 'package:ar_society_app/features/accounts/presentation/widgets/accounts_widgets.dart'
+    show PdfDelivery, deliverPdfAs;
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart';
 
@@ -56,43 +56,46 @@ class _MaintenanceBillDetailScreenState extends ConsumerState<MaintenanceBillDet
     }
   }
 
-  /// Share or download the bill's PDF.
-  Future<void> _pdf(MaintenanceBill bill, {required bool share}) => _sharePdf(
+  /// The bill's PDF: shown (to read or print), saved, or handed to the share sheet (WhatsApp, e-mail, ...).
+  Future<void> _pdf(MaintenanceBill bill, PdfDelivery how) => _deliver(
         () => ref.read(maintenanceBillingApiProvider).billPdf(bill.id, withReceipts: _withReceipts),
         fileName: '${bill.invoiceNumber}.pdf',
         subject: 'Maintenance Bill ${bill.invoiceNumber}',
-        share: share,
+        how: how,
       );
 
-  /// Share or download a payment's receipt — a separate document from the bill.
-  Future<void> _receipt(BillPayment p, {required bool share}) => _sharePdf(
+  /// The same for a payment's receipt — a separate document from the bill.
+  Future<void> _receipt(BillPayment p, PdfDelivery how) => _deliver(
         () => ref.read(maintenanceBillingApiProvider).receiptPdf(p.receiptNumber),
         fileName: 'Receipt-${p.receiptNumber}.pdf',
         subject: 'Payment Receipt ${p.receiptNumber}',
-        share: share,
+        how: how,
       );
 
-  /// Both work on the web (no temp files): sharing uses the browser's share
-  /// sheet where it can share files and downloads it otherwise.
-  Future<void> _sharePdf(Future<Uint8List> Function() load,
-      {required String fileName, required String subject, required bool share}) async {
+  Future<void> _deliver(Future<Uint8List> Function() load,
+      {required String fileName, required String subject, required PdfDelivery how}) async {
     setState(() => _busy = true);
     try {
-      final bytes = await load();
-      if (share) {
-        await Share.shareXFiles(
-          [XFile.fromData(bytes, name: fileName, mimeType: 'application/pdf')],
-          fileNameOverrides: [fileName],
-          subject: subject,
-        );
-      } else if (await saveFileBytes(bytes, fileName, mimeType: 'application/pdf') && mounted) {
-        AppToast.success(context, '$fileName downloaded');
-      }
+      await deliverPdfAs(context, load, fileName, how, subject: subject);
     } catch (e) {
       if (mounted) showErrorToast(context, e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Widget _pdfButtons(MaintenanceBill bill) {
+    Widget button(String key, IconData icon, String label, PdfDelivery how) => OutlinedButton.icon(
+          key: Key(key),
+          onPressed: _busy ? null : () => _pdf(bill, how),
+          icon: Icon(icon, size: 18),
+          label: Text(context.tr(label)),
+        );
+    return Wrap(spacing: 8, runSpacing: 8, children: [
+      button('bill-view', Icons.print_rounded, 'View / Print', PdfDelivery.open),
+      button('bill-download', Icons.download_rounded, 'Download', PdfDelivery.download),
+      button('bill-share', Icons.share_rounded, 'WhatsApp / Share', PdfDelivery.share),
+    ]);
   }
 
   Future<void> _cancel(MaintenanceBill bill) async {
@@ -155,16 +158,6 @@ class _MaintenanceBillDetailScreenState extends ConsumerState<MaintenanceBillDet
               icon: Icon(_withReceipts ? Icons.receipt_long_rounded : Icons.receipt_long_outlined),
               onPressed: () => setState(() => _withReceipts = !_withReceipts),
             ),
-            IconButton(
-              tooltip: 'Download PDF',
-              icon: const Icon(Icons.download_rounded),
-              onPressed: _busy ? null : () => _pdf(billAsync.value!, share: false),
-            ),
-            IconButton(
-              tooltip: 'Share PDF',
-              icon: const Icon(Icons.ios_share_rounded),
-              onPressed: _busy ? null : () => _pdf(billAsync.value!, share: true),
-            ),
           ],
         ],
       bottomNavigationBar: billAsync.valueOrNull == null ? null : _actions(billAsync.value!),
@@ -178,6 +171,8 @@ class _MaintenanceBillDetailScreenState extends ConsumerState<MaintenanceBillDet
             padding: const EdgeInsets.all(16),
             children: [
               BillSummaryCard(bill: bill),
+              const SizedBox(height: 12),
+              _pdfButtons(bill),
               const SizedBox(height: 16),
               BillSection(title: 'Charges', child: BillChargesList(bill: bill)),
               const SizedBox(height: 16),
@@ -203,14 +198,19 @@ class _MaintenanceBillDetailScreenState extends ConsumerState<MaintenanceBillDet
                             ].join(' · ')),
                             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                               IconButton(
+                                tooltip: context.tr('View / Print'),
+                                icon: const Icon(Icons.print_rounded),
+                                onPressed: _busy ? null : () => _receipt(p, PdfDelivery.open),
+                              ),
+                              IconButton(
                                 tooltip: 'Download receipt',
                                 icon: const Icon(Icons.download_rounded),
-                                onPressed: _busy ? null : () => _receipt(p, share: false),
+                                onPressed: _busy ? null : () => _receipt(p, PdfDelivery.download),
                               ),
                               IconButton(
                                 tooltip: 'Share receipt',
                                 icon: const Icon(Icons.share_rounded),
-                                onPressed: _busy ? null : () => _receipt(p, share: true),
+                                onPressed: _busy ? null : () => _receipt(p, PdfDelivery.share),
                               ),
                             ]),
                           ),
