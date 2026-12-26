@@ -1145,7 +1145,7 @@ def _bill_detail_out(b, db: Session) -> dict:
     out["developer_advance"] = AdjustmentEngine(db).bill_settlement(b)
     # The bill as its printed table gives it (heads largest first, totals), for the bill screen
     ctx = BillingService(db)._bill_print_context(b, with_receipts=False)
-    out["summary"] = bill_summary(b, ctx["element_codes"], ctx["accumulated_interest"])
+    out["summary"] = bill_summary(b, ctx["element_codes"], ctx["accumulated_interest"], ctx["advance"])
     return out
 
 def _ensure_can_view_flat(db: Session, user: User, flat_id) -> None:

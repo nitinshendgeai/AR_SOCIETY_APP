@@ -37,6 +37,7 @@ from app.models.flat import Flat
 from app.models.society import Society
 from app.models.wing import Wing
 from app.models.resident import Resident
+from app.modules.billing.services.advance_on_bill import advance_on_bill
 from app.modules.billing.services.bill_pdf import generate_bills_pdf, generate_maintenance_bill_pdf
 from app.modules.billing.services.receipt_pdf import generate_payment_receipt_pdf
 from app.modules.billing.services.maintenance_calculator import MaintenanceCalculator, default_settings
@@ -1711,6 +1712,7 @@ class BillingService:
             "area_based": area_based,
             "accumulated_interest": interest,
             "last_payment": self._last_payment(bill) if with_receipts else None,
+            "advance": advance_on_bill(self.db, bill),
         }
 
     def get_overdue_bills(self, society_id: UUID) -> List[MaintenanceBill]:
