@@ -230,11 +230,23 @@ void main() {
       expect(t.takeException(), isNull);
       await t.tap(find.byKey(const Key('cycle-more')));
       await t.pumpAndSettle();
-      for (final k in ['bills-zip', 'bill-receipts-toggle', 'cycle-due-date', 'cycle-edit', 'cycle-delete']) {
+      for (final k in ['bills-zip', 'bills-excel', 'bill-receipts-toggle', 'cycle-due-date', 'cycle-edit', 'cycle-delete']) {
         expect(find.byKey(Key(k)), findsOneWidget, reason: k);
       }
     });
   }
+
+  testWidgets('phone: the Excel button is under the summary and at least 48 px tall', (t) async {
+    await _pump(t, _FakeBilling(billed: ['f1', 'f2']), _cycleScreen, width: 390);
+    expect(find.text('Download Excel'), findsOneWidget);
+    expect(t.getSize(find.byKey(const Key('bills-excel'))).height, greaterThanOrEqualTo(48));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('a cycle with no bills offers no Excel download', (t) async {
+    await _pump(t, _FakeBilling(), _cycleScreen, width: 390);
+    expect(find.byKey(const Key('bills-excel')), findsNothing);
+  });
 
   testWidgets('the phone buttons are Marathi and at least 48 px tall', (t) async {
     await _pump(t, _FakeBilling(billed: ['f1']), _cycleScreen, lang: 'mr');

@@ -36,6 +36,7 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
   String _search = '';
   bool _busy = false;
   bool _zipping = false; // the ZIP of every bill is being made
+  bool _exporting = false; // the Excel sheet is being made
   bool _withReceipts = true; // print each bill with the receipts towards the previous one
 
   void _refresh() => invalidateCycle(ref, widget.societyId, widget.cycleId);
@@ -224,6 +225,22 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
     }
   }
 
+  Future<void> _downloadExcel(BillingCycle cycle) async {
+    setState(() => _exporting = true);
+    try {
+      final bytes = await ref.read(maintenanceBillingApiProvider).cycleBillsExcel(widget.cycleId);
+      final name = 'Bills-${cycle.name.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-')}.xlsx';
+      const mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      if (await saveFileBytes(bytes, name, mimeType: mime) && mounted) {
+        AppToast.success(context, '$name downloaded');
+      }
+    } catch (e) {
+      if (mounted) showErrorToast(context, e);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
   bool _matches(MaintenanceBill b) {
     final passes = switch (_filter) {
       _BillFilter.all => true,
@@ -334,6 +351,18 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
               SliverToBoxAdapter(child: _billsTable(billsAsync)),
             ]
             else ...[
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: OutlinedButton.icon(
+                    key: const Key('bills-excel'),
+                    style: OutlinedButton.styleFrom(minimumSize: const Size(0, AppSpacing.minTouch)),
+                    onPressed: _exporting ? null : () => _downloadExcel(cycle),
+                    icon: const Icon(Icons.table_view_rounded, size: 18),
+                    label: Text(context.tr('Download Excel')),
+                  ),
+                ),
+              ),
               SliverToBoxAdapter(child: _filters()),
               ...billsAsync.when<List<Widget>>(
                 loading: () => [
@@ -438,6 +467,8 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
             if (cycle.isFinalized) ...[
               item(const Key('bills-zip'), Icons.folder_zip_rounded, context.tr('Download ZIP'),
                   _zipping ? null : () => _downloadZip(cycle)),
+              item(const Key('bills-excel'), Icons.table_view_rounded, context.tr('Download Excel'),
+                  _exporting ? null : () => _downloadExcel(cycle)),
               CheckedPopupMenuItem<VoidCallback>(
                 key: const Key('bill-receipts-toggle'),
                 checked: _withReceipts,

@@ -2170,6 +2170,15 @@ class MaintenanceBillingApi {
     return Uint8List.fromList(r.data!);
   }
 
+  /// The cycle's bills as an Excel sheet: flat, resident, total, paid and outstanding.
+  Future<Uint8List> cycleBillsExcel(String cycleId) async {
+    final r = await _dio.get<List<int>>(
+      '/billing/cycles/$cycleId/bills.xlsx',
+      options: Options(responseType: ResponseType.bytes),
+    );
+    return Uint8List.fromList(r.data!);
+  }
+
   /// Every bill of a cycle as its own PDF in one ZIP, each named Wing_Flat_Month_Year.pdf (cancelled bills left out).
   Future<Uint8List> cycleBillsZip(String cycleId, {bool withReceipts = true}) async {
     final r = await _dio.get<List<int>>(
