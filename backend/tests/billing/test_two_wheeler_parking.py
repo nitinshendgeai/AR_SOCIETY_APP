@@ -209,3 +209,18 @@ def test_an_owner_with_no_vehicle_pays_the_four_wheeler_charge_and_a_bike_is_cha
     _charge(client, h, society.id, "Parking", "parking", "500", charge_type="parking", two_wheeler_rate="150")
     assert _lines(_preview(client, h, _cycle(client, h, society.id))) == {
         "Parking — cars": "1000.00", "Parking — two-wheelers": "150.00"}
+
+
+def test_a_let_out_flat_pays_no_bike_charge_but_still_pays_for_its_car_slot(client, db):
+    from app.models.flat import OccupancyStatus
+    society, flats, h, zone = _rig_slots(db, "tw11")
+    _bike(db, society, flats[0], "0007")                               # let out, bike on file, car slot
+    _slot(db, society, zone, flats[0], "C1", VehicleType.CAR)
+    _slot(db, society, zone, flats[1], "B1", VehicleType.MOTORCYCLE)   # let out, only a bike slot
+    for f in flats[:2]:
+        f.occupancy_status = OccupancyStatus.TENANT_OCCUPIED
+    db.commit()
+    _charge(client, h, society.id, "Parking", "parking", "500", charge_type="parking", two_wheeler_rate="150")
+    p = _preview(client, h, _cycle(client, h, society.id))
+    assert [f["flat_label"] for f in p["flats"]] == ["A / 101"]
+    assert _lines(p) == {"Parking": "500.00"}

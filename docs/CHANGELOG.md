@@ -2,6 +2,11 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-26 (Parking: no bike charge for let-out flats)
+
+### change: a tenant-occupied flat is not charged for two-wheelers
+- Billing and the parking bill check skip the bike charge when the flat is marked tenant occupied. Car slots are still charged.
+
 ## 2026-12-21 (Accounts Agent assistant: local-first answers and token controls)
 
 ### feat: plain questions are answered from the app's own records, and AI use is bounded
