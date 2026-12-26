@@ -1,6 +1,9 @@
 """Making a cycle's bills for chosen flats (one, several, or every flat with no bill yet), and deleting a cycle's
 bills that were never issued (the cycle stays so its bills can be made again)."""
 from datetime import date, timedelta
+from io import BytesIO
+
+from openpyxl import load_workbook
 from decimal import Decimal
 from uuid import UUID
 
@@ -153,3 +156,32 @@ def test_a_bill_date_in_the_future_or_after_the_due_date_is_refused(client, db):
     assert r.status_code == 422 and "after the due date" in r.json()["detail"]
     db.expire_all()
     assert _live(db, cycle_id) == {}
+
+
+def test_the_cycles_bills_download_as_excel(client, db):
+    society, admin, manager, head, cycle_id, *_ = _setup(client, db, "bf11")
+    _bill(client, admin, society.id, "housekeeping", "4000.00", date.today())
+    assert _gen(client, manager, cycle_id, {}).status_code == 200
+    r = client.get(f"{B}/cycles/{cycle_id}/bills.xlsx", headers=manager)
+    assert r.status_code == 200, r.text
+    rows = [list(x) for x in load_workbook(BytesIO(r.content)).active.iter_rows(values_only=True)]
+    assert rows[0] == ["Cycle Name", "Flat No", "Resident Name", "Total", "Paid", "Outstanding"]
+    db.expire_all()
+    bills = _live(db, cycle_id)
+    body = rows[1:-1]
+    assert [r_[1].split()[-1] for r_ in body] == sorted(bills)
+    for row in body:
+        b = bills[row[1].split()[-1]]
+        assert (row[3], row[4], row[5]) == (float(b.total_amount), float(b.paid_amount), float(b.outstanding))
+        assert row[2]
+    assert rows[-1][0] == "Total" and rows[-1][3] == sum(row[3] for row in body)
+
+
+def test_the_excel_download_is_for_managers_of_that_society(client, db):
+    society, admin, manager, head, cycle_id, *_ = _setup(client, db, "bf12")
+    elsewhere, _, other, *_ = _setup(client, db, "bf13")
+    from app.models.user import User
+    db.query(User).filter_by(email="mgr@mbbf13.com").one().society_id = elsewhere.id
+    db.commit()
+    assert client.get(f"{B}/cycles/{cycle_id}/bills.xlsx").status_code in (401, 403)
+    assert client.get(f"{B}/cycles/{cycle_id}/bills.xlsx", headers=other).status_code == 403

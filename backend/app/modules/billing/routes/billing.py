@@ -28,6 +28,7 @@ from app.modules.billing.services.billing_service import BillingService, RESIDEN
 from app.modules.billing.services.bill_estimate import BillEstimateService
 from app.modules.billing.services.bill_planner import BillPlannerService
 from app.modules.billing.services.bill_pdf import bill_summary
+from app.modules.billing.services.cycle_bills_xlsx import render_cycle_bills_xlsx
 from app.modules.billing.services.budget_suggestions import suggest_budgets
 from app.modules.billing.services.period_expenses import cycle_readiness
 from app.modules.billing.services.flat_charges import FlatChargeService
@@ -1055,6 +1056,25 @@ def cycle_bills_zip(cycle_id: UUID, wing_id: Optional[UUID] = None, status: Opti
     return Response(
         content=zip_bytes, media_type="application/zip",
         headers={"Content-Disposition": f"attachment; filename=Bills-{safe}.zip", "X-Bill-Count": str(count)},
+    )
+
+
+@router.get("/cycles/{cycle_id}/bills.xlsx", dependencies=[Depends(manager_above)])
+def cycle_bills_xlsx(cycle_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """The cycle's bills as an Excel sheet: cycle, flat, resident, total, paid and outstanding, flat by flat with
+    a totals row. Cancelled bills are left out."""
+    svc = BillingService(db)
+    cycle = svc.get_cycle(cycle_id)
+    assert_society_access(user, cycle.society_id)
+    bills = [b for b in svc.list_cycle_bills(cycle_id) if b.bill_status != BillStatus.CANCELLED]
+    flats = db.query(Flat).options(joinedload(Flat.wing)).filter(Flat.id.in_([b.flat_id for b in bills])).all()  # noqa: F841
+    bills.sort(key=lambda b: (b.flat.wing.name if b.flat and b.flat.wing else "",
+                              b.flat.flat_number if b.flat else ""))
+    safe = "".join(c if c.isascii() and (c.isalnum() or c in "-_") else "-" for c in cycle.name).strip("-") or "cycle"
+    return Response(
+        content=render_cycle_bills_xlsx(cycle.name, bills),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f"attachment; filename=Bills-{safe}.xlsx", "X-Bill-Count": str(len(bills))},
     )
 
 
