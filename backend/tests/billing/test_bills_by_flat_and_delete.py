@@ -10,6 +10,7 @@ from uuid import UUID
 from app.models.flat import Flat
 from app.modules.billing.models.billing import DueTracker, MaintenanceBill
 from tests.billing.test_budget_suggestions import _bill
+from tests.conftest import make_society, make_user, place_in
 from tests.billing.test_period_expense_billing import _setup
 
 B = "/api/v1/billing"
@@ -179,9 +180,8 @@ def test_the_cycles_bills_download_as_excel(client, db):
 
 def test_the_excel_download_is_for_managers_of_that_society(client, db):
     society, admin, manager, head, cycle_id, *_ = _setup(client, db, "bf12")
-    elsewhere, _, other, *_ = _setup(client, db, "bf13")
-    from app.models.user import User
-    db.query(User).filter_by(email="mgr@mbbf13.com").one().society_id = elsewhere.id
-    db.commit()
+    elsewhere = make_society(db, "Elsewhere bf13")
+    other = make_user(db, "mgr@elsewhere-bf13.com", role="Manager")
+    place_in(db, other, elsewhere)
     assert client.get(f"{B}/cycles/{cycle_id}/bills.xlsx").status_code in (401, 403)
-    assert client.get(f"{B}/cycles/{cycle_id}/bills.xlsx", headers=other).status_code == 403
+    assert client.get(f"{B}/cycles/{cycle_id}/bills.xlsx", headers=other["headers"]).status_code == 403
