@@ -75,12 +75,15 @@ def test_saving_again_updates_the_same_heads_and_can_switch_a_cost_off(client, d
 def test_the_bike_rate_is_charged_once_per_flat(client, db):
     society, flats, h, tower = _setup(db, "ps3")
     from app.models.vehicle import Vehicle
-    db.add(Vehicle(society_id=society.id, flat_id=flats[0].id, vehicle_number="MH12BK9999", vehicle_type=VehicleType.MOTORCYCLE))
+    _slot(db, society, tower, flats[0], "B1", VehicleType.MOTORCYCLE)     # only an allotted bike slot is charged
+    db.add(Vehicle(society_id=society.id, flat_id=flats[1].id, vehicle_number="MH12BK9999", vehicle_type=VehicleType.MOTORCYCLE))
     db.commit()
     _save(client, h, society, tower)
     p = _preview(client, h, _cycle(client, h, society.id))
     flat = next(f for f in p["flats"] if f["flat_label"] == "A / 101")
     assert {l["description"]: l["amount"] for l in flat["lines"]}["Parking Charges — two-wheelers"] == "200.00"
+    unallotted = next(f for f in p["flats"] if f["flat_label"] == "A / 201")          # a bike on file, no bike slot
+    assert "Parking Charges — two-wheelers" not in {l["description"] for l in unallotted["lines"]}
 
 
 def test_the_form_is_validated(client, db):

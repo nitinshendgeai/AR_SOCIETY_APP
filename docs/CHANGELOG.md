@@ -2,6 +2,11 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-26 (Parking: only allotted parking is billed)
+
+### change: a registered two-wheeler with no parking slot is no longer charged
+- Billing and the parking bill check charge only allotted slots. Allot a slot to a flat that should pay.
+
 ## 2026-12-21 (Accounts Agent assistant: local-first answers and token controls)
 
 ### feat: plain questions are answered from the app's own records, and AI use is bounded

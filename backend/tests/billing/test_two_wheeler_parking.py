@@ -139,16 +139,15 @@ def _bike(db, society, flat, number, vehicle_type=VehicleType.MOTORCYCLE, active
                    is_active=active))
 
 
-def test_a_registered_two_wheeler_without_a_slot_pays_the_fixed_rate_once_per_flat(client, db):
+def test_a_registered_two_wheeler_without_a_slot_is_not_charged(client, db):
     society, flats, h, zone = _rig_slots(db, "tw7")
-    _bike(db, society, flats[0], "0001")
-    _bike(db, society, flats[0], "0002", VehicleType.SCOOTER)          # a second one: still once for the flat
+    _bike(db, society, flats[0], "0001")                               # registered, no parking allotted
+    _slot(db, society, zone, flats[1], "C9", VehicleType.CAR)
     db.commit()
     _charge(client, h, society.id, "Parking", "parking", "500", charge_type="parking", two_wheeler_rate="150")
     p = _preview(client, h, _cycle(client, h, society.id))
-    assert [f["flat_label"] for f in p["flats"]] == ["A / 101"]       # the other flat has no vehicle: nothing to bill
-    assert _lines(p) == {"Parking — two-wheelers": "150.00"}      # no car line when nothing is owed for cars
-    assert p["flats"][0]["total"] == "150.00"
+    assert [f["flat_label"] for f in p["flats"]] == ["A / 201"]
+    assert _lines(p) == {"Parking": "500.00"}
 
 
 def test_a_two_wheeler_that_holds_a_slot_is_not_charged_twice_and_a_car_slot_is_charged_beside_it(client, db):
@@ -161,7 +160,7 @@ def test_a_two_wheeler_that_holds_a_slot_is_not_charged_twice_and_a_car_slot_is_
     _charge(client, h, society.id, "Parking", "parking", "500", charge_type="parking", two_wheeler_rate="150")
     p = _preview(client, h, _cycle(client, h, society.id))
     assert _lines(p, 0) == {"Parking — cars": "500.00", "Parking — two-wheelers": "150.00"}
-    assert _lines(p, 1) == {"Parking — cars": "500.00", "Parking — two-wheelers": "150.00"}
+    assert _lines(p, 1) == {"Parking": "500.00"}
 
 
 def test_inactive_vehicles_cars_and_heads_without_a_two_wheeler_rate_add_nothing(client, db):

@@ -189,7 +189,10 @@ def test_two_wheeler_rate_and_released_slot_are_not_flagged(rig, db):
     head.two_wheeler_rate = D("100")
     db.commit()
     a, b = rig.flat_rows[:2]
-    db.add(Vehicle(society_id=rig.sid, flat_id=a.id, vehicle_number="MH01AB1234", vehicle_type=VehicleType.SCOOTER))
+    bike = Vehicle(society_id=rig.sid, flat_id=a.id, vehicle_number="MH01AB1234", vehicle_type=VehicleType.SCOOTER)
+    db.add(bike)
+    db.flush()
+    _allot(rig, s2, a, vehicle_id=bike.id)
     _allot(rig, s1, b, status=AllocationStatus.RELEASED, end_date=rig.today - timedelta(days=90))   # released long ago
     cy = rig.cycle(rig.today - timedelta(days=30), rig.today - timedelta(days=1))
     rig.bill(a, cy, [(ChargeType.PARKING, "Parking (two-wheeler)", 100, 100)])

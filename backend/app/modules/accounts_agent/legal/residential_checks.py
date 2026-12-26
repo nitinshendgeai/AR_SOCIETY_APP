@@ -313,7 +313,6 @@ def _held_until(a) -> Optional[date]:
 
 
 def chk_parking(s) -> List:
-    from app.models.vehicle import Vehicle
     from app.modules.accounts_agent.legal.compliance import LDraft, LIVE_BILL
     from app.modules.billing.models.billing import BillingCycle, ChargeBasis, ChargeType, MaintenanceBill
     from app.modules.parking.models.parking import AllocationStatus, ParkingAllocation, ParkingSlot
@@ -361,10 +360,6 @@ def chk_parking(s) -> List:
                               "parking (as resolved by the General Body), the charge is not reaching the bills.",
                               recommended="Add a parking charge head in Billing, or note that parking is free.", subject="no-head"))
         return out
-    two_wheeler_rate = any(c.two_wheeler_rate is not None for c in paying)
-    tw_flats = {fid for (fid, vt) in s.db.query(Vehicle.flat_id, Vehicle.vehicle_type).filter(
-        Vehicle.society_id == s.sid, Vehicle.is_active == True)  # noqa: E712
-        if fid and getattr(vt, "value", vt) in TWO_WHEELERS}
     cycle = (s.db.query(BillingCycle).filter(BillingCycle.society_id == s.sid, BillingCycle.cycle_start <= s.today,
                                              BillingCycle.cycle_start >= s.today - timedelta(days=150))
              .order_by(BillingCycle.cycle_start.desc()).first())
@@ -387,7 +382,7 @@ def chk_parking(s) -> List:
                  and (_held_until(a) is None or _held_until(a) >= cycle.cycle_end)]
         if (rate_head is not None and billed and full_period and slots_held
                 and len(whole) == len(held.get(b.flat_id, []))):
-            exp, working = expected_parking(rate_head, whole, b.flat_id in tw_flats, months)
+            exp, working = expected_parking(rate_head, whole, months)
             if abs(exp - billed) > Decimal("1.00"):
                 out.append(LDraft("A-PRK-06", "accounting", "maintenance_billing", "parking", "SUSPECTED_ACCOUNTING_ANOMALY",
                                   "MEDIUM", 0.75,
@@ -416,7 +411,7 @@ def chk_parking(s) -> List:
                               evidence={"cycle": cycle.name, "slots": nums, "bill": b.invoice_number},
                               subject=f"{cycle.id}:{b.flat_id}", flat_id=b.flat_id, transaction_ref=b.invoice_number,
                               voucher_date=b.bill_date))
-        elif billed and not held.get(b.flat_id) and not (two_wheeler_rate and b.flat_id in tw_flats):
+        elif billed and not held.get(b.flat_id):
             out.append(LDraft("A-PRK-02", "accounting", "maintenance_billing", "parking", "SUSPECTED_ACCOUNTING_ANOMALY", "MEDIUM", 0.75,
                               f"{s.flat_label(b.flat_id)} was billed {_inr(billed)} for parking with no slot allotted",
                               f"Bill {b.invoice_number} ({cycle.name}) charges {_inr(billed)} for parking, but {s.flat_label(b.flat_id)} "
@@ -429,18 +424,17 @@ def chk_parking(s) -> List:
     return out
 
 
-def expected_parking(head, allocations, has_two_wheeler: bool, months: int):
+def expected_parking(head, allocations, months: int):
     """What a flat's parking should come to, the way the billing calculator prices it: a slot's own monthly charge; else,
     for a car, its zone's monthly rate; else the head's rate (the two-wheeler rate for a two-wheeler's slot when the
-    head has one). A flat with a registered two-wheeler but no two-wheeler slot pays the two-wheeler rate once.
+    head has one). Only allotted slots are charged.
     Returns (amount for the cycle, readable working)."""
     rate = _money(head.default_amount)
     tw_rate = _money(head.two_wheeler_rate) if head.two_wheeler_rate is not None else rate
-    total, working, any_tw = D0, [], False
+    total, working = D0, []
     for a in allocations:
         vt = getattr(a.vehicle.vehicle_type, "value", a.vehicle.vehicle_type) if a.vehicle else None
         is_tw = vt in TWO_WHEELERS
-        any_tw = any_tw or is_tw
         num = a.slot.slot_number if a.slot else "slot"
         if a.monthly_charge is not None:
             amt, why = _money(a.monthly_charge), "slot's own charge"
@@ -450,9 +444,6 @@ def expected_parking(head, allocations, has_two_wheeler: bool, months: int):
             amt, why = (tw_rate, "two-wheeler rate") if is_tw else (rate, "parking head rate")
         total += amt * months
         working.append(f"{num} {_inr(amt)} × {months} ({why})")
-    if head.two_wheeler_rate is not None and has_two_wheeler and not any_tw:
-        total += tw_rate * months
-        working.append(f"registered two-wheeler {_inr(tw_rate)} × {months}")
     return total.quantize(Decimal("0.01")), working
 
 

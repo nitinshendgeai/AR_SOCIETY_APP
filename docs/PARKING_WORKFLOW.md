@@ -59,6 +59,9 @@ both are set. In the bill, a parking line says the rate it really used (slot's o
 **One bike per flat.** A flat may have only one motorcycle or scooter registered; registering, editing or importing a
 second one is refused. Parking billing charges the bike rate once per flat.
 
+**Only allotted parking is billed.** A flat with no allotted slot gets no parking charge, even when it has a registered
+vehicle.
+
 ## Is a vehicle compulsory for parking? (no)
 A slot is allotted to a **flat**; the vehicle is optional (`vehicle_id` may be empty, and Allocate Parking → *Vehicle
 (optional)* → *No vehicle*). An owner who has no vehicle is still allotted the slot and **pays the four-wheeler parking
@@ -69,5 +72,5 @@ allotment made from a vehicle takes that vehicle's flat.
 
 ## One bike is charged per flat
 Registration allows one motorcycle or scooter per flat. Billing also charges **one bike per flat**, however many bike
-slots or registered bikes the flat still has from before the rule: the first allotted bike's slot (its own charge, else
+slots the flat still has from before the rule: the first allotted bike's slot (its own charge, else
 the two-wheeler rate) is charged and the others are not. Cars, and slots with no vehicle, are charged per slot.

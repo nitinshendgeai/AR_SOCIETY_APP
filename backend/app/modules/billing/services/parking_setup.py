@@ -5,7 +5,7 @@ Parking is billed to the flats that own a four-wheeler slot in the chosen zone (
 - the fixed car-parking charge per slot per month (the zone's monthly rate),
 - the shared running costs of that parking - Tower AMC, the parking meter bill, the wallet (attendant) salary, fire
   AMC - each one charge head tied to the zone, billed per slot held,
-- the bike charge, once per flat (only one bike per flat is allowed).
+- the bike charge, once per flat with an allotted bike slot (only one bike per flat is allowed).
 
 Saving the form writes the ordinary charge heads and the zone rate, so every monthly cycle picks them up in the
 maintenance bill with no other step. How each cost is billed:
