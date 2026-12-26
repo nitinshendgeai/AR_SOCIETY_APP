@@ -4,7 +4,8 @@ Society ERP: FastAPI backend in `backend/`, one Flutter app in `mobile/` that se
 (`APP_EDITION=field`) and desktop web.
 
 - General rules for AI-assisted development: `docs/AI_DEVELOPMENT_RULES.md` (inspect before writing; don't duplicate).
-- **All engineering implementation work** (backend, Flutter, API, database, integrations, debugging, tests, security, refactoring and release engineering): use the `duxos-developer` skill (`.claude/skills/duxos-developer/`). It complements the design skill; it does not replace UI/UX approval gates.
+- **Implementation and engineering work** (backend, Flutter, API, database, integrations, debugging, refactoring and release engineering): use the `duxos-developer` skill (`.claude/skills/duxos-developer/`).
+- **Independent QA and verification work** (test planning/execution, regression, API/client validation, security/RBAC/tenant checks, financial integrity and release-readiness reporting): use the `duxos-tester` skill (`.claude/skills/duxos-tester/`). The tester reports evidence and defects; it does not silently change implementation or authorize releases.
 - Architecture: `docs/ARCHITECTURE.md`, `DATABASE_MAP.md`, `docs/USERS_AND_ROLES.md`, module docs in `docs/MODULES/`.
 - **Any UI/UX work** (audit, brand, design system, layout, navigation, dashboards, screen redesign, accessibility,
   localization, visual QA): use the `duxos-society-design` skill (`.claude/skills/duxos-society-design/`). It is
