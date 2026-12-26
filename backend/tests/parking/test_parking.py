@@ -238,3 +238,20 @@ def test_a_vehicle_allotment_takes_the_flat_from_the_vehicle(client, db):
         "start_date": str(date.today())})
     assert r.status_code == 201, r.text
     assert r.json()["flat_id"] == str(flat.id)
+
+
+def test_allocations_are_paged_without_gaps_or_repeats(client, db):
+    admin   = make_user(db, "adm.page@park.com", role="Society Admin")
+    society = make_society(db, "Paging Society")
+    zone_id = _create_zone(client, admin["headers"], society.id).json()["id"]
+    made = set()
+    for n in range(3):
+        slot = _create_slot(client, admin["headers"], society.id, zone_id, f"PG-{n}").json()
+        r = client.post("/api/v1/parking/allocations", headers=admin["headers"], json={
+            "society_id": str(society.id), "slot_id": slot["id"], "allocation_type": "staff",
+            "start_date": "2026-01-01"})
+        assert r.status_code == 201
+        made.add(r.json()["id"])
+    url = f"/api/v1/parking/allocations/society/{society.id}"
+    seen = [a["id"] for skip in (0, 2) for a in client.get(f"{url}?skip={skip}&limit=2", headers=admin["headers"]).json()]
+    assert sorted(seen) == sorted(made)

@@ -84,7 +84,7 @@ class ParkingAllocationRepo(BaseRepository[ParkingAllocation]):
     def get_by_society(self, sid: UUID, skip=0, limit=50) -> List[ParkingAllocation]:
         return self.db.query(ParkingAllocation).filter(
             ParkingAllocation.society_id==sid, ParkingAllocation.is_active==True,
-        ).offset(skip).limit(limit).all()
+        ).order_by(ParkingAllocation.created_at, ParkingAllocation.id).offset(skip).limit(limit).all()
 
 
 class VisitorParkingRepo(BaseRepository[VisitorParking]):

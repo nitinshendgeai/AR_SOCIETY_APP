@@ -257,11 +257,17 @@ class _SlotsTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final zonesAsync = ref.watch(parkingZonesProvider(societyId));
     final slotsAsync = ref.watch(parkingSlotsProvider(societyId));
+    final allocations = ref.watch(parkingAllocationsProvider(societyId)).valueOrNull ?? const <ParkingAllocationEntity>[];
+    final flatBySlot = <String, String>{
+      for (final a in allocations)
+        if (a.isActive && a.wingFlat != null) a.slotId: a.wingFlat!,
+    };
 
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(parkingZonesProvider(societyId));
         ref.invalidate(parkingSlotsProvider(societyId));
+        ref.invalidate(parkingAllocationsProvider(societyId));
       },
       child: zonesAsync.when(
         loading: () => const AppLoader(),
@@ -303,6 +309,7 @@ class _SlotsTab extends ConsumerWidget {
               return _ZoneCard(
                 zone: zone,
                 slots: zoneSlots,
+                flatBySlot: flatBySlot,
                 onEditRate: () => _editZoneRate(context, ref, societyId, zone),
                 onRemoveZone: () async {
                   final ok = await confirmRemove(context,
@@ -360,10 +367,11 @@ Future<void> _editZoneRate(BuildContext context, WidgetRef ref, String societyId
 class _ZoneCard extends StatelessWidget {
   final ParkingZoneEntity zone;
   final List<ParkingSlotEntity> slots;
+  final Map<String, String> flatBySlot;
   final VoidCallback onEditRate;
   final VoidCallback onRemoveZone;
   final void Function(ParkingSlotEntity) onRemoveSlot;
-  const _ZoneCard({required this.zone, required this.slots, required this.onEditRate, required this.onRemoveZone, required this.onRemoveSlot});
+  const _ZoneCard({required this.zone, required this.slots, required this.flatBySlot, required this.onEditRate, required this.onRemoveZone, required this.onRemoveSlot});
 
   @override
   Widget build(BuildContext context) {
@@ -409,7 +417,7 @@ class _ZoneCard extends StatelessWidget {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: slots.map((s) => _SlotChip(slot: s, onRemove: () => onRemoveSlot(s))).toList(),
+              children: slots.map((s) => _SlotChip(slot: s, wingFlat: flatBySlot[s.id], onRemove: () => onRemoveSlot(s))).toList(),
             ),
           ],
         ],
@@ -420,8 +428,9 @@ class _ZoneCard extends StatelessWidget {
 
 class _SlotChip extends StatelessWidget {
   final ParkingSlotEntity slot;
+  final String? wingFlat;
   final VoidCallback onRemove;
-  const _SlotChip({required this.slot, required this.onRemove});
+  const _SlotChip({required this.slot, this.wingFlat, required this.onRemove});
 
   Color get _color {
     switch (slot.status) {
@@ -447,6 +456,8 @@ class _SlotChip extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Text(slot.slotNumber,
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: _color)),
+        if (wingFlat != null)
+          Text(wingFlat!, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppTheme.textPrimary)),
         Text(slot.status.label, style: TextStyle(fontSize: 10, color: _color)),
       ]),
     ));
@@ -498,7 +509,8 @@ class _VehiclesTabState extends ConsumerState<_VehiclesTab> {
             if (query.isEmpty) return true;
             return v.vehicleNumber.toUpperCase().contains(query) ||
                 (v.ownerName ?? '').toUpperCase().contains(query) ||
-                (v.flatNumber ?? '').toUpperCase().contains(query);
+                // wing and flat together, so "A-101" finds it
+                '${v.wingName ?? ''}${v.flatNumber ?? ''}'.toUpperCase().replaceAll(RegExp(r'[\s-]'), '').contains(query);
           }).toList();
 
           return ListView(

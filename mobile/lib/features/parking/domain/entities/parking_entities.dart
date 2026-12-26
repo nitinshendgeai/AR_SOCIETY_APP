@@ -206,6 +206,9 @@ class ParkingAllocationEntity {
   });
 
   bool get isActive => status == 'active';
+
+  /// "A-101": the wing and flat this parking belongs to, or null when it has no flat.
+  String? get wingFlat => flatNumber == null ? null : [if (wingName != null) wingName, flatNumber].join('-');
   bool get isRented => monthlyCharge != null && monthlyCharge! > 0;
 }
 

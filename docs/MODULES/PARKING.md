@@ -32,6 +32,10 @@ Assign → temp_access_code generated, check_in_time set
 Each slot has: `rfid_reader_id`, `camera_id`, `barrier_id`
 Access log has: `access_method` (manual/rfid/anpr/app/biometric), `rfid_tag`
 
+### Parking Management screen
+- **Slots tab:** a slot with an active allotment shows its Wing-Flat (e.g. `A-101`), taken from the allocations list (admin and committee only), so the slot API does not expose who holds a slot. A slot number typed only on a vehicle (imports) is not an allotment and shows no flat.
+- **Vehicles tab:** search matches vehicle number, owner, flat, or wing and flat together.
+
 ## RBAC
 | Action | Roles |
 |--------|-------|

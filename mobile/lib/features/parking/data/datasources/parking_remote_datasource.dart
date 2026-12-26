@@ -126,8 +126,18 @@ class ParkingRemoteDataSource {
 
   /// GET /parking/allocations/society/{society_id}
   Future<List<ParkingAllocationModel>> listAllocations(String societyId) async {
-    final r = await _dio.get('/parking/allocations/society/$societyId');
-    return (r.data as List)
+    // The server pages this list (released ones included), so read every page: a slot's flat or an active
+    // allocation must not drop off the end.
+    const page = 500;
+    final rows = <dynamic>[];
+    while (true) {
+      final r = await _dio.get('/parking/allocations/society/$societyId',
+          queryParameters: {'skip': rows.length, 'limit': page});
+      final batch = r.data as List;
+      rows.addAll(batch);
+      if (batch.length < page) break;
+    }
+    return rows
         .map((e) => ParkingAllocationModel.fromJson(e as Map<String, dynamic>))
         .toList();
   }
