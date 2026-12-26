@@ -184,3 +184,11 @@ from expenses" is switched off, and an existing head of the element is updated r
 changes nothing (the standard elements it needs are created inside a savepoint and thrown away); `apply=true` re-reads the
 file and makes the changes. An admin or committee member's apply also moves the Audit, Legal and Office expense ledgers
 to their own elements when they still point at Service Charges. Heads tied to a parking zone are left to Parking billing.
+
+## Correcting an advance payment
+
+`PUT /billing/online-payments/{id}` (society admin) edits the date, amount, mode, reference, bank and notes of a payment
+with no live set-off against a bill. Except for a notes-only change, the receipt voucher is cancelled (reversed if its
+year is closed) and posted again, any bank statement match is undone and a non-cash payment returns to pending. The
+receipt number stays. A payment already set off is refused (409); its date is corrected with
+`PATCH /billing/online-payments/{id}/date`.

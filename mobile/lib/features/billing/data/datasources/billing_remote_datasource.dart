@@ -62,22 +62,25 @@ class BillingRemoteDataSource {
     String? status,
     String? wingId,
     String? flatId,
-    int skip = 0,
-    int limit = 50,
   }) async {
-    final r = await _dio.get(
-      '/billing/online-payments/society/$societyId',
-      queryParameters: {
-        if (status != null) 'status': status,
-        if (wingId != null) 'wing_id': wingId,
-        if (flatId != null) 'flat_id': flatId,
-        'skip': skip,
-        'limit': limit,
-      },
-    );
-    return (r.data as List)
-        .map((e) => OnlinePaymentModel.fromJson(e as Map<String, dynamic>))
-        .toList();
+    // Every page: an imported sheet of advances is longer than one, and each row has to be openable to be corrected.
+    const page = 200;
+    final all = <OnlinePaymentModel>[];
+    while (true) {
+      final r = await _dio.get(
+        '/billing/online-payments/society/$societyId',
+        queryParameters: {
+          if (status != null) 'status': status,
+          if (wingId != null) 'wing_id': wingId,
+          if (flatId != null) 'flat_id': flatId,
+          'skip': all.length,
+          'limit': page,
+        },
+      );
+      final rows = r.data as List;
+      all.addAll(rows.map((e) => OnlinePaymentModel.fromJson(e as Map<String, dynamic>)));
+      if (rows.length < page) return all;
+    }
   }
 
   /// GET /billing/online-payments/{id}
@@ -101,6 +104,12 @@ class BillingRemoteDataSource {
       '/billing/online-payments/$id/date',
       data: {'payment_date': date.toIso8601String().split('T').first, 'reason': reason},
     );
+    return OnlinePaymentModel.fromJson(r.data as Map<String, dynamic>);
+  }
+
+  /// PUT /billing/online-payments/{id}: correct an advance not yet set off against any bill (society admin).
+  Future<OnlinePaymentModel> editPayment(String id, Map<String, dynamic> data) async {
+    final r = await _dio.put('/billing/online-payments/$id', data: data);
     return OnlinePaymentModel.fromJson(r.data as Map<String, dynamic>);
   }
 

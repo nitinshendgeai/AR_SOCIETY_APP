@@ -30,6 +30,16 @@ class _FakeRepo extends BillingRepository {
           {String? status, String? wingId, String? flatId}) async =>
       BillingSuccess([_payment(date)]);
 
+  final edits = <Map<String, dynamic>>[];
+  List<PaymentSetOff> setOffs = const [];
+
+  @override
+  Future<BillingResult<OnlinePaymentEntity>> editPayment(String id, Map<String, dynamic> data) async {
+    edits.add(data);
+    date = DateTime.parse(data['payment_date'] as String);
+    return BillingSuccess(_payment(date));
+  }
+
   @override
   Future<BillingResult<OnlinePaymentEntity>> changePaymentDate(String id, DateTime d, String reason) async {
     changes.add((date: d, reason: reason));
@@ -85,5 +95,28 @@ void main() {
   testWidgets('a manager is not offered the change', (t) async {
     await _open(t, 'Manager');
     expect(find.byKey(const Key('payment-change-date')), findsNothing);
+  });
+
+  testWidgets('the society admin edits an advance not yet adjusted, giving a reason', (t) async {
+    final repo = await _open(t, 'Society Admin');
+    await t.tap(find.byKey(const Key('payment-edit')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('edit-payment-amount')), '12500');
+    await t.ensureVisible(find.byKey(const Key('edit-payment-save')));
+    await t.tap(find.byKey(const Key('edit-payment-save')));
+    await t.pumpAndSettle();
+    expect(repo.edits, isEmpty);                                                        // no reason yet
+    await t.enterText(find.byKey(const Key('edit-payment-reason')), 'Amount typed wrongly');
+    await t.tap(find.byKey(const Key('edit-payment-save')));
+    await t.pumpAndSettle();
+    expect(repo.edits.single['amount'], '12500');
+    expect(repo.edits.single['payment_date'], '2026-01-10');
+    expect(repo.edits.single['payment_mode'], 'neft');
+    expect(repo.edits.single['reason'], 'Amount typed wrongly');
+  });
+
+  testWidgets('only the society admin is offered the edit', (t) async {
+    await _open(t, 'Chairman');
+    expect(find.byKey(const Key('payment-edit')), findsNothing);
   });
 }

@@ -72,6 +72,20 @@ class OnlinePaymentsNotifier extends FamilyAsyncNotifier<List<OnlinePaymentEntit
     }
   }
 
+  /// Correct an advance not yet set off against any bill (society admin).
+  Future<void> edit(String id, Map<String, dynamic> data) async {
+    final result = await ref.read(billingRepositoryProvider).editPayment(id, data);
+    switch (result) {
+      case BillingSuccess(data: final saved):
+        final rows = <OnlinePaymentEntity>[...(state.valueOrNull ?? [])];
+        final idx = rows.indexWhere((p) => p.id == id);
+        if (idx != -1) rows[idx] = saved;
+        state = AsyncData(rows);
+      case BillingFailure(:final message):
+        throw Exception(message);
+    }
+  }
+
   Future<void> updateStatus(String id, String status, {String? reviewNotes}) async {
     final result = await ref.read(billingRepositoryProvider).updateStatus(id, status, reviewNotes: reviewNotes);
     switch (result) {
