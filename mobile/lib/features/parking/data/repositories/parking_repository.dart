@@ -197,6 +197,17 @@ class ParkingRepository {
     }
   }
 
+  Future<ParkingResult<ParkingAllocationEntity>> updateAllocation(String allocationId,
+      {required String slotId, required String? flatId, required String? vehicleId, required int? monthlyCharge}) async {
+    try {
+      final m = await _ds.updateAllocation(allocationId,
+          slotId: slotId, flatId: flatId, vehicleId: vehicleId, monthlyCharge: monthlyCharge);
+      return ParkingSuccess(m.toEntity());
+    } catch (e) {
+      return _handle(e);
+    }
+  }
+
   Future<ParkingResult<ParkingAllocationEntity>> releaseAllocation(String allocationId) async {
     try {
       final m = await _ds.releaseAllocation(allocationId);

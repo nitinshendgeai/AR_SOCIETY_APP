@@ -68,6 +68,13 @@ class AllocationCreate(OrmBase):
     monthly_charge: Optional[int] = None
     notes: Optional[str]        = None
 
+class AllocationUpdate(OrmBase):
+    """Correct an active allocation. Only the fields sent are changed; a null clears the vehicle or the charge."""
+    flat_id:        Optional[UUID] = None
+    vehicle_id:     Optional[UUID] = None
+    slot_id:        Optional[UUID] = None
+    monthly_charge: Optional[int]  = Field(None, ge=0)
+
 class AllocationOut(TimestampSchema):
     society_id: UUID; slot_id: UUID; flat_id: Optional[UUID]
     vehicle_id: Optional[UUID]; allocation_type: SlotType

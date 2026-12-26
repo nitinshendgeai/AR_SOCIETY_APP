@@ -13,7 +13,7 @@ from app.models.user import User
 from app.modules.parking.schemas.parking import (
     ZoneCreate, ZoneUpdate, ZoneOut, FloorCreate, FloorOut,
     SlotCreate, SlotUpdate, SlotOut,
-    AllocationCreate, AllocationOut,
+    AllocationCreate, AllocationUpdate, AllocationOut,
     VisitorParkingCreate, VisitorParkingOut,
     ViolationCreate, ViolationOut, ViolationFine, ViolationWaive,
     AccessLogCreate, AccessLogOut, GateVehicleLookupOut, VehicleParkingOut,
@@ -107,6 +107,11 @@ def allocate_slot(data: AllocationCreate, request: Request, db: Session = Depend
                   user: User = Depends(admin_committee)):
     return ParkingService(db).allocate_slot(data, user, request)
 
+@router.patch("/allocations/{allocation_id}", response_model=AllocationOut)
+def update_allocation(allocation_id: UUID, data: AllocationUpdate, request: Request, db: Session = Depends(get_db),
+                      user: User = Depends(admin_committee)):
+    return ParkingService(db).update_allocation(allocation_id, data, user, request)
+
 @router.post("/allocations/{allocation_id}/release", response_model=AllocationOut)
 def release_slot(allocation_id: UUID, request: Request, db: Session = Depends(get_db),
                  user: User = Depends(admin_committee)):
@@ -114,9 +119,10 @@ def release_slot(allocation_id: UUID, request: Request, db: Session = Depends(ge
 
 @router.get("/allocations/society/{society_id}", response_model=List[AllocationOut],
             dependencies=[Depends(admin_committee)])
-def list_allocations(society_id: UUID, skip: int = 0, limit: int = 50, db: Session = Depends(get_db),
-                     user: User = Depends(get_current_user)):
-    return ParkingService(db).get_allocations(society_id, user, skip, limit)
+def list_allocations(society_id: UUID, skip: int = 0, limit: int = 50, active_only: bool = False,
+                     db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """`active_only=true` returns every active allocation (skip and limit do not apply)."""
+    return ParkingService(db).get_allocations(society_id, user, skip, limit, active_only)
 
 @router.get("/allocations/flat/{flat_id}", response_model=List[AllocationOut],
             dependencies=[Depends(any_member)])

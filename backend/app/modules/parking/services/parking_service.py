@@ -13,7 +13,7 @@ from app.modules.parking.models.parking import (
 )
 from app.modules.parking.schemas.parking import (
     ZoneCreate, ZoneUpdate, FloorCreate, SlotCreate, SlotUpdate,
-    AllocationCreate, VisitorParkingCreate, ViolationCreate, ViolationFine, ViolationWaive, AccessLogCreate,
+    AllocationCreate, AllocationUpdate, VisitorParkingCreate, ViolationCreate, ViolationFine, ViolationWaive, AccessLogCreate,
 )
 from app.modules.parking.repositories.parking_repo import (
     ParkingZoneRepo, ParkingFloorRepo, ParkingSlotRepo,
@@ -331,9 +331,73 @@ class ParkingService:
             {"parking_slot": None}, synchronize_session=False)
         return len(allocations)
 
-    def get_allocations(self, society_id: UUID, user: User, skip=0, limit=50) -> List[ParkingAllocation]:
+    def update_allocation(self, allocation_id: UUID, data: AllocationUpdate, user: User,
+                          request=None) -> ParkingAllocation:
+        """Correct an active allocation in place: its flat, vehicle, slot or charge. The same rules as allotting apply."""
+        alloc = self._scoped_or_404(self.alloc_repo.get(allocation_id), user, "Allocation")
+        self.expire_due_allocations(alloc.society_id)
+        self.db.refresh(alloc)
+        if alloc.status != AllocationStatus.ACTIVE:
+            raise HTTPException(409, f"Allocation is already {alloc.status.value}")
+        sent = data.model_dump(exclude_unset=True)
+        slot_id = sent.get("slot_id") or alloc.slot_id
+        flat_id = sent["flat_id"] if "flat_id" in sent else alloc.flat_id
+        vehicle_id = sent["vehicle_id"] if "vehicle_id" in sent else alloc.vehicle_id
+        charge = sent["monthly_charge"] if "monthly_charge" in sent else alloc.monthly_charge
+        self._flat_in_society(flat_id, alloc.society_id)
+
+        vehicle = None
+        if vehicle_id is not None:
+            vehicle = self.db.query(Vehicle).filter(
+                Vehicle.id == vehicle_id, Vehicle.society_id == alloc.society_id,
+                Vehicle.is_active == True).first()                                   # noqa: E712
+            if vehicle is None:
+                raise HTTPException(404, "Vehicle not found")
+            if flat_id is not None and vehicle.flat_id not in (None, flat_id):
+                raise HTTPException(422, "That vehicle is registered to a different flat")
+            held = self.alloc_repo.get_active_by_vehicle(vehicle.id)
+            if held is not None and held.id != alloc.id:
+                raise HTTPException(409, f"{vehicle.vehicle_number} already has parking "
+                                         f"(slot {held.slot_number}). Release it first.")
+        if flat_id is None and vehicle is not None:
+            flat_id = vehicle.flat_id
+        if (flat_id is None and alloc.allocation_type in (SlotType.RESIDENT, SlotType.TENANT)
+                and alloc.allocated_to_user is None):
+            raise HTTPException(422, "Choose the flat this parking is for: it is billed to the flat, with or without a vehicle")
+
+        old_slot = self._slot_or_404(alloc.slot_id)
+        slot = old_slot
+        if slot_id != alloc.slot_id:
+            slot = self._same_society_slot(slot_id, alloc.society_id, user)
+            if slot.status != SlotStatus.AVAILABLE or self.alloc_repo.get_active_by_slot(slot.id):
+                raise HTTPException(409, f"Slot {slot.slot_number} is not available")
+
+        def state(number):
+            return {"slot": number, "flat_id": str(alloc.flat_id) if alloc.flat_id else None,
+                    "vehicle_id": str(alloc.vehicle_id) if alloc.vehicle_id else None,
+                    "monthly_charge": alloc.monthly_charge}
+        before = state(old_slot.slot_number)
+        self._clear_vehicle_slot_field(alloc, old_slot)             # of the vehicle and slot held until now
+        if slot.id != old_slot.id:
+            old_slot.status = SlotStatus.AVAILABLE
+            slot.status = SlotStatus.OCCUPIED
+        alloc.slot_id, alloc.flat_id, alloc.vehicle_id = slot.id, flat_id, vehicle_id
+        alloc.monthly_charge = charge
+        if vehicle is not None and not vehicle.parking_slot and alloc.start_date <= self._today(alloc.society_id):
+            vehicle.parking_slot = slot.slot_number
+        self.db.flush()
+        self._audit(AuditAction.UPDATE, alloc, "ParkingAllocation", user, request,
+                    old_values=before, new_values=state(slot.slot_number))
+        self.db.commit()
+        self.db.refresh(alloc)
+        return alloc
+
+    def get_allocations(self, society_id: UUID, user: User, skip=0, limit=50,
+                        active_only: bool = False) -> List[ParkingAllocation]:
         assert_society_access(user, society_id)
         self.expire_due_allocations(society_id)
+        if active_only:
+            return self.alloc_repo.get_active_by_society(society_id)
         return self.alloc_repo.get_by_society(society_id, skip, limit)
 
     def get_flat_allocations(self, flat_id: UUID, user: User) -> List[ParkingAllocation]:

@@ -9,6 +9,8 @@ import 'package:ar_society_app/features/parking/domain/entities/parking_entities
 import 'package:ar_society_app/features/parking/presentation/providers/parking_providers.dart';
 import 'package:ar_society_app/features/parking/presentation/screens/parking_violations_tab.dart';
 import 'package:ar_society_app/features/parking/presentation/screens/vehicle_report_tab.dart';
+import 'package:ar_society_app/features/parking/presentation/widgets/edit_allocation_sheet.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/features/resident_master/data/models/resident_master_models.dart';
 import 'package:ar_society_app/features/resident_master/presentation/providers/resident_master_providers.dart';
 import 'package:ar_society_app/features/society_structure/data/models/structure_models.dart';
@@ -608,9 +610,7 @@ class _VehicleTile extends ConsumerWidget {
           )
         else if (v.allocationId != null)
           TextButton(
-            onPressed: () => ref
-                .read(parkingManagementProvider.notifier)
-                .releaseAllocation(v.allocationId!, societyId),
+            onPressed: () => _confirmRelease(context, ref, societyId, v.allocationId!, v.parkingSlot),
             child: const Text('Release'),
           ),
       ]),
@@ -842,15 +842,36 @@ class _AllocationTile extends ConsumerWidget {
             ],
           ),
         ),
-        TextButton(
-          onPressed: () => ref
-              .read(parkingManagementProvider.notifier)
-              .releaseAllocation(allocation.id, societyId),
-          child: const Text('Release'),
-        ),
+        // Stacked: side by side they squeeze the slot and flat off a phone.
+        Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+          TextButton(
+            key: Key('edit-allocation-${allocation.id}'),
+            onPressed: () => showAppSheet<void>(
+              context: context,
+              builder: (_) => EditAllocationSheet(allocation: allocation, societyId: societyId),
+            ),
+            child: Text(context.tr('Edit')),
+          ),
+          TextButton(
+            key: Key('release-allocation-${allocation.id}'),
+            onPressed: () => _confirmRelease(context, ref, societyId, allocation.id, allocation.slotNumber),
+            child: const Text('Release'),
+          ),
+        ]),
       ]),
     );
   }
+}
+
+/// Ask before releasing: one tap used to free the slot at once.
+Future<void> _confirmRelease(
+    BuildContext context, WidgetRef ref, String societyId, String allocationId, String? slot) async {
+  final notifier = ref.read(parkingManagementProvider.notifier);
+  final ok = await confirmRemove(context,
+      title: context.trf('Release slot {slot}?', {'slot': slot ?? ''}),
+      message: context.tr('The slot becomes free and the flat is no longer billed for it. The record stays in history.'),
+      action: context.tr('Release'));
+  if (ok) await notifier.releaseAllocation(allocationId, societyId);
 }
 
 // ── Allocate Parking flow (bottom sheet) ─────────────────────────────────────
