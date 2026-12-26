@@ -542,7 +542,14 @@ and 6 was added (an addition, not an assertion change).
   the existing "Change date" applies to it.
 - **Approved by:** the user's request of 2026-12-26.
 
-## DD-044 — Billing: "Download Excel" for a cycle's bills (APPROVED 2026-12-26; implemented)
+## DD-045: Named PDF actions on a maintenance bill
+- **What:** "View / Print", "Download" and "WhatsApp / Share" as labelled buttons under the bill summary, replacing the
+  two header icons. Receipts on the bill gained "View / Print".
+- **Why:** icon-only actions were being missed. Sharing uses the device's share sheet, so the person picks WhatsApp;
+  where a browser cannot share files the PDF is downloaded instead. Printing is from the PDF viewer (no new package).
+- **Approved by:** the user's request of 2026-12-26.
+
+## DD-046 — Billing: "Download Excel" for a cycle's bills (APPROVED 2026-12-26; implemented)
 
 - **What:** on a computer, "Download Excel" in the cycle screen's "More" menu; on a phone, a button under the summary
   cards. Shown once the cycle has bills.
