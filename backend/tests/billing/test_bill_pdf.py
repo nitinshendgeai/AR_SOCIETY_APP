@@ -717,10 +717,14 @@ def test_the_last_receipt_is_the_latest_payment_not_an_older_one_set_off(client,
     assert client.post(f"/api/v1/billing/cycles/{second_cycle}/generate-bills", headers=h).status_code == 200
     second = db.query(MaintenanceBill).filter_by(cycle_id=UUID(second_cycle), flat_id=flat1.id).one()
     _, text = _bill_pdf(db, second.id, layout=layout)
-    assert "502" in text and "700.00" in text
-    for printed in ("Receipt No. : 501", "Receipt No.: 501", "501 05-Jan-26"):
-        assert printed not in text, printed
-    assert "1,500.00" not in text and "9,000.00" not in text
+    # What is left of the old advance is listed on its own, as the advance this bill will use; the last receipt, printed
+    # after it, is the newest payment alone.
+    heading = {"standard": "Last Receipt", "classic": "LAST RECEIPT", "boxed": "L A S T"}[layout]
+    before, receipt = text.split(heading, 1)
+    assert "Advance to be adjusted when this bill is issued" in before
+    assert "502" in receipt and "700.00" in receipt
+    for printed in ("501", "1,500.00", "9,000.00"):
+        assert printed not in receipt, printed
 
 
 def test_boxed_particulars_can_be_ordered_by_amount_highest_first(client, db):

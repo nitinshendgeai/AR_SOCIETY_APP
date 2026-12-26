@@ -196,3 +196,11 @@ with no live set-off against a bill. Except for a notes-only change, the receipt
 year is closed) and posted again, any bank statement match is undone and a non-cash payment returns to pending. The
 receipt number stays. A payment already set off is refused (409); its date is corrected with
 `PATCH /billing/online-payments/{id}/date`.
+
+## Advance on the printed bill
+
+`services/advance_on_bill.py`. An advance (money paid on account before the bill) is still set off when the bill is
+issued; the printed bill and the bill screen now take it off the payable amount. It shows in "Arrears/Advances" as a
+minus figure, or on its own "Less: Advance adjusted" line when there are arrears too, with a table of the receipts used
+and what is left of each. A bill not yet issued shows what issuing it will set off. A payment made against the bill, or
+received after it, is not an advance.

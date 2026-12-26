@@ -174,7 +174,7 @@ def gst_rows(lines) -> List[tuple]:
 
 
 def bill_summary(bill: MaintenanceBill, element_codes: Optional[Dict[str, str]] = None,
-                 accumulated_interest=None) -> dict:
+                 accumulated_interest=None, advance=None) -> dict:
     """The bill as the printed Maintenance Bill's table gives it, for the app's bill screen: the heads that are
     charged (largest first, then the GST rows), the Current Bill Amount, the summary rows and the payable total."""
     element_codes = element_codes or {}
@@ -197,8 +197,9 @@ def bill_summary(bill: MaintenanceBill, element_codes: Optional[Dict[str, str]] 
     arrears = arrears_total - prev_interest
     discount = Decimal(bill.discount_amount or 0)
     round_off = Decimal(bill.round_off or 0)
-    payable = current + arrears + current_interest + prev_interest - discount + round_off
-    rows = [("Arrears/Advances", arrears), ("Current Interest/ Late Fees", current_interest),
+    payable = current + arrears + current_interest + prev_interest - discount + round_off - (
+        advance.amount if advance else ZERO)
+    rows = [*arrears_rows("Arrears/Advances", arrears, advance), ("Current Interest/ Late Fees", current_interest),
             ("Previous Interest/ Late Fees", prev_interest)]
     if discount:
         rows.append(("Less: Discount", -discount))
@@ -210,6 +211,39 @@ def bill_summary(bill: MaintenanceBill, element_codes: Optional[Dict[str, str]] 
         "rows": [{"label": label, "amount": str(a)} for label, a in rows],
         "payable": str(payable),
     }
+
+
+# ── Advance adjusted ──
+def arrears_rows(label: str, arrears: Decimal, advance) -> List[tuple]:
+    """The Arrears/Advances row(s). With no arrears the row shows the advance, as a minus figure; with both, the advance
+    gets its own line under the arrears so neither hides the other."""
+    taken = advance.amount if advance else ZERO
+    if not taken:
+        return [(label, arrears)]
+    if not arrears:
+        return [(label, -taken)]
+    return [(label, arrears), ("Less: Advance adjusted", -taken)]
+
+
+def advance_table(advance, width) -> Table:
+    """Which receipts the advance on this bill came from, and what is left of each."""
+    title = ("Advance to be adjusted when this bill is issued" if advance.projected
+             else "Advance adjusted in this bill")
+    money = lambda v: "" if v is None else _inr(v)
+    rows = [[_p(title, "cell_cb")] + [""] * 4,
+            [_p("Receipt No.", "rc_b"), _p("Date", "rc_b"), _p("Received", "rc_b"),
+             _p("Adjusted", "rc_b"), _p("Advance Balance", "rc_b")]]
+    rows += [[_p(escape(r.reference), "rc"), _p(r.paid_on.strftime("%d-%b-%y") if r.paid_on else "", "rc"),
+              _p(money(r.received), "rc_r"), _p(money(r.adjusted), "rc_r"), _p(money(r.balance), "rc_r")]
+             for r in advance.rows]
+    t = Table(rows, colWidths=[width * 0.28, width * 0.15, width * 0.19, width * 0.19, width * 0.19])
+    t.setStyle(TableStyle([
+        ("BOX", (0, 0), (-1, -1), 0.8, RULE), ("INNERGRID", (0, 1), (-1, -1), 0.6, RULE),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.6, RULE), ("SPAN", (0, 0), (-1, 0)), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3),
+        ("TOPPADDING", (0, 0), (-1, -1), 1.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+    ]))
+    return t
 
 
 # ── Formatting helpers ────────────────────────────────────────────────────────
@@ -446,6 +480,7 @@ def generate_maintenance_bill_pdf(
     accumulated_interest: Decimal = ZERO,
     element_order: Optional[Dict[str, int]] = None,
     last_payment=None,
+    advance=None,
     area_based: Optional[set] = None,
 ) -> bytes:
     """`element_codes`: {charge head name: standard element code} — decides
@@ -463,7 +498,7 @@ def generate_maintenance_bill_pdf(
     )
     doc.build(bill_story(bill, settings, doc.width, element_codes=element_codes, element_names=element_names,
                          accumulated_interest=accumulated_interest,
-                         element_order=element_order, last_payment=last_payment, area_based=area_based))
+                         element_order=element_order, last_payment=last_payment, area_based=area_based, advance=advance))
     return buf.getvalue()
 
 
@@ -482,7 +517,7 @@ def generate_bills_pdf(bills: List[dict], *, title: str, author: str, compress: 
                             element_codes=item.get("element_codes"), element_names=item.get("element_names"),
                             accumulated_interest=item.get("accumulated_interest", ZERO),
                             element_order=item.get("element_order"), last_payment=item.get("last_payment"),
-                            area_based=item.get("area_based"))
+                            area_based=item.get("area_based"), advance=item.get("advance"))
     doc.build(story)
     return buf.getvalue()
 
@@ -497,21 +532,22 @@ def bill_story(
     accumulated_interest: Decimal = ZERO,
     element_order: Optional[Dict[str, int]] = None,
     last_payment=None,
+    advance=None,
     area_based: Optional[set] = None,
 ) -> List:
     """The flowables of one printed bill (the letterhead down to the flat's last receipt), in the layout
     the society chose (`MaintenanceSettings.bill_layout`). `element_order` is used by the Boxed and ADDA layouts."""
     layout = getattr(settings, "bill_layout", None) if settings is not None else None
     if layout == "adda":
-        return adda_bill_story(bill, settings, width, element_names=element_names, accumulated_interest=accumulated_interest,
+        return adda_bill_story(bill, settings, width, advance=advance, element_names=element_names, accumulated_interest=accumulated_interest,
                                element_order=element_order, area_based=area_based)
     if layout in ("boxed", "boxed_plain"):
-        return boxed_bill_story(bill, settings, width, element_codes=element_codes, element_names=element_names,
+        return boxed_bill_story(bill, settings, width, advance=advance, element_codes=element_codes, element_names=element_names,
                                 accumulated_interest=accumulated_interest,
                                 plain_header=(layout == "boxed_plain"), element_order=element_order,
                                 last_payment=last_payment)
     if settings is not None and getattr(settings, "bill_layout", None) == "classic":
-        return classic_bill_story(bill, settings, width, element_codes=element_codes, element_names=element_names,
+        return classic_bill_story(bill, settings, width, advance=advance, element_codes=element_codes, element_names=element_names,
                                   accumulated_interest=accumulated_interest, last_payment=last_payment)
     element_codes = element_codes or {}
     society = bill.society
@@ -581,7 +617,8 @@ def bill_story(
     arrears = arrears_total - prev_interest
     discount = Decimal(bill.discount_amount or 0)
     round_off = Decimal(bill.round_off or 0)
-    payable = current + arrears + current_interest + prev_interest - discount + round_off
+    payable = current + arrears + current_interest + prev_interest - discount + round_off - (
+        advance.amount if advance else ZERO)
 
     amt_w = 40 * mm
     data = [[_p("No", "cell_b"), _p("Head", "cell_b"), _p("Amount (Rs.)", "cell_rb")]]
@@ -589,7 +626,7 @@ def bill_story(
     first_summary = len(data)
     # Summary rows: the label spans No + Head, so it sits in the first cell
     data.append([_p("Current Bill Amount", "cell_rb"), "", _p(_inr(current), "cell_rb")])
-    summary = [("Arrears/Advances", arrears), ("Current Interest/ Late Fees", current_interest),
+    summary = [*arrears_rows("Arrears/Advances", arrears, advance), ("Current Interest/ Late Fees", current_interest),
                ("Previous Interest/ Late Fees", prev_interest)]
     if discount:
         summary.append(("Less: Discount", -discount))
@@ -678,6 +715,8 @@ def bill_story(
     foot.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                               ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
     block = [foot]
+    if advance:
+        block += [Spacer(1, 3 * mm), advance_table(advance, width)]
     if last_payment is not None:
         block += [Spacer(1, 3 * mm), _receipts_table(last_payment, width)]
     story.append(KeepTogether(block))
@@ -765,6 +804,7 @@ def classic_bill_story(
     element_names: Optional[Dict[str, str]] = None,
     accumulated_interest: Decimal = ZERO,
     last_payment=None,
+    advance=None,
 ) -> List:
     """The flowables of one bill in the classic layout. The same figures as the standard layout, laid out differently:
     each maintenance element is its own line (a charge head prints under the name of the element it was made from, and
@@ -859,7 +899,8 @@ def classic_bill_story(
     arrears = arrears_total - prev_interest
     discount = Decimal(bill.discount_amount or 0)
     round_off = Decimal(bill.round_off or 0)
-    payable = current + arrears + current_interest + prev_interest - discount + round_off
+    payable = current + arrears + current_interest + prev_interest - discount + round_off - (
+        advance.amount if advance else ZERO)
 
     amt_w = 42 * mm
     spaced = ParagraphStyle("classic_spaced", parent=S["cell"], fontSize=9, leading=11, spaceBefore=0)
@@ -875,7 +916,8 @@ def classic_bill_story(
         ("BOTTOMPADDING", (0, heads_end), (-1, heads_end), 8),
     ]))
 
-    summary = [("Total :", current, False), ("Arrears / Advance :", arrears, False),
+    summary = [("Total :", current, False),
+               *[(f"{label} :", amount, False) for label, amount in arrears_rows("Arrears / Advance", arrears, advance)],
                ("Accumulated Interest :", prev_interest, False),
                ("Current Interest / Late Fees :", current_interest, False)]
     if discount:
@@ -908,6 +950,8 @@ def classic_bill_story(
 
     # ── The last receipt's slip, and the signature line ──
     block: List = []
+    if advance:
+        block += [advance_table(advance, width), Spacer(1, 3 * mm)]
     if last_payment is not None:
         block += [_receipt_slip(last_payment, flat, bill.resident, width), Spacer(1, 3 * mm)]
     block.append(sign_off(society_name, width, ""))
@@ -965,6 +1009,7 @@ def boxed_bill_story(
     plain_header: bool = False,
     element_order: Optional[Dict[str, int]] = None,
     last_payment=None,
+    advance=None,
 ) -> List:
     """The flowables of one bill in the boxed layout: the same figures as the other layouts, laid out as one framed page.
     `plain_header`: the society's name in plain black type over its address, e-mail and registration number, inside the
@@ -1099,7 +1144,8 @@ def boxed_bill_story(
     arrears = arrears_total - prev_interest
     discount = Decimal(bill.discount_amount or 0)
     round_off = Decimal(bill.round_off or 0)
-    payable = current + arrears + current_interest + prev_interest - discount + round_off
+    payable = current + arrears + current_interest + prev_interest - discount + round_off - (
+        advance.amount if advance else ZERO)
 
     no_w, amt_w = 12 * mm, 40 * mm
     data = [[P("Sr.<br/>No.", "hd"), Paragraph("P A R T I C U L A R S", st["hd"]), P("Amount (INR)", "hd")]]
@@ -1108,7 +1154,7 @@ def boxed_bill_story(
     filler = max(3 * mm, 92 * mm - 4.9 * mm * len(heads))        # keeps the totals toward the foot of the page
     data.append(["", "", ""])
     summary = [("Total", current, True)]
-    for label_, amount_ in [("Arrears / Advance", arrears), ("Accumulated Interest", prev_interest),
+    for label_, amount_ in [*arrears_rows("Arrears / Advance", arrears, advance), ("Accumulated Interest", prev_interest),
                             ("Current Interest / Late Fees", current_interest)]:
         if amount_:
             summary.append((label_, amount_, False))
@@ -1203,6 +1249,8 @@ def boxed_bill_story(
         ]
         return frame(rows, [width])
 
+    if advance:
+        story += [Spacer(1, 1.5 * mm), advance_table(advance, width)]
     if last_payment is not None:
         against = f"Against Ref No Bill /{escape(last_payment.bill.invoice_number)}" \
             if getattr(last_payment, "bill", None) is not None else "On account"
@@ -1263,6 +1311,7 @@ def adda_bill_story(
     accumulated_interest: Decimal = ZERO,
     element_order: Optional[Dict[str, int]] = None,
     area_based: Optional[set] = None,
+    advance=None,
 ) -> List:
     """The flowables of one bill in the ADDA layout. `area_based`: the names of the charge heads worked out on the
     flat's area (per sq ft, a % of its construction cost, a budget split by area); their Rate/Comments say so."""
@@ -1356,7 +1405,8 @@ def adda_bill_story(
     arrears = arrears_total - prev_interest
     discount = Decimal(bill.discount_amount or 0)
     round_off = Decimal(bill.round_off or 0)
-    payable = current + arrears + current_interest + prev_interest - discount + round_off
+    payable = current + arrears + current_interest + prev_interest - discount + round_off - (
+        advance.amount if advance else ZERO)
 
     cw = [width * 0.30, width * 0.52, width * 0.18]
     data = [[P("Accounts", "small"), P("Rate/Comments", "small"), P("Amount", "small_r")]]
@@ -1372,7 +1422,7 @@ def adda_bill_story(
 
     # ── Totals: Current Total, what else is due, Payable and the amount in words ──
     tot = [("Current Total", current)]
-    for label, amount in [("Arrears / Advance", arrears), ("Previous Interest / Late Fees", prev_interest),
+    for label, amount in [*arrears_rows("Arrears / Advance", arrears, advance), ("Previous Interest / Late Fees", prev_interest),
                           ("Current Interest / Late Fees", current_interest)]:
         if amount:
             tot.append((label, amount))
@@ -1389,6 +1439,8 @@ def adda_bill_story(
                             ("LINEABOVE", (1, 0), (1, 0), 0.5, colors.HexColor("#CCCCCC")),
                             ("LINEABOVE", (1, len(trows) - 1), (1, len(trows) - 1), 0.5, colors.HexColor("#CCCCCC"))]))
     story += [tt, P(escape(amount_in_words(payable)), "small_r"), Spacer(1, 8 * mm)]
+    if advance:
+        story += [advance_table(advance, width), Spacer(1, 4 * mm)]
 
     working = _interest_working_table(bill, width)
     if working is not None:
