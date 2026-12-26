@@ -365,6 +365,10 @@ def chk_parking(s) -> List:
     tw_flats = {fid for (fid, vt) in s.db.query(Vehicle.flat_id, Vehicle.vehicle_type).filter(
         Vehicle.society_id == s.sid, Vehicle.is_active == True)  # noqa: E712
         if fid and getattr(vt, "value", vt) in TWO_WHEELERS}
+    from app.models.flat import Flat, OccupancyStatus
+    rented = {fid for (fid,) in s.db.query(Flat.id).filter(Flat.occupancy_status == OccupancyStatus.TENANT_OCCUPIED,
+                                                           Flat.wing.has(society_id=s.sid))}
+    tw_flats -= rented                       # a let-out flat pays no two-wheeler charge
     cycle = (s.db.query(BillingCycle).filter(BillingCycle.society_id == s.sid, BillingCycle.cycle_start <= s.today,
                                              BillingCycle.cycle_start >= s.today - timedelta(days=150))
              .order_by(BillingCycle.cycle_start.desc()).first())
@@ -374,6 +378,9 @@ def chk_parking(s) -> List:
              .filter(MaintenanceBill.cycle_id == cycle.id, MaintenanceBill.bill_status.in_(LIVE_BILL)).all())
     held = defaultdict(list)
     for a in allocs:
+        vt = getattr(a.vehicle.vehicle_type, "value", a.vehicle.vehicle_type) if a.vehicle else None
+        if a.flat_id in rented and vt in TWO_WHEELERS:
+            continue
         if a.flat_id and _overlaps(a.start_date, _held_until(a), cycle.cycle_start, cycle.cycle_end):
             held[a.flat_id].append(a)
     from app.modules.billing.services.maintenance_calculator import cycle_months

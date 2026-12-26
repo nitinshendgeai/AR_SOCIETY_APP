@@ -68,6 +68,8 @@ charge), and the zone's shared costs (Tower AMC, meter, wallet…) per slot as f
 allotment made from a vehicle takes that vehicle's flat.
 
 ## One bike is charged per flat
+**A let-out flat (occupancy: tenant occupied) pays no bike charge.** Its car parking slots are charged as usual.
+
 Registration allows one motorcycle or scooter per flat. Billing also charges **one bike per flat**, however many bike
 slots or registered bikes the flat still has from before the rule: the first allotted bike's slot (its own charge, else
 the two-wheeler rate) is charged and the others are not. Cars, and slots with no vehicle, are charged per slot.
