@@ -1127,3 +1127,26 @@ combinations, deck rest outline muted but visible (3.11:1). **Not tested: Hindi 
 app, and large-text or zoom accessibility settings in the running app** (the Marathi 1.3x widget test above covers only
 overflow in the test environment). The deck More sheet is see-through over the dashboard (existing glass `cardBg`, not a Phase 3
 change).
+
+
+### §13.1 Post-merge CI verification (2026-12-26)
+
+A subsequent read-only verification was performed against GitHub `main` at `530d17f8ff969422370893eeb1bdec5cf2d1c87f`, 135 commits after the Phase 3 merge commit `4dfeb4abd0a573fef40b589b53580b04f9593c2d`. The comparison reported no missing commits from the Phase 3 merge. This verifies the merged code as part of the later mainline build; it does not claim a new Phase 3 deployment.
+
+| Check | Latest main CI result |
+|---|---|
+| `flutter test` | **1,332 passed** |
+| `flutter analyze --no-fatal-infos` | **582 infos, 0 warnings, 0 errors** |
+| `flutter build web --release` | **Succeeded** (`build/web`) |
+| Backend CI | **Succeeded** |
+| Field Android APK build | **Succeeded** |
+| Secret Scan | **Succeeded** |
+| Railway service commit statuses | **Succeeded** (three contexts) |
+
+The Phase 3-specific regression suites were included in the passing Flutter test job: `design_tokens_test.dart`, `theme_hover_states_test.dart`, `app_look_test.dart`, `marathi_screens_test.dart` and `dashboard_states_test.dart`. The analyzer's 582 findings were all informational; no warnings or errors were reported.
+
+**Log observations (non-failing):** the Flutter test log included widget-test hit-test warnings around the “What is it for?” text and two `LateInitializationError: Field '_dio...' has not been initialized.` messages during resident-list test execution. The test command still completed with 1,332 passing tests and the CI job succeeded. These log messages are worth reviewing if the affected tests or flows are next modified; this verification does not infer a production defect from them.
+
+**Outstanding items remain as recorded in §13:** the 48 x 48 px pointer hit-area test does not establish 48 x 48 px accessibility semantics bounds; the staff department and status filter strips remain constrained to 34 px in `staff_list_screen.dart` and are Phase 7 follow-ups. Hindi/Marathi visual widths and large-text/zoom settings in the running app remain unverified. No real-device recheck or deployment is claimed.
+
+This verification was read-only with respect to application code. No application source, tests, configuration, or runtime behaviour were changed.
