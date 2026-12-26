@@ -2,6 +2,11 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-26 (Parking: wing and flat on slots)
+
+### feat: allotted parking slots show their Wing-Flat
+- Flutter: each allotted slot on the Slots tab shows its Wing-Flat; the Vehicles search matches wing and flat together.
+
 ## 2026-12-26 (Parking: no bike charge for let-out flats)
 
 ### change: a tenant-occupied flat is not charged for two-wheelers
