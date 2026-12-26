@@ -541,3 +541,10 @@ and 6 was added (an addition, not an assertion change).
 - **Why:** some advances were entered or imported with wrong details. An adjusted one has already paid bills, so only
   the existing "Change date" applies to it.
 - **Approved by:** the user's request of 2026-12-26.
+
+## DD-044 — Billing: "Download Excel" for a cycle's bills (APPROVED 2026-12-26; implemented)
+
+- **What:** on a computer, "Download Excel" in the cycle screen's "More" menu; on a phone, a button under the summary
+  cards. Shown once the cycle has bills.
+- **Why:** the owner asked for the bills as a sheet (cycle, flat, resident, total, paid, outstanding).
+- **Approver:** project owner ("Approve the button").
