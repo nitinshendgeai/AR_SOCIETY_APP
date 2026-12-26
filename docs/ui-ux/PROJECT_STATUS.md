@@ -5,7 +5,7 @@ Workflow: `.claude/skills/duxos-society-design/references/approval-workflow.md`.
 approval before implementation and before the next phase.
 Decisions: `docs/ui-ux/DESIGN_DECISIONS.md`.
 
-Last updated: 2026-12-13 (Phase 4 integrated with latest `main`; ready for PR review)
+Last updated: 2026-12-26 (Phase 3 post-merge verification recorded; Phase 4 status below remains historical/local-only)
 
 ## Current phase
 
@@ -56,6 +56,21 @@ preserved) and **DD-024** (amber and green gradient darkening withdrawn; all oth
 design decisions. E9 and E10 are resolved by decision; §12 was approved and the implementation is merged (PR #386; see the Phase 3 paragraph above and the phase document §13).
 
 Implementation and review corrections (2026-12-12, phase doc §13): `PHASE3_PROPOSED` gate removed; `flutter test` 1,138 passed, 0 skipped (baseline 1,092); analyzer 586 infos, 0 warnings, 0 errors after `8663742a` (baseline 597); web release build succeeds; `git diff --check` clean. Added: accentFor slot 3/4/5/7 tests, Marathi 390 px at 1.3x widget test, `AppFilterPill` hit-target tests. The three approved assertion changes are applied; no assertion removed or weakened.
+
+
+
+### Phase 3 post-merge verification (2026-12-26)
+
+Verified against GitHub `main` at `530d17f8ff969422370893eeb1bdec5cf2d1c87f` (135 commits after the Phase 3 merge commit; no Phase 3 merge commits missing). This is a CI verification of the merged code, not a new implementation or deployment.
+
+- Latest Flutter CI: `flutter test` **1,332 passed**; `flutter build web --release` succeeded.
+- `flutter analyze --no-fatal-infos`: **582 informational issues, 0 warnings, 0 errors**.
+- Latest workflow checks observed: Flutter CI, Backend CI, field APK build and Secret Scan succeeded; Railway service commit statuses also succeeded.
+- Phase 3-specific regression suites were included in the passing Flutter run: design tokens, theme hover states, app look, Marathi screens and dashboard states.
+- Existing accessibility limitations remain unchanged: `AppFilterPill` semantics bounds are not verified at 48 x 48 px; department and status strips in `staff_list_screen.dart` remain 34 px high and are Phase 7 follow-ups. Hindi/Marathi visual widths and large-text settings in the running app remain unverified.
+- Workflow log caveats: non-fatal widget-test hit-test warnings and two `LateInitializationError` log messages appeared during resident-list test execution; the test job nevertheless completed successfully. These are recorded for follow-up, not treated as test failures.
+
+The historical 2026-12-12 local results above are retained as historical evidence; this section records the later CI result. No application files were changed by this verification.
 
 ## Standing requirements (apply to every later phase)
 
