@@ -646,4 +646,10 @@ const Map<String, Map<String, String>> kTranslations = {
   'Change due date': {'hi': 'देय तारीख बदलें', 'mr': 'देय तारीख बदला'},
   'Correct name or period': {'hi': 'नाम या अवधि सुधारें', 'mr': 'नाव किंवा कालावधी दुरुस्त करा'},
   'Delete this cycle': {'hi': 'यह चक्र हटाएँ', 'mr': 'हे चक्र हटवा'},
+  'Edit allocation': {'hi': 'आवंटन बदलें', 'mr': 'वाटप बदला'},
+  'Edit': {'hi': 'बदलें', 'mr': 'बदला'},
+  'No vehicle': {'hi': 'कोई वाहन नहीं', 'mr': 'कोणतेही वाहन नाही'},
+  'Release': {'hi': 'खाली करें', 'mr': 'मोकळी करा'},
+  'Release slot {slot}?': {'hi': 'स्लॉट {slot} खाली करें?', 'mr': 'स्लॉट {slot} मोकळा करायचा?'},
+  'The slot becomes free and the flat is no longer billed for it. The record stays in history.': {'hi': 'स्लॉट खाली हो जाएगा और फ़्लैट को इसका बिल नहीं लगेगा। रिकॉर्ड इतिहास में रहेगा।', 'mr': 'स्लॉट मोकळा होईल आणि फ्लॅटला त्याचे बिल लागणार नाही. नोंद इतिहासात राहील.'},
 };

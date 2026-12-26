@@ -256,6 +256,23 @@ class ParkingManagementNotifier extends StateNotifier<ParkingActionState> {
     }
   }
 
+  Future<void> updateAllocation(String allocationId, String societyId,
+      {required String slotId, required String? flatId, required String? vehicleId, required int? monthlyCharge}) async {
+    state = ParkingActionLoading();
+    final result = await _repo.updateAllocation(allocationId,
+        slotId: slotId, flatId: flatId, vehicleId: vehicleId, monthlyCharge: monthlyCharge);
+    switch (result) {
+      case ParkingSuccess():
+        state = ParkingActionSuccess('Allocation updated');
+        _ref.invalidate(parkingVehiclesProvider(societyId));
+        _ref.invalidate(parkingAllocationsProvider(societyId));
+        _ref.invalidate(parkingSlotsProvider(societyId));
+        _ref.invalidate(parkingAvailableSlotsProvider(societyId));
+      case ParkingFailure(:final message):
+        state = ParkingActionError(message);
+    }
+  }
+
   Future<void> releaseAllocation(String allocationId, String societyId) async {
     state = ParkingActionLoading();
     final result = await _repo.releaseAllocation(allocationId);

@@ -81,10 +81,17 @@ class ParkingAllocationRepo(BaseRepository[ParkingAllocation]):
                          or_(ParkingAllocation.end_date == None, ParkingAllocation.end_date >= on))
         return q.first()
 
+    def get_active_by_society(self, sid: UUID) -> List[ParkingAllocation]:
+        """Every active allocation of the society: the management screen must show all of them, not a page."""
+        return self.db.query(ParkingAllocation).filter(
+            ParkingAllocation.society_id==sid, ParkingAllocation.is_active==True,
+            ParkingAllocation.status==AllocationStatus.ACTIVE,
+        ).order_by(ParkingAllocation.created_at, ParkingAllocation.id).all()
+
     def get_by_society(self, sid: UUID, skip=0, limit=50) -> List[ParkingAllocation]:
         return self.db.query(ParkingAllocation).filter(
             ParkingAllocation.society_id==sid, ParkingAllocation.is_active==True,
-        ).order_by(ParkingAllocation.created_at, ParkingAllocation.id).offset(skip).limit(limit).all()
+        ).offset(skip).limit(limit).all()
 
 
 class VisitorParkingRepo(BaseRepository[VisitorParking]):

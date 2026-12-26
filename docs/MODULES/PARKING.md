@@ -48,3 +48,10 @@ Access log has: `access_method` (manual/rfid/anpr/app/biometric), `rfid_tag`
 - Duplicate slot number per society → 409
 - Allocating already-occupied slot → 409
 - Duplicate active visitor parking for same vehicle → 409
+
+## Correcting an allocation
+
+- `PATCH /parking/allocations/{id}` (Admin, Committee) changes an active allocation's `flat_id`, `vehicle_id`, `slot_id`
+  or `monthly_charge`; only the fields sent change, and a null clears the vehicle or charge. The allotting rules apply,
+  and the old and new values are audited. Billing reads the current allocation, so regenerate unissued bills afterwards.
+- `GET /parking/allocations/society/{id}?active_only=true` returns every active allocation, not a page of 50.

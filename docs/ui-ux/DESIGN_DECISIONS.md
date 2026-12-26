@@ -564,3 +564,10 @@ and 6 was added (an addition, not an assertion change).
 - **Why:** the owner asked to see how many bills an advance was adjusted in and how much.
 - **Details:** a bill shows history up to itself only; the print totals all but the latest 12 bills on one line.
 - **Approver:** project owner ("Build all three").
+
+## DD-047 — Parking allocations: show all, confirm release, edit (APPROVED 2026-12-26; implemented)
+
+- **What:** the Allocations tab lists every active allocation; Release asks first; Edit changes the flat, vehicle, slot
+  or monthly charge. Edit and Release are stacked on each card.
+- **Why:** the list stopped at 50 records, release happened on one tap, and a mistake needed release and re-allotting.
+- **Approver:** project owner ("Build all three").

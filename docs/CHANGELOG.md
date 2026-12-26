@@ -6,7 +6,6 @@ Format: `[YYYY-MM-DD] type: description`
 
 ### feat: allotted parking slots show their Wing-Flat
 - Flutter: each allotted slot on the Slots tab shows its Wing-Flat; the Vehicles search matches wing and flat together.
-- Fix: the app read only the first 50 allocations (released ones included); it now reads every page, and the server returns them in a fixed order.
 
 ## 2026-12-21 (Accounts Agent assistant: local-first answers and token controls)
 

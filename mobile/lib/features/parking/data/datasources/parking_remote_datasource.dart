@@ -126,18 +126,9 @@ class ParkingRemoteDataSource {
 
   /// GET /parking/allocations/society/{society_id}
   Future<List<ParkingAllocationModel>> listAllocations(String societyId) async {
-    // The server pages this list (released ones included), so read every page: a slot's flat or an active
-    // allocation must not drop off the end.
-    const page = 500;
-    final rows = <dynamic>[];
-    while (true) {
-      final r = await _dio.get('/parking/allocations/society/$societyId',
-          queryParameters: {'skip': rows.length, 'limit': page});
-      final batch = r.data as List;
-      rows.addAll(batch);
-      if (batch.length < page) break;
-    }
-    return rows
+    // Every active allocation: without this the server returns only a first page of 50, released ones included.
+    final r = await _dio.get('/parking/allocations/society/$societyId', queryParameters: {'active_only': true});
+    return (r.data as List)
         .map((e) => ParkingAllocationModel.fromJson(e as Map<String, dynamic>))
         .toList();
   }
@@ -160,6 +151,18 @@ class ParkingRemoteDataSource {
       'allocation_type': allocationType,
       'start_date': startDate,
       if (monthlyCharge != null) 'monthly_charge': monthlyCharge,
+    });
+    return ParkingAllocationModel.fromJson(r.data as Map<String, dynamic>);
+  }
+
+  /// PATCH /parking/allocations/{allocation_id}. A null [vehicleId] or [monthlyCharge] clears it.
+  Future<ParkingAllocationModel> updateAllocation(String allocationId,
+      {required String slotId, required String? flatId, required String? vehicleId, required int? monthlyCharge}) async {
+    final r = await _dio.patch('/parking/allocations/$allocationId', data: {
+      'slot_id': slotId,
+      'flat_id': flatId,
+      'vehicle_id': vehicleId,
+      'monthly_charge': monthlyCharge,
     });
     return ParkingAllocationModel.fromJson(r.data as Map<String, dynamic>);
   }
