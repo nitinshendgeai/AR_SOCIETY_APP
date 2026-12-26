@@ -15,7 +15,7 @@ from app.utils.local_time import society_today
 from app.db.session import get_db
 from app.core.dependencies import (
     get_current_user, require_roles, _user_has_permission,
-    require_any_member, require_manager_above, require_admin_committee,
+    require_any_member, require_manager_above, require_admin_committee, require_admin,
 )
 from app.models.user import User
 from app.models.flat import Flat
@@ -129,6 +129,18 @@ class OnlinePaymentStatusUpdate(OrmBase):
 
 class PaymentDateChange(OrmBase):
     payment_date: date
+    reason: str = Field(min_length=3, max_length=500)
+
+    _date = field_validator("payment_date")(val.sane_date)
+
+
+class PaymentEdit(OrmBase):
+    payment_date: date
+    amount: Decimal = Field(gt=0, **MONEY)
+    payment_mode: PaymentMode
+    transaction_ref: Optional[str] = Field(None, max_length=MAX_REFERENCE)
+    bank_name: Optional[str] = Field(None, max_length=MAX_REFERENCE)
+    notes: Optional[str] = Field(None, max_length=MAX_NARRATION)
     reason: str = Field(min_length=3, max_length=500)
 
     _date = field_validator("payment_date")(val.sane_date)
@@ -1449,6 +1461,20 @@ def update_online_payment_status(
 ):
     submission = BillingService(db).update_online_payment_status(
         submission_id, data.status, data.review_notes, user)
+    return _online_payment_out(submission)
+
+
+@router.put("/online-payments/{submission_id}", dependencies=[Depends(require_admin)])
+def edit_online_payment(
+    submission_id: UUID, data: PaymentEdit, request: Request,
+    db: Session = Depends(get_db), user: User = Depends(get_current_user),
+):
+    """Correct an advance that is not yet set off against any bill (society admin only). Its accounting entry is
+    cancelled and posted again; see BillingService.edit_online_payment."""
+    changes = data.model_dump(exclude={"reason"})
+    for key in ("transaction_ref", "bank_name", "notes"):
+        changes[key] = (changes[key] or "").strip() or None
+    submission = BillingService(db).edit_online_payment(submission_id, changes, data.reason.strip(), user, request)
     return _online_payment_out(submission)
 
 

@@ -534,3 +534,10 @@ and 6 was added (an addition, not an assertion change).
   header keeps Print all bills, the next step and Refresh; the other actions are in a "More" menu. Phones unchanged.
 - **Why:** the date printed on a bill could not be chosen, and the header ran past its width.
 - **Approver:** project owner ("Approve both").
+
+## DD-044: Editing an advance payment
+- **What:** "Edit payment" on the payment's own screen, society admin only, offered while nothing of the payment is set
+  off against a bill; otherwise a line says why it is not offered. A reason is required.
+- **Why:** some advances were entered or imported with wrong details. An adjusted one has already paid bills, so only
+  the existing "Change date" applies to it.
+- **Approved by:** the user's request of 2026-12-26.

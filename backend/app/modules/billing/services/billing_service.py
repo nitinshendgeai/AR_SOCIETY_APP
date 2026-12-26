@@ -1934,6 +1934,71 @@ class BillingService:
         self.db.refresh(sub)
         return sub
 
+    def edit_online_payment(self, submission_id: UUID, changes: dict, reason: str, user: User,
+                            request=None) -> OnlinePaymentSubmission:
+        """Correct an advance that was entered wrongly (date, amount, mode, reference, bank, notes), while none of it is
+        set off against a bill. Anything but the notes is printed in the books, so changing it clears the accounting: the
+        receipt voucher is cancelled (the books keep it, with the reason), a new one is posted from the corrected payment,
+        and a bank payment has to be reconciled again. The receipt number does not change. One that is already set off is
+        refused: its bills were paid from these figures."""
+        sub = self.get_online_payment_submission(submission_id, user)
+        # Locked until the end of the transaction: a bill being issued cannot set this money off while it is changing.
+        self.db.query(OnlinePaymentSubmission.id).filter(OnlinePaymentSubmission.id == sub.id).with_for_update().all()
+        self.db.expire(sub)
+        if not sub.is_active or sub.status == ReconciliationStatus.REJECTED:
+            raise HTTPException(409, "A rejected payment cannot be edited")
+        live = [a for a in sub.allocations if a.is_live]
+        if live:
+            bills = ", ".join(a.bill.invoice_number for a in live)
+            raise HTTPException(409, f"This payment is already adjusted against {bills}, so it cannot be edited. A wrong "
+                                     f"date can still be corrected with Change date.")
+        changes = {k: v for k, v in changes.items() if getattr(sub, k) != v}
+        if not changes:
+            return sub
+        if "payment_date" in changes:
+            check_payment_date(changes["payment_date"], society_today(self.db, sub.society_id))
+        old = {k: getattr(sub, k) for k in changes}
+        repost = bool(set(changes) - {"notes"})
+        cash_changed = ("payment_mode" in changes
+                        and (changes["payment_mode"] == PaymentMode.CASH) != (sub.payment_mode == PaymentMode.CASH))
+        if repost and not cash_changed:
+            self._require_open_deposit_ledger(sub)
+
+        with self.db.begin_nested():                           # all of it, or none of it
+            if repost:
+                status = sub.status
+                sub.status = ReconciliationStatus.REJECTED     # the same path as a rejection: cancel the voucher
+                sub.review_notes = f"Payment edited: {reason}"
+                self._post("online_payment_status_changed", sub, user)
+                sub.status = status
+            for field, value in changes.items():
+                setattr(sub, field, value)
+            if cash_changed:
+                sub.deposit_account_id = None                  # a cash ledger cannot take a bank payment, or the reverse
+                self.db.flush()
+                self.db.expire(sub, ["deposit_account"])
+            if repost:
+                # The bank statement was agreed with the cancelled entry, so it has to be agreed again.
+                sub.status = (ReconciliationStatus.RECONCILED if sub.payment_mode == PaymentMode.CASH
+                              else ReconciliationStatus.PENDING)
+                sub.reviewed_by = sub.reviewed_at = None
+                for row in self.db.query(BankStatementEntry).filter(BankStatementEntry.matched_submission_id == sub.id):
+                    row.match_status = BankStatementMatchStatus.UNMATCHED
+                    row.matched_submission_id = row.matched_entry_id = None
+                    row.matched_by = row.matched_at = None
+            self.db.flush()
+            if repost:
+                self._post("post_online_payment", sub, user)
+                self._require_posted(sub)
+                self.allocator.apply_credit(sub.flat_id, user)  # a bill already open takes it, as for a new payment
+
+        shown = lambda d: {k: (v.value if hasattr(v, "value") else None if v is None else str(v)) for k, v in d.items()}
+        self._audit(AuditAction.UPDATE, sub, "OnlinePaymentSubmission", user, request, old_values=shown(old),
+                    new_values={**shown(changes), "reason": reason, "receipt_number": sub.receipt_number})
+        self.db.commit()
+        self.db.refresh(sub)
+        return sub
+
     def _replace_payment_on_new_date(self, sub, old_date: date, new_date: date, reason: str, user: User) -> None:
         why = f"Payment date corrected from {old_date:%d %b %Y} to {new_date:%d %b %Y}: {reason}"
         settled = [(a.bill, Decimal(a.amount)) for a in sub.allocations if a.is_live]

@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/presentation/widgets/accounts_widgets.dart' show PdfMenuButton;
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/billing/data/repositories/billing_repository.dart';
 import 'package:ar_society_app/features/billing/domain/entities/billing_entities.dart';
 import 'package:ar_society_app/features/billing/presentation/providers/billing_providers.dart';
+import 'package:ar_society_app/features/billing/presentation/widgets/edit_payment_dialog.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart' show tableMoney;
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart';
@@ -125,6 +127,24 @@ class _OnlinePaymentDetailScreenState extends ConsumerState<OnlinePaymentDetailS
     }
   }
 
+  /// Correct an advance that was entered wrongly (society admin, while none of it is set off against a bill).
+  Future<void> _edit(String societyId, OnlinePaymentEntity payment) async {
+    final data = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (_) => EditPaymentDialog(payment: payment),
+    );
+    if (data == null || !mounted) return;
+    setState(() => _updating = true);
+    try {
+      await ref.read(onlinePaymentsProvider(societyId).notifier).edit(widget.paymentId, data);
+      if (mounted) AppToast.success(context, context.tr('Payment updated'));
+    } catch (e) {
+      if (mounted) showErrorToast(context, e);
+    } finally {
+      if (mounted) setState(() => _updating = false);
+    }
+  }
+
   static String _dmy(DateTime d) => '${d.day}/${d.month}/${d.year}';
 
   /// Distinct bills this payment is on or was set off against, oldest first.
@@ -184,6 +204,24 @@ class _OnlinePaymentDetailScreenState extends ConsumerState<OnlinePaymentDetailS
                       label: const Text('Change date'),
                     ),
                   ),
+                if ((ref.watch(currentUserProvider)?.isAdmin ?? false) && !payment.isRejected)
+                  payment.liveSetOffs.isEmpty
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            key: const Key('payment-edit'),
+                            onPressed: _updating ? null : () => _edit(societyId, payment),
+                            icon: const Icon(Icons.edit_rounded, size: 18),
+                            label: Text(context.tr('Edit payment')),
+                          ),
+                        )
+                      : Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            context.tr('Already adjusted against a bill, so it cannot be edited.'),
+                            style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                          ),
+                        ),
                 _row('Payment Mode', paymentModeLabel(payment.paymentMode)),
                 _row('Transaction Ref', payment.transactionRef ?? '-'),
                 _row('Bank', payment.bankName ?? '-'),

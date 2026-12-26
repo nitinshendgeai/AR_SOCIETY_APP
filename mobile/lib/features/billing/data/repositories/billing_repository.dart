@@ -100,6 +100,13 @@ class BillingRepository {
     } catch (e) { return _handle(e); }
   }
 
+  Future<BillingResult<OnlinePaymentEntity>> editPayment(String id, Map<String, dynamic> data) async {
+    try {
+      final m = await _ds.editPayment(id, data);
+      return BillingSuccess(m.toEntity());
+    } catch (e) { return _handle(e); }
+  }
+
   Future<BillingResult<Uint8List>> getScreenshotBytes(String id) async {
     try {
       return BillingSuccess(await _ds.getScreenshotBytes(id));
