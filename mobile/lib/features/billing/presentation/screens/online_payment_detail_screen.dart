@@ -303,6 +303,11 @@ class _SetOffCard extends StatelessWidget {
 
   static String _rs(double v) => tableMoney(v);
 
+  Widget _figure(String label, String value) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+        Text(value, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+      ]);
+
   @override
   Widget build(BuildContext context) {
     final live = payment.liveSetOffs;
@@ -317,6 +322,15 @@ class _SetOffCard extends StatelessWidget {
               'advance and set off against the next bill.',
               style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
           const SizedBox(height: 10),
+          if (payment.isAdvance) ...[
+            Wrap(spacing: 24, runSpacing: 8, children: [
+              _figure(context.tr('Advance received'), _rs(double.tryParse(payment.amount) ?? 0)),
+              _figure(context.trf('Adjusted in bills: {count}', {'count': payment.adjustedBillCount}),
+                  _rs(payment.appliedAmount)),
+              _figure(context.tr('Advance Balance'), _rs(payment.unappliedAmount)),
+            ]),
+            const Divider(height: 20),
+          ],
           if (live.isEmpty && payment.unappliedAmount <= 0)
             Text(payment.isRejected ? 'Rejected — not set off against any bill.' : 'Not set off against any bill.',
                 style: TextStyle(fontSize: 13, color: AppTheme.textSecondary)),

@@ -176,6 +176,10 @@ class _MaintenanceBillDetailScreenState extends ConsumerState<MaintenanceBillDet
               const SizedBox(height: 16),
               BillSection(title: 'Charges', child: BillChargesList(bill: bill)),
               const SizedBox(height: 16),
+              if (bill.advance != null) ...[
+                BillAdvanceSection(advance: bill.advance!),
+                const SizedBox(height: 16),
+              ],
               BillSection(
                 title: 'Payments',
                 child: bill.payments.isEmpty
@@ -432,6 +436,48 @@ class BillChargesList extends StatelessWidget {
   }
 }
 
+/// Each receipt the advance on this bill came from: the bills it was adjusted in, their total and what is left.
+class BillAdvanceSection extends StatelessWidget {
+  final BillAdvance advance;
+  const BillAdvanceSection({super.key, required this.advance});
+
+  Widget _line(String label, String amount, {bool bold = false}) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Text(label, style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w400))),
+          const SizedBox(width: 12),
+          Text(formatRupees(amount), style: TextStyle(fontWeight: bold ? FontWeight.w700 : FontWeight.w500)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) => BillSection(
+        title: context.tr(advance.projected ? 'Advance to be adjusted' : 'Advance adjusted'),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final (i, r) in advance.receipts.indexed) ...[
+            if (i > 0) const Divider(height: 20),
+            if (r.received == null)
+              _line(context.tr(r.reference), r.adjusted, bold: true)
+            else ...[
+              Text(
+                  context.trf('Advance {receipt}, dated {date}, received {amount}', {
+                    'receipt': r.reference,
+                    'date': r.paidOn == null ? '' : formatBillDate(r.paidOn!),
+                    'amount': formatRupees(r.received!),
+                  }),
+                  style: TextStyle(color: AppTheme.textSecondary)),
+              const SizedBox(height: 4),
+              for (final b in r.bills)
+                _line('${b.invoiceNumber} · ${b.month}${b.thisBill ? ' (${context.tr('this bill')})' : ''}', b.amount),
+              _line(context.trf('Total bills: {count}', {'count': r.bills.length}),
+                  r.bills.fold<double>(0, (sum, b) => sum + amountOf(b.amount)).toStringAsFixed(2), bold: true),
+              _line(context.tr('Advance Balance'), r.balance ?? '0', bold: true),
+            ],
+          ],
+        ]),
+      );
+}
+
 /// The bill exactly as the Maintenance Billing screen shows it (summary
 /// card, Charges, Payments), read-only, for embedding in other screens.
 class BillFormatView extends ConsumerWidget {
@@ -450,6 +496,10 @@ class BillFormatView extends ConsumerWidget {
         const SizedBox(height: 16),
         BillSection(title: 'Charges', child: BillChargesList(bill: bill)),
         const SizedBox(height: 16),
+        if (bill.advance != null) ...[
+          BillAdvanceSection(advance: bill.advance!),
+          const SizedBox(height: 16),
+        ],
         BillSection(
           title: 'Payments',
           child: bill.payments.isEmpty

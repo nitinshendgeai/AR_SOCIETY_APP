@@ -225,23 +225,46 @@ def arrears_rows(label: str, arrears: Decimal, advance) -> List[tuple]:
     return [(label, arrears), ("Less: Advance adjusted", -taken)]
 
 
+ADVANCE_BILLS_SHOWN = 12     # a long-running advance totals its earlier bills on one line, to keep the bill short
+
+
 def advance_table(advance, width) -> Table:
-    """Which receipts the advance on this bill came from, and what is left of each."""
+    """Each receipt the advance on this bill came from: the bills it has been adjusted in, their total and what is
+    left."""
     title = ("Advance to be adjusted when this bill is issued" if advance.projected
              else "Advance adjusted in this bill")
-    money = lambda v: "" if v is None else _inr(v)
-    rows = [[_p(title, "cell_cb")] + [""] * 4,
-            [_p("Receipt No.", "rc_b"), _p("Date", "rc_b"), _p("Received", "rc_b"),
-             _p("Adjusted", "rc_b"), _p("Advance Balance", "rc_b")]]
-    rows += [[_p(escape(r.reference), "rc"), _p(r.paid_on.strftime("%d-%b-%y") if r.paid_on else "", "rc"),
-              _p(money(r.received), "rc_r"), _p(money(r.adjusted), "rc_r"), _p(money(r.balance), "rc_r")]
-             for r in advance.rows]
-    t = Table(rows, colWidths=[width * 0.28, width * 0.15, width * 0.19, width * 0.19, width * 0.19])
+    rows, spans, bold = [[_p(title, "cell_cb"), "", ""]], [0], []
+
+    def full(text, style="rc_b"):
+        spans.append(len(rows))
+        rows.append([_p(text, style), "", ""])
+
+    def total(text, amount):
+        bold.append(len(rows))
+        rows.append([_p(text, "rc_b"), "", _p(_inr(amount), "rc_r")])
+
+    for r in advance.rows:
+        if r.received is None:                       # money paid to the developer: no receipt of the society's
+            total(r.reference, r.adjusted)
+            continue
+        full(f"Advance {escape(r.reference)}, dated {r.paid_on.strftime('%d-%b-%y')}, received Rs. {_inr(r.received)}")
+        rows.append([_p("Bill No.", "rc_b"), _p("Bill Month", "rc_b"), _p("Adjusted", "rc_b")])
+        earlier, shown = r.bills[:-ADVANCE_BILLS_SHOWN], r.bills[-ADVANCE_BILLS_SHOWN:]
+        if earlier:
+            rows.append([_p(f"Earlier {len(earlier)} bills", "rc"), "",
+                         _p(_inr(sum((b.amount for b in earlier), ZERO)), "rc_r")])
+        rows += [[_p(escape(b.invoice_number) + (" (this bill)" if b.this_bill else ""), "rc"),
+                  _p(b.month, "rc"), _p(_inr(b.amount), "rc_r")] for b in shown]
+        total(f"Total: {len(r.bills)} {'bill' if len(r.bills) == 1 else 'bills'}",
+              sum((b.amount for b in r.bills), ZERO))
+        total("Advance Balance", r.balance)
+    t = Table(rows, colWidths=[width * 0.5, width * 0.28, width * 0.22], repeatRows=1)
     t.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 0.8, RULE), ("INNERGRID", (0, 1), (-1, -1), 0.6, RULE),
-        ("LINEBELOW", (0, 0), (-1, 0), 0.6, RULE), ("SPAN", (0, 0), (-1, 0)), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LINEBELOW", (0, 0), (-1, 0), 0.6, RULE), *[("SPAN", (0, i), (-1, i)) for i in spans],
+        *[("BACKGROUND", (0, i), (-1, i), BAND) for i in bold], ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3),
-        ("TOPPADDING", (0, 0), (-1, -1), 1.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
+        ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
     ]))
     return t
 

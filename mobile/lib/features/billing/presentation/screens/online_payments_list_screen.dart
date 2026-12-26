@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -117,9 +118,26 @@ class _OnlinePaymentsListScreenState extends ConsumerState<OnlinePaymentsListScr
             AppDataColumn.text('Date', (p) => tableDate(p.paymentDate),
                 flex: 2, sortKey: (p) => p.paymentDate.millisecondsSinceEpoch),
             AppDataColumn.text('Flat', (p) => '${p.wingName ?? ''} ${p.flatNumber ?? ''}'.trim().ifEmpty('—')),
-            AppDataColumn.text('For',
-                (p) => p.appliedLabel,
-                flex: 2),
+            AppDataColumn(
+              label: 'For',
+              flex: 3,
+              sortKey: (p) => p.appliedLabel.toLowerCase(),
+              cell: (p) => Builder(builder: (context) {
+                final line = p.isAdvance ? _advanceLine(context, p) : null;
+                return Tooltip(
+                  message: line == null ? p.appliedLabel : '${p.appliedLabel}\n$line',
+                  waitDuration: const Duration(milliseconds: 500),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(p.appliedLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    if (line != null)
+                      Text(line,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary)),
+                  ]),
+                );
+              }),
+            ),
             AppDataColumn.text('Mode', (p) => paymentModeLabel(p.paymentMode)),
             AppDataColumn.text('Reference', (p) => p.transactionRef ?? '—', flex: 2),
             AppDataColumn.text('Amount', (p) => tableMoney(p.amount),
@@ -354,6 +372,16 @@ class _FilterChip extends StatelessWidget {
   }
 }
 
+/// "Adjusted in 3 bills: Rs … · Balance Rs …", under an advance.
+String _advanceLine(BuildContext context, OnlinePaymentEntity p) => context.trf(
+      'Bills adjusted: {count} · {amount} · Balance {balance}',
+      {
+        'count': p.adjustedBillCount,
+        'amount': tableMoney(p.appliedAmount),
+        'balance': tableMoney(p.unappliedAmount),
+      },
+    );
+
 class _PaymentCard extends StatelessWidget {
   final OnlinePaymentEntity payment;
   final VoidCallback onTap;
@@ -377,7 +405,8 @@ class _PaymentCard extends StatelessWidget {
             '${payment.receiptNumber} · '
             '${payment.appliedLabel} · '
             '${paymentModeLabel(payment.paymentMode)} · '
-            '${payment.paymentDate.day}/${payment.paymentDate.month}/${payment.paymentDate.year}'),
+            '${payment.paymentDate.day}/${payment.paymentDate.month}/${payment.paymentDate.year}'
+            '${payment.isAdvance ? '\n${_advanceLine(context, payment)}' : ''}'),
         trailing: Chip(
           label: Text(reconciliationStatusLabel(payment.status),
               style: TextStyle(fontSize: 11, color: _statusColor)),

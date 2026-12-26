@@ -28,7 +28,9 @@ class _FakeRepo extends BillingRepository {
   @override
   Future<BillingResult<List<OnlinePaymentEntity>>> listOnlinePayments(String societyId,
           {String? status, String? wingId, String? flatId}) async =>
-      BillingSuccess([_payment(date)]);
+      BillingSuccess([given ?? _payment(date)]);
+
+  OnlinePaymentEntity? given;
 
   final edits = <Map<String, dynamic>>[];
   List<PaymentSetOff> setOffs = const [];
@@ -48,16 +50,16 @@ class _FakeRepo extends BillingRepository {
   }
 }
 
-Future<_FakeRepo> _open(WidgetTester t, String role) async {
+Future<_FakeRepo> _open(WidgetTester t, String role, {_FakeRepo? repo}) async {
   t.view.physicalSize = const Size(900, 3000);
   t.view.devicePixelRatio = 1.0;
   addTearDown(t.view.resetPhysicalSize);
   addTearDown(t.view.resetDevicePixelRatio);
-  final repo = _FakeRepo();
+  final fake = repo ?? _FakeRepo();
   await t.pumpWidget(ProviderScope(
     overrides: [
       currentUserProvider.overrideWithValue(_user(role)),
-      billingRepositoryProvider.overrideWithValue(repo),
+      billingRepositoryProvider.overrideWithValue(fake),
     ],
     child: MaterialApp.router(
       theme: AppTheme.lightTheme,
@@ -67,7 +69,7 @@ Future<_FakeRepo> _open(WidgetTester t, String role) async {
     ),
   ));
   await t.pumpAndSettle();
-  return repo;
+  return fake;
 }
 
 void main() {
@@ -118,5 +120,23 @@ void main() {
   testWidgets('only the society admin is offered the edit', (t) async {
     await _open(t, 'Chairman');
     expect(find.byKey(const Key('payment-edit')), findsNothing);
+  });
+
+  testWidgets('an advance shows how many bills it was adjusted in, the amount and the balance', (t) async {
+    final repo = _FakeRepo()
+      ..given = OnlinePaymentEntity(
+        id: 'p1', societyId: 's1', flatId: 'f1', receiptNumber: 'R1', amount: '10000.00',
+        paymentDate: DateTime(2026, 10, 5), paymentMode: 'neft', status: 'reconciled',
+        appliedAmount: 7500, unappliedAmount: 2500,
+        setOffs: const [
+          PaymentSetOff(billId: 'b1', invoiceNumber: 'INV-1', amount: 2500),
+          PaymentSetOff(billId: 'b2', invoiceNumber: 'INV-2', amount: 2500),
+          PaymentSetOff(billId: 'b3', invoiceNumber: 'INV-3', amount: 2500),
+        ],
+      );
+    await _open(t, 'Society Admin', repo: repo);
+    expect(find.text('Advance received'), findsOneWidget);
+    expect(find.text('Adjusted in bills: 3'), findsOneWidget);
+    expect(find.text('Advance Balance'), findsOneWidget);
   });
 }
