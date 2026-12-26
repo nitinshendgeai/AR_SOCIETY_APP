@@ -96,6 +96,10 @@ class OnlinePaymentEntity {
   List<PaymentSetOff> get liveSetOffs => setOffs.where((a) => a.isLive).toList();
   bool get isOnBill => liveSetOffs.isNotEmpty || billId != null;
 
+  /// Money received on account: not recorded against one bill, and still counting.
+  bool get isAdvance => billId == null && !isRejected && (liveSetOffs.isNotEmpty || unappliedAmount > 0);
+  int get adjustedBillCount => liveSetOffs.map((a) => a.billId).toSet().length;
+
   /// "Bill INV-…" / "3 bills (INV-… +2)" / "Advance" / the purpose — what the payment went against.
   String get appliedLabel {
     final bills = liveSetOffs.map((a) => a.invoiceNumber ?? '').where((n) => n.isNotEmpty).toList();

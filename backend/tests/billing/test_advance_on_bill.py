@@ -72,3 +72,37 @@ def test_every_layout_prints_the_adjustment(client, db, layout):
     bill = db.get(MaintenanceBill, bill.id)
     pdf = generate_maintenance_bill_pdf(bill, settings, compress=False, **service._bill_print_context(bill))
     assert b"Advance adjusted in this bill" in pdf and b"-2,500.00" in pdf
+
+
+def test_each_receipt_lists_the_bills_it_was_adjusted_in(client, db):
+    society, h, cycle_id, bill, _o = _setup(client, db, "ab4")
+    assert client.post(f"{B}/cycles/{cycle_id}/issue-all", headers=h).status_code == 200
+    second = _cycle(client, h, society.id, name="Nov 2026").json()["id"]
+    assert client.post(f"{B}/cycles/{second}/generate-bills", headers=h).status_code == 200
+    db.expire_all()
+    later = db.query(MaintenanceBill).filter_by(flat_id=bill.flat_id, cycle_id=UUID(second)).one()
+
+    for issued in (False, True):
+        if issued:
+            assert client.post(f"{B}/cycles/{second}/issue-all", headers=h).status_code == 200
+        receipt = client.get(f"{B}/bills/{later.id}", headers=h).json()["advance"]["receipts"][0]
+        assert [(b["this_bill"], Decimal(b["amount"])) for b in receipt["bills"]] == [
+            (False, Decimal("2500")), (True, Decimal("2500"))]
+        assert Decimal(receipt["balance"]) == Decimal("1000")
+    # the earlier bill does not show what was adjusted after it
+    receipt = client.get(f"{B}/bills/{bill.id}", headers=h).json()["advance"]["receipts"][0]
+    assert len(receipt["bills"]) == 1 and Decimal(receipt["balance"]) == Decimal("3500")
+
+
+def test_a_long_running_advance_totals_its_earlier_bills():
+    from datetime import date
+    from io import BytesIO
+    from reportlab.platypus import SimpleDocTemplate
+    from app.modules.billing.services.advance_on_bill import Advance, AdvanceRow, BillUse
+    from app.modules.billing.services.bill_pdf import advance_table
+    uses = tuple(BillUse(f"INV-{i:02d}", "Jan 2026", Decimal("100.00"), i == 14) for i in range(1, 15))
+    row = AdvanceRow("R1", date(2026, 1, 1), Decimal("2000.00"), Decimal("100.00"), Decimal("600.00"), uses)
+    buf = BytesIO()
+    SimpleDocTemplate(buf, pageCompression=0).build([advance_table(Advance(Decimal("100.00"), False, [row]), 500)])
+    pdf = buf.getvalue()
+    assert b"Earlier 2 bills" in pdf and b"Total: 14 bills" in pdf and b"INV-02" not in pdf

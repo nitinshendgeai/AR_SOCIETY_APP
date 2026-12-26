@@ -1146,6 +1146,19 @@ def _bill_detail_out(b, db: Session) -> dict:
     # The bill as its printed table gives it (heads largest first, totals), for the bill screen
     ctx = BillingService(db)._bill_print_context(b, with_receipts=False)
     out["summary"] = bill_summary(b, ctx["element_codes"], ctx["accumulated_interest"], ctx["advance"])
+    advance = ctx["advance"]
+    out["advance"] = None if advance is None else {
+        "projected": advance.projected,
+        "receipts": [{
+            "reference": r.reference,
+            "paid_on": r.paid_on.isoformat() if r.paid_on else None,
+            "received": str(r.received) if r.received is not None else None,
+            "adjusted": str(r.adjusted),
+            "balance": str(r.balance) if r.balance is not None else None,
+            "bills": [{"invoice_number": b.invoice_number, "month": b.month, "amount": str(b.amount),
+                       "this_bill": b.this_bill} for b in r.bills],
+        } for r in advance.rows],
+    }
     return out
 
 def _ensure_can_view_flat(db: Session, user: User, flat_id) -> None:

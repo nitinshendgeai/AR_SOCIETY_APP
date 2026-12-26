@@ -555,3 +555,12 @@ and 6 was added (an addition, not an assertion change).
   cards. Shown once the cycle has bills.
 - **Why:** the owner asked for the bills as a sheet (cycle, flat, resident, total, paid, outstanding).
 - **Approver:** project owner ("Approve the button").
+
+## Advance adjustment shown bill by bill (2026-12-26)
+
+- **What:** the bill (print and screen) lists, per receipt, the bills the advance was adjusted in, their total and the
+  balance; the payment screen shows received, number of bills, amount and balance; the payments list shows the count,
+  amount and balance under each advance.
+- **Why:** the owner asked to see how many bills an advance was adjusted in and how much.
+- **Details:** a bill shows history up to itself only; the print totals all but the latest 12 bills on one line.
+- **Approver:** project owner ("Build all three").

@@ -201,6 +201,6 @@ receipt number stays. A payment already set off is refused (409); its date is co
 
 `services/advance_on_bill.py`. An advance (money paid on account before the bill) is still set off when the bill is
 issued; the printed bill and the bill screen now take it off the payable amount. It shows in "Arrears/Advances" as a
-minus figure, or on its own "Less: Advance adjusted" line when there are arrears too, with a table of the receipts used
-and what is left of each. A bill not yet issued shows what issuing it will set off. A payment made against the bill, or
+minus figure, or on its own "Less: Advance adjusted" line when there are arrears too, with a table per receipt of the
+bills it was adjusted in up to this one, their total and the balance. A bill not yet issued shows what issuing it will set off. A payment made against the bill, or
 received after it, is not an advance.

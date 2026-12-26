@@ -1064,6 +1064,52 @@ class BillSummary {
       );
 }
 
+/// A receipt whose advance this bill uses, and every bill it was adjusted in up to this one.
+class BillAdvanceReceipt {
+  final String reference;
+  final DateTime? paidOn;
+  final String? received;
+  final String adjusted;
+  final String? balance;
+  final List<({String invoiceNumber, String month, String amount, bool thisBill})> bills;
+
+  const BillAdvanceReceipt(
+      {required this.reference, this.paidOn, this.received, required this.adjusted, this.balance, this.bills = const []});
+
+  factory BillAdvanceReceipt.fromJson(Map<String, dynamic> j) => BillAdvanceReceipt(
+        reference: j['reference'] as String,
+        paidOn: j['paid_on'] == null ? null : DateTime.parse(j['paid_on'] as String),
+        received: j['received']?.toString(),
+        adjusted: _str(j['adjusted']),
+        balance: j['balance']?.toString(),
+        bills: [
+          for (final e in (j['bills'] as List? ?? const []))
+            (
+              invoiceNumber: (e as Map)['invoice_number'] as String,
+              month: e['month'] as String,
+              amount: _str(e['amount']),
+              thisBill: e['this_bill'] == true,
+            )
+        ],
+      );
+}
+
+class BillAdvance {
+  /// The bill is not issued yet: this is what issuing it will adjust.
+  final bool projected;
+  final List<BillAdvanceReceipt> receipts;
+
+  const BillAdvance({required this.projected, required this.receipts});
+
+  factory BillAdvance.fromJson(Map<String, dynamic> j) => BillAdvance(
+        projected: j['projected'] == true,
+        receipts: [
+          for (final e in (j['receipts'] as List? ?? const []))
+            BillAdvanceReceipt.fromJson(e as Map<String, dynamic>)
+        ],
+      );
+}
+
 class BillPayment {
   final String receiptNumber;
   final DateTime paymentDate;
@@ -1111,6 +1157,7 @@ class MaintenanceBill {
   final List<BillPayment> payments;
   /// The printed bill's table; null from an older server, when the screen lists the charges instead.
   final BillSummary? summary;
+  final BillAdvance? advance;
 
   const MaintenanceBill({
     required this.id,
@@ -1138,6 +1185,7 @@ class MaintenanceBill {
     this.lineItems = const [],
     this.payments = const [],
     this.summary,
+    this.advance,
   });
 
   String get flatLabel => [wingName, flatNumber].whereType<String>().join(' / ');
@@ -1186,6 +1234,9 @@ class MaintenanceBill {
         ],
         summary: j['summary'] is Map<String, dynamic>
             ? BillSummary.fromJson(j['summary'] as Map<String, dynamic>)
+            : null,
+        advance: j['advance'] is Map<String, dynamic>
+            ? BillAdvance.fromJson(j['advance'] as Map<String, dynamic>)
             : null,
       );
 }
