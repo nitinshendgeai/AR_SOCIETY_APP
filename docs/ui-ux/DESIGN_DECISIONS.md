@@ -541,3 +541,10 @@ and 6 was added (an addition, not an assertion change).
 - **Why:** some advances were entered or imported with wrong details. An adjusted one has already paid bills, so only
   the existing "Change date" applies to it.
 - **Approved by:** the user's request of 2026-12-26.
+
+## DD-045: Named PDF actions on a maintenance bill
+- **What:** "View / Print", "Download" and "WhatsApp / Share" as labelled buttons under the bill summary, replacing the
+  two header icons. Receipts on the bill gained "View / Print".
+- **Why:** icon-only actions were being missed. Sharing uses the device's share sheet, so the person picks WhatsApp;
+  where a browser cannot share files the PDF is downloaded instead. Printing is from the PDF viewer (no new package).
+- **Approved by:** the user's request of 2026-12-26.
