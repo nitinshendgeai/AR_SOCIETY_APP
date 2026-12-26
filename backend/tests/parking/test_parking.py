@@ -238,3 +238,86 @@ def test_a_vehicle_allotment_takes_the_flat_from_the_vehicle(client, db):
         "start_date": str(date.today())})
     assert r.status_code == 201, r.text
     assert r.json()["flat_id"] == str(flat.id)
+
+
+def _edit_rig(client, db, tag):
+    """Two flats, two slots, a car on the first flat, and that car allotted to the first slot."""
+    from datetime import date
+    from tests.conftest import make_wing, make_flat
+    admin = make_user(db, f"adm-{tag}@park.com", role="Society Admin")
+    society = make_society(db, f"Parking Edit {tag}")
+    wing = make_wing(db, society.id, "A")
+    flats = [make_flat(db, wing.id, n) for n in ("101", "102")]
+    db.commit()
+    h = admin["headers"]
+    zone = _create_zone(client, h, society.id, "Tower").json()["id"]
+    slots = [_create_slot(client, h, society.id, zone, n).json()["id"] for n in ("T-1", "T-2")]
+    car = client.post("/api/v1/vehicles/", json={"society_id": str(society.id), "flat_id": str(flats[0].id),
+                                                 "vehicle_number": "MH12ED0001"}, headers=h).json()["id"]
+    r = client.post("/api/v1/parking/allocations", json={
+        "society_id": str(society.id), "slot_id": slots[0], "flat_id": str(flats[0].id), "vehicle_id": car,
+        "allocation_type": "resident", "start_date": str(date.today())}, headers=h)
+    assert r.status_code == 201, r.text
+    return society, h, flats, slots, car, r.json()["id"]
+
+
+def _slot_status(client, h, slot_id):
+    return client.get(f"/api/v1/parking/slots/{slot_id}", headers=h).json()["status"]
+
+
+def _vehicle_slot(db, vehicle_id):
+    from uuid import UUID
+    from app.models.vehicle import Vehicle
+    db.expire_all()
+    return db.query(Vehicle).filter(Vehicle.id == UUID(vehicle_id)).one().parking_slot
+
+
+def test_editing_an_allocation_moves_the_slot_flat_vehicle_and_charge(client, db):
+    society, h, flats, slots, car, aid = _edit_rig(client, db, "ed1")
+    url = f"/api/v1/parking/allocations/{aid}"
+    r = client.patch(url, json={"slot_id": slots[1]}, headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["slot_number"] == "T-2" and r.json()["vehicle_number"] == "MH12ED0001"
+    assert (_slot_status(client, h, slots[0]), _slot_status(client, h, slots[1])) == ("available", "occupied")
+    assert _vehicle_slot(db, car) == "T-2"
+
+    r = client.patch(url, json={"flat_id": str(flats[1].id), "vehicle_id": None, "monthly_charge": 250}, headers=h)
+    assert r.status_code == 200, r.text
+    assert (r.json()["flat_number"], r.json()["vehicle_number"], r.json()["monthly_charge"]) == ("102", None, 250)
+    assert _vehicle_slot(db, car) is None
+
+
+def test_editing_an_allocation_follows_the_allotting_rules(client, db):
+    society, h, flats, slots, car, aid = _edit_rig(client, db, "ed2")
+    url = f"/api/v1/parking/allocations/{aid}"
+    # the car belongs to flat 101
+    assert client.patch(url, json={"flat_id": str(flats[1].id)}, headers=h).status_code == 422
+    other = client.post("/api/v1/parking/allocations", json={
+        "society_id": str(society.id), "slot_id": slots[1], "flat_id": str(flats[1].id),
+        "allocation_type": "resident", "start_date": "2026-01-01"}, headers=h)
+    assert other.status_code == 201, other.text
+    r = client.patch(url, json={"slot_id": slots[1]}, headers=h)
+    assert r.status_code == 409 and "not available" in r.json()["detail"]
+    assert client.patch(url, json={"flat_id": None, "vehicle_id": None}, headers=h).status_code == 422
+    assert _vehicle_slot(db, car) == "T-1" and _slot_status(client, h, slots[0]) == "occupied"
+
+    resident = make_user(db, "res-ed2@park.com", role="Resident")
+    assert client.patch(url, json={"monthly_charge": 1}, headers=resident["headers"]).status_code == 403
+    client.post(f"{url}/release", headers=h)
+    assert client.patch(url, json={"monthly_charge": 1}, headers=h).status_code == 409
+
+
+def test_the_active_only_list_is_not_cut_off_at_a_page(client, db):
+    from datetime import date
+    society, h, flats, slots, car, aid = _edit_rig(client, db, "ed3")
+    zone = _create_zone(client, h, society.id, "Open").json()["id"]
+    for i in range(55):
+        slot = _create_slot(client, h, society.id, zone, f"O-{i}").json()["id"]
+        assert client.post("/api/v1/parking/allocations", json={
+            "society_id": str(society.id), "slot_id": slot, "flat_id": str(flats[1].id),
+            "allocation_type": "resident", "start_date": str(date.today())}, headers=h).status_code == 201
+    client.post(f"/api/v1/parking/allocations/{aid}/release", headers=h)
+    url = f"/api/v1/parking/allocations/society/{society.id}"
+    assert len(client.get(url, headers=h).json()) == 50
+    everything = client.get(url, params={"active_only": "true"}, headers=h).json()
+    assert len(everything) == 55 and {a["status"] for a in everything} == {"active"}
