@@ -2160,12 +2160,16 @@ class MaintenanceBillingApi {
   }
 
   /// Every bill of a cycle in one PDF, flat by flat (cancelled bills left out).
+  /// Every bill of a cycle is drawn by the server while the request waits, which for a whole society takes longer than
+  /// the app's usual time limit.
+  static const _allBillsTimeout = Duration(minutes: 5);
+
   /// [withReceipts] false leaves out the each flat's last receipt.
   Future<Uint8List> cycleBillsPdf(String cycleId, {bool withReceipts = true}) async {
     final r = await _dio.get<List<int>>(
       '/billing/cycles/$cycleId/bills.pdf',
       queryParameters: {if (!withReceipts) 'with_receipts': false},
-      options: Options(responseType: ResponseType.bytes),
+      options: Options(responseType: ResponseType.bytes, receiveTimeout: _allBillsTimeout),
     );
     return Uint8List.fromList(r.data!);
   }
@@ -2175,7 +2179,7 @@ class MaintenanceBillingApi {
     final r = await _dio.get<List<int>>(
       '/billing/cycles/$cycleId/bills.zip',
       queryParameters: {if (!withReceipts) 'with_receipts': false},
-      options: Options(responseType: ResponseType.bytes),
+      options: Options(responseType: ResponseType.bytes, receiveTimeout: _allBillsTimeout),
     );
     return Uint8List.fromList(r.data!);
   }
