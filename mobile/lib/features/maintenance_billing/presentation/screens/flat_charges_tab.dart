@@ -9,6 +9,7 @@ import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/providers/maintenance_billing_providers.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/interest_waivers_section.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/screens/maintenance_bill_detail_screen.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/billing_sheet_frame.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/credit_ledger_field.dart';
 import 'package:ar_society_app/features/society_structure/data/models/structure_models.dart';
@@ -33,9 +34,58 @@ void showBulkFlatChargeSheet(BuildContext context, String societyId) => showAppS
 /// next maintenance bill (a recurring one on every bill until it ends), and
 /// the flat's members are told when one is added. One that is still waiting
 /// can be cancelled; one already on a bill goes when that bill is cancelled.
-class FlatChargesTab extends ConsumerWidget {
+class FlatChargesTab extends ConsumerStatefulWidget {
   final String societyId;
   const FlatChargesTab({super.key, required this.societyId});
+
+  @override
+  ConsumerState<FlatChargesTab> createState() => _FlatChargesTabState();
+}
+
+class _FlatChargesTabState extends ConsumerState<FlatChargesTab> {
+  bool _showCancelled = false;
+  String get societyId => widget.societyId;
+
+  void _view(FlatCharge c) => showAppSheet(
+        context: context,
+        builder: (sheet) => _FlatChargeView(
+          charge: c,
+          actions: _actions(c, before: () => Navigator.pop(sheet), inView: true),
+        ),
+      );
+
+  void _edit(FlatCharge c) => showAppSheet(
+        context: context,
+        builder: (_) => _FlatChargeSheet(societyId: societyId, existing: c),
+      );
+
+  Future<void> _openBill(FlatCharge c) async {
+    await Navigator.push(context, MaterialPageRoute(
+      builder: (_) => MaintenanceBillDetailScreen(billId: c.billId!, societyId: societyId, canManage: true),
+    ));
+    if (mounted) ref.invalidate(flatChargesProvider(societyId)); // the bill may have been cancelled there
+  }
+
+  /// The buttons of a charge, on its card and in its details ([before] closes the details first).
+  List<Widget> _actions(FlatCharge c, {VoidCallback? before, bool inView = false}) {
+    Widget button(String key, IconData icon, String label, VoidCallback onPressed, {Color? color}) => TextButton.icon(
+          key: ValueKey('$key-${c.id}'),
+          onPressed: () {
+            before?.call();
+            onPressed();
+          },
+          style: TextButton.styleFrom(foregroundColor: color),
+          icon: Icon(icon, size: 18),
+          label: Text(context.tr(label)),
+        );
+    return [
+      if (!inView) button('view', Icons.visibility_outlined, 'View', () => _view(c)),
+      if (c.canEdit) button('edit', Icons.edit_outlined, 'Edit', () => _edit(c)),
+      if (c.billId != null && c.status == 'billed')
+        button('open-bill', Icons.receipt_long_outlined, 'Open bill', () => _openBill(c)),
+      if (c.canCancel) button('cancel', Icons.close_rounded, 'Cancel', () => _cancel(context, ref, c), color: AppTheme.error),
+    ];
+  }
 
   Future<void> _cancel(BuildContext context, WidgetRef ref, FlatCharge c) async {
     final reason = TextEditingController();
@@ -122,7 +172,7 @@ class FlatChargesTab extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final async = ref.watch(flatChargesProvider(societyId));
     return RefreshIndicator(
       onRefresh: () async {
@@ -138,7 +188,8 @@ class FlatChargesTab extends ConsumerWidget {
           ),
         ]),
         data: (all) {
-          final charges = all.where((c) => c.status != 'cancelled').toList();
+          final cancelled = all.where((c) => c.status == 'cancelled').length;
+          final charges = all.where((c) => _showCancelled || c.status != 'cancelled').toList();
           return ResponsiveBody(
             maxWidth: 800,
             child: ListView(
@@ -160,6 +211,16 @@ class FlatChargesTab extends ConsumerWidget {
                     label: const Text('Add to many flats'),
                   ),
                 ),
+                if (cancelled > 0)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilterChip(
+                      key: const ValueKey('show-cancelled-charges'),
+                      label: Text(context.trf('Show cancelled ({count})', {'count': '$cancelled'})),
+                      selected: _showCancelled,
+                      onSelected: (v) => setState(() => _showCancelled = v),
+                    ),
+                  ),
                 const SizedBox(height: 12),
                 if (charges.isEmpty)
                   const Padding(
@@ -169,7 +230,10 @@ class FlatChargesTab extends ConsumerWidget {
                 for (final c in charges)
                   Card(
                     margin: const EdgeInsets.only(bottom: 8),
+                    clipBehavior: Clip.antiAlias,
                     child: ListTile(
+                      key: ValueKey('charge-${c.id}'),
+                      onTap: () => _view(c),
                       leading: Icon(c.isFine ? Icons.gavel_rounded : Icons.add_card_rounded,
                           color: c.isFine ? AppTheme.error : AppTheme.primary),
                       title: Text('${c.title} · ${formatRupees(c.amount)}',
@@ -181,7 +245,11 @@ class FlatChargesTab extends ConsumerWidget {
                         if (c.reason != null && c.reason!.isNotEmpty)
                           Text(c.reason!, maxLines: 2, overflow: TextOverflow.ellipsis),
                         const SizedBox(height: 4),
-                        StatusPill(c.statusLabel, c.status == 'billed' ? AppTheme.success : AppTheme.warning),
+                        StatusPill(c.statusLabel, switch (c.status) {
+                          'billed' => AppTheme.success,
+                          'cancelled' => AppTheme.error,
+                          _ => AppTheme.warning,
+                        }),
                         if (c.needsLedger) ...[
                           const SizedBox(height: 6),
                           Text(context.tr('Say whether this is a fund or income before billing'),
@@ -193,15 +261,10 @@ class FlatChargesTab extends ConsumerWidget {
                             label: Text(context.tr('Choose ledger')),
                           ),
                         ],
+                        const SizedBox(height: 4),
+                        Wrap(spacing: 4, children: _actions(c)),
                       ]),
                       isThreeLine: true,
-                      trailing: c.canCancel
-                          ? IconButton(
-                              tooltip: 'Cancel',
-                              icon: const Icon(Icons.close_rounded),
-                              onPressed: () => _cancel(context, ref, c),
-                            )
-                          : null,
                     ),
                   ),
                 InterestWaiversSection(societyId: societyId),
@@ -216,7 +279,9 @@ class FlatChargesTab extends ConsumerWidget {
 
 class _FlatChargeSheet extends ConsumerStatefulWidget {
   final String societyId;
-  const _FlatChargeSheet({required this.societyId});
+  /// Set to edit this charge: its flat and kind are shown, not changed.
+  final FlatCharge? existing;
+  const _FlatChargeSheet({required this.societyId, this.existing});
 
   @override
   ConsumerState<_FlatChargeSheet> createState() => _FlatChargeSheetState();
@@ -235,6 +300,22 @@ class _FlatChargeSheetState extends ConsumerState<_FlatChargeSheet> {
   DateTime _from = DateTime.now();
   DateTime? _to;
   bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.existing;
+    if (c == null) return;
+    _title.text = c.title;
+    _amount.text = c.amount;
+    _reason.text = c.reason ?? '';
+    _kind = c.kind;
+    _gst = c.gstApplicable;
+    _recurring = c.recurring;
+    _ledger = c.creditLedgerId;
+    _from = c.effectiveDate;
+    _to = c.endDate;
+  }
 
   @override
   void dispose() {
@@ -258,6 +339,26 @@ class _FlatChargeSheetState extends ConsumerState<_FlatChargeSheet> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
+      final existing = widget.existing;
+      if (existing != null) {
+        await ref.read(maintenanceBillingApiProvider).updateFlatCharge(
+              existing.id,
+              title: _title.text.trim(),
+              reason: _reason.text.trim(),
+              amount: (double.parse(_amount.text.trim())).toStringAsFixed(2),
+              gstApplicable: _kind == 'extra' && _gst,
+              effectiveDate: _from,
+              recurring: _recurring,
+              endDate: _to,
+              creditLedgerId: _kind == 'extra' ? _ledger : null,
+            );
+        ref.invalidate(flatChargesProvider(widget.societyId));
+        if (mounted) {
+          AppToast.success(context, context.tr('Saved'));
+          Navigator.pop(context);
+        }
+        return;
+      }
       await ref.read(maintenanceBillingApiProvider).createFlatCharge(
             societyId: widget.societyId,
             flatId: _flat!.id,
@@ -287,20 +388,29 @@ class _FlatChargeSheetState extends ConsumerState<_FlatChargeSheet> {
   Widget build(BuildContext context) {
     final flats = ref.watch(flatsBySocietyProvider);
     return BillingSheetFrame(
-      title: 'Add Fine / Extra Charge',
+      title: widget.existing == null
+          ? 'Add Fine / Extra Charge'
+          : context.tr(_kind == 'fine' ? 'Edit fine' : 'Edit charge'),
       child: Form(
         key: _formKey,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'fine', label: Text('Fine'), icon: Icon(Icons.gavel_rounded)),
-              ButtonSegment(value: 'extra', label: Text('Extra charge'), icon: Icon(Icons.add_card_rounded)),
-            ],
-            selected: {_kind},
-            onSelectionChanged: (s) => setState(() => _kind = s.first),
-          ),
-          const SizedBox(height: 14),
-          flats.when(
+          if (widget.existing == null) ...[
+            SegmentedButton<String>(
+              segments: const [
+                ButtonSegment(value: 'fine', label: Text('Fine'), icon: Icon(Icons.gavel_rounded)),
+                ButtonSegment(value: 'extra', label: Text('Extra charge'), icon: Icon(Icons.add_card_rounded)),
+              ],
+              selected: {_kind},
+              onSelectionChanged: (s) => setState(() => _kind = s.first),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (widget.existing != null)
+            FormFieldBox(label: 'Flat', child: InputDecorator(
+              decoration: const InputDecoration(),
+              child: Text(widget.existing!.flatLabel),
+            ))
+          else flats.when(
             loading: () => const LinearProgressIndicator(),
             error: (e, _) => Text(friendlyErrorMessage(e), style: TextStyle(color: AppTheme.error)),
             data: (list) => FormFieldBox(label: 'Flat', required: true, child: DropdownButtonFormField<FlatModel>(
@@ -395,7 +505,9 @@ class _FlatChargeSheetState extends ConsumerState<_FlatChargeSheet> {
             onPressed: _saving ? null : _save,
             child: _saving
                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : Text(_kind == 'fine' ? 'Add Fine' : 'Add Charge'),
+                : Text(widget.existing != null
+                    ? context.tr('Save changes')
+                    : _kind == 'fine' ? 'Add Fine' : 'Add Charge'),
           ),
         ]),
       ),
@@ -690,6 +802,47 @@ class _FlatMultiPickerState extends State<_FlatMultiPicker> {
             subtitle: f.occupancyStatus == 'tenant_occupied' ? const Text('Rented') : null,
             onChanged: (v) => setState(() => v == true ? _ticked.add(f.id) : _ticked.remove(f.id)),
           ),
+      ]),
+    );
+  }
+}
+
+/// Everything recorded about one charge, with the buttons its status allows.
+class _FlatChargeView extends StatelessWidget {
+  final FlatCharge charge;
+  final List<Widget> actions;
+  const _FlatChargeView({required this.charge, required this.actions});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = charge;
+    final rows = <(String, String?)>[
+      ('Flat', c.flatLabel),
+      ('Amount', formatRupees(c.amount)),
+      ('Status', c.statusLabel),
+      ('Applies from', formatBillDate(c.effectiveDate)),
+      ('Repeats every bill', context.tr(c.recurring ? 'Yes' : 'No')),
+      ('Ends on', c.endDate == null ? null : formatBillDate(c.endDate!)),
+      ('Credit to', c.creditLedgerName),
+      ('GST applicable', c.isFine ? null : context.tr(c.gstApplicable ? 'Yes' : 'No')),
+      ('Reason', c.reason),
+      ('Cancel reason', c.cancelReason),
+    ];
+    return BillingSheetFrame(
+      title: c.title,
+      subtitle: context.tr(c.isFine ? 'Fine' : 'Extra charge'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final (label, value) in rows)
+          if (value != null && value.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(width: 140, child: Text(context.tr(label), style: TextStyle(color: AppTheme.textSecondary))),
+                Expanded(child: Text(value)),
+              ]),
+            ),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, children: actions),
       ]),
     );
   }

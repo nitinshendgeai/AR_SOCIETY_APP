@@ -1370,6 +1370,10 @@ class FlatCharge {
   /// Nothing says whether it is a fund or income yet, so no bill can be made with it.
   final bool needsLedger;
   final String? creditLedgerName;
+  final String? creditLedgerId;
+  final String? billId;
+  /// What raised it (an amenity booking, a parking violation); null when entered by hand.
+  final String? sourceType;
 
   const FlatCharge({
     required this.id,
@@ -1389,8 +1393,12 @@ class FlatCharge {
     this.cancelReason,
     this.creditLedgerName,
     this.needsLedger = false,
+    this.creditLedgerId,
+    this.billId,
+    this.sourceType,
   });
 
+  bool get canEdit => status == 'active' && sourceType == null;
   bool get isFine => kind == 'fine';
   bool get canCancel => status == 'active';
   String get flatLabel => wingName == null || wingName!.isEmpty ? flatNumber : '$wingName / $flatNumber';
@@ -1419,6 +1427,9 @@ class FlatCharge {
         cancelReason: j['cancel_reason'] as String?,
         creditLedgerName: j['credit_ledger_name'] as String?,
         needsLedger: j['needs_ledger'] as bool? ?? false,
+        creditLedgerId: j['credit_ledger_id'] as String?,
+        billId: j['bill_id'] as String?,
+        sourceType: j['source_type'] as String?,
       );
 }
 
@@ -2346,6 +2357,31 @@ class MaintenanceBillingApi {
       'dry_run': dryRun,
     });
     return Map<String, dynamic>.from(r.data as Map);
+  }
+
+  /// The whole charge as it should now read; the flat and the kind stay.
+  Future<FlatCharge> updateFlatCharge(
+    String id, {
+    required String title,
+    String? reason,
+    required String amount,
+    required bool gstApplicable,
+    required DateTime effectiveDate,
+    required bool recurring,
+    DateTime? endDate,
+    String? creditLedgerId,
+  }) async {
+    final r = await _dio.put('/billing/flat-charges/$id', data: {
+      'title': title,
+      'reason': reason,
+      'amount': amount,
+      'gst_applicable': gstApplicable,
+      'effective_date': DateFormat('yyyy-MM-dd').format(effectiveDate),
+      'recurring': recurring,
+      'end_date': recurring && endDate != null ? DateFormat('yyyy-MM-dd').format(endDate) : null,
+      'credit_ledger_id': creditLedgerId,
+    });
+    return FlatCharge.fromJson(r.data as Map<String, dynamic>);
   }
 
   Future<FlatCharge> setFlatChargeLedger(String id, String ledgerId) async {
