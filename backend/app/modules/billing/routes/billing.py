@@ -1785,6 +1785,28 @@ class FlatChargeCreate(OrmBase):
         return self
 
 
+class FlatChargeUpdate(OrmBase):
+    """The whole charge as it should now read; its flat and kind can't be changed."""
+    title: str = Field(max_length=150)
+    reason: Optional[str] = None
+    amount: Decimal = Field(gt=0, lt=Decimal(100_000_000), max_digits=12, decimal_places=2)
+    gst_applicable: bool = False
+    effective_date: date
+    recurring: bool = False
+    end_date: Optional[date] = None
+    credit_ledger_id: Optional[UUID] = None
+
+    _title = field_validator("title", mode="before")(val.line_max(150, required=True))
+    _reason = field_validator("reason", mode="before")(val.note_max(1000))
+    _dates = field_validator("effective_date", "end_date")(val.sane_date)
+
+    @model_validator(mode="after")
+    def _period(self):
+        if self.end_date and self.end_date < self.effective_date:
+            raise ValueError("The end date can't be before the effective date")
+        return self
+
+
 class FlatChargeCancel(OrmBase):
     reason: str
 
@@ -1874,6 +1896,13 @@ def flat_flat_charges(flat_id: UUID, db: Session = Depends(get_db), user: User =
         raise HTTPException(404, "Flat not found")
     _ensure_can_view_flat(db, user, flat_id)
     return [_flat_charge_out(c) for c in FlatChargeService(db).list_for_flat(flat_id)]
+
+
+@router.put("/flat-charges/{charge_id}")
+def update_flat_charge(charge_id: UUID, data: FlatChargeUpdate, request: Request, db: Session = Depends(get_db),
+                       user: User = Depends(manager_above)):
+    """Edit a fine or additional charge that is waiting for a bill."""
+    return _flat_charge_out(FlatChargeService(db).update(charge_id, data.model_dump(), user, request))
 
 
 class FlatChargeLedger(OrmBase):

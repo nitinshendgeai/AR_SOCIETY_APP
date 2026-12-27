@@ -2,6 +2,12 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-27 (Fines & Charges cards)
+
+### feat: view, edit and open the bill of a fine or additional charge
+- A card opens its details. A waiting charge can be edited (`PUT /billing/flat-charges/{id}`); one on a bill opens that bill. Cancelled charges can be shown.
+- A repeating charge's edit applies to later bills; once billed it can't be turned into a one-off.
+
 ## 2026-12-27 (Rental Register)
 
 ### feat: a Rental Register row opens its details

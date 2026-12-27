@@ -571,3 +571,10 @@ and 6 was added (an addition, not an assertion change).
   or monthly charge. Edit and Release are stacked on each card.
 - **Why:** the list stopped at 50 records, release happened on one tap, and a mistake needed release and re-allotting.
 - **Approver:** project owner ("Build all three").
+
+## DD-048 — Fines & Charges cards: view, edit, open bill (APPROVED 2026-12-27; implemented)
+
+- **What:** tap or View shows the details; Edit on a waiting charge; Open bill on a billed one; a chip shows cancelled ones.
+- **Why:** the cards could not be opened and a mistake needed cancel and re-add.
+- **Details:** flat and kind can't be edited; charges raised by other modules are view only.
+- **Approver:** project owner ("Build card changes").
