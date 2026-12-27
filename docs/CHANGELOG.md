@@ -2,6 +2,11 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-27 (Rental Register)
+
+### feat: a Rental Register row opens its details
+- A flat row opens the tenant's details; a shop row opens the Shops page. PDF and CSV are unchanged.
+
 ## 2026-12-26 (Parking: no bike charge for let-out flats)
 
 ### change: a tenant-occupied flat is not charged for two-wheelers

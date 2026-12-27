@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
 import 'package:ar_society_app/core/layout/app_shell.dart' show isDesktopLayout;
 import 'package:ar_society_app/core/motion/loading.dart';
+import 'package:ar_society_app/core/router/app_router.dart' show AppRoutes;
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/more_registers_api.dart';
 import 'package:ar_society_app/features/accounts/presentation/widgets/accounts_widgets.dart';
@@ -11,6 +13,8 @@ import 'package:ar_society_app/features/accounts/presentation/widgets/register_w
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/duplicates/data/duplicates_api.dart' show DuplicateLevel;
 import 'package:ar_society_app/features/duplicates/presentation/duplicate_tag.dart' show duplicateRowTint;
+import 'package:ar_society_app/features/resident_master/data/repositories/resident_master_repository.dart';
+import 'package:ar_society_app/features/resident_master/presentation/providers/resident_master_providers.dart' show residentMasterRepositoryProvider;
 import 'package:ar_society_app/shared/utils/file_saver.dart' show saveFileBytes;
 import 'package:ar_society_app/shared/widgets/app_form.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
@@ -65,6 +69,28 @@ class _MoreRegisterScreenState extends ConsumerState<MoreRegisterScreen> {
       if (await saveFileBytes(bytes, name, mimeType: 'text/csv') && mounted) AppToast.success(context, '$name downloaded');
     } catch (e) {
       if (mounted) showErrorToast(context, e);
+    }
+  }
+
+  /// What tapping a row opens: its voucher, the tenant's details (rental register) or the Shops page; null: nothing.
+  VoidCallback? _opens(Map<String, String> row) {
+    final voucher = row['voucher_id'] ?? '';
+    final tenant = row['tenant_id'] ?? '';
+    if (voucher.isNotEmpty) return () => showVoucherSheet(context, voucher);
+    if (tenant.isNotEmpty) return () => _openTenant(tenant);
+    if ((row['shop_id'] ?? '').isNotEmpty) return () => context.push(AppRoutes.shops);
+    return null;
+  }
+
+  Future<void> _openTenant(String id) async {
+    final result = await ref.read(residentMasterRepositoryProvider).getTenant(id);
+    if (!mounted) return;
+    switch (result) {
+      case RmSuccess(:final data):
+        await context.push(AppRoutes.tenantDetail, extra: data);
+        if (mounted) ref.invalidate(moreRegisterProvider); // the tenant may have been edited or moved out there
+      case RmFailure(:final message):
+        AppToast.error(context, message);
     }
   }
 
@@ -176,6 +202,7 @@ class _MoreRegisterScreenState extends ConsumerState<MoreRegisterScreen> {
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: DataTable(
+            showCheckboxColumn: widget.kind != 'rental', // a rental row opens its details; there is nothing to tick
             columnSpacing: 14,
             horizontalMargin: 12,
             headingRowHeight: 36,
@@ -189,8 +216,8 @@ class _MoreRegisterScreenState extends ConsumerState<MoreRegisterScreen> {
                   color: (row['duplicate'] ?? '').isEmpty
                       ? null
                       : WidgetStatePropertyAll(duplicateRowTint(_levelOf(row['duplicate']!))),
-                  // a row that carries a voucher opens it, with the documents filed there
-                  onSelectChanged: (row['voucher_id'] ?? '').isEmpty ? null : (_) => showVoucherSheet(context, row['voucher_id']!),
+                  // a row that carries a voucher or a tenant opens it
+                  onSelectChanged: _opens(row) == null ? null : (_) => _opens(row)!(),
                   cells: [for (final c in r.columns) DataCell(Text(row[c.key] ?? '', style: const TextStyle(fontSize: 12.5)))],
                 ),
             ],
@@ -208,7 +235,7 @@ class _MoreRegisterScreenState extends ConsumerState<MoreRegisterScreen> {
         for (final (i, row) in r.rows.indexed) ...[
           if (i > 0) const Divider(height: 1),
           InkWell(
-            onTap: (row['voucher_id'] ?? '').isEmpty ? null : () => showVoucherSheet(context, row['voucher_id']!),
+            onTap: _opens(row),
             child: Container(
             color: (row['duplicate'] ?? '').isEmpty ? null : duplicateRowTint(_levelOf(row['duplicate']!)),
             padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
