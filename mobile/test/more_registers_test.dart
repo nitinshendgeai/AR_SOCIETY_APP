@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:ar_society_app/core/router/app_router.dart' show AppRoutes;
+import 'package:ar_society_app/features/resident_master/data/models/resident_master_models.dart';
+import 'package:ar_society_app/features/resident_master/data/repositories/resident_master_repository.dart';
+import 'package:ar_society_app/features/resident_master/presentation/providers/resident_master_providers.dart'
+    show residentMasterRepositoryProvider;
 import 'package:ar_society_app/features/accounts/data/accounts_api.dart' show Voucher;
 import 'package:ar_society_app/features/accounts/data/more_registers_api.dart';
 import 'package:ar_society_app/features/accounts/presentation/providers/accounts_providers.dart' show voucherProvider, financialYearsProvider;
@@ -9,6 +15,12 @@ import 'package:ar_society_app/features/accounts/presentation/screens/registers_
 import 'package:ar_society_app/features/accounts/presentation/widgets/register_widgets.dart' show RegisterPeriod, registerPeriodProvider;
 import 'package:ar_society_app/features/auth/domain/entities/user_entity.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
+
+class _Tenants extends Fake implements ResidentMasterRepository {
+  @override
+  Future<RmResult<TenantModel>> getTenant(String id) async =>
+      RmSuccess(TenantModel.fromJson({'id': id, 'flat_id': 'f1', 'full_name': 'Ravi Tenant'}));
+}
 
 MoreRegister _attendance() => MoreRegister.fromJson({
       'kind': 'attendance',
@@ -74,7 +86,7 @@ MoreRegister _rental() => MoreRegister.fromJson({
         {'key': 'rent', 'label': 'Rent', 'right': true, 'phone': true},
       ],
       'rows': [
-        {'unit': 'A 101', 'tenant': 'Ravi Tenant', 'rent': '20000.00'},
+        {'unit': 'A 101', 'tenant': 'Ravi Tenant', 'rent': '20000.00', 'tenant_id': 't1'},
       ],
       'totals': [
         {'label': 'Tenancies', 'value': '1'},
@@ -255,6 +267,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(asked.last.search, 'ravi');
     expect(asked.last.month, isNull);                                   // a register with no month asks for none
+  });
+
+  testWidgets('tapping a rental row opens that tenant\'s details', (tester) async {
+    TenantModel? opened;
+    final router = GoRouter(routes: [
+      GoRoute(path: '/', builder: (_, __) => const MoreRegisterScreen(kind: 'rental')),
+      GoRoute(path: AppRoutes.tenantDetail, builder: (_, state) {
+        opened = state.extra as TenantModel;
+        return const Scaffold(body: Text('tenant details'));
+      }),
+    ]);
+    await tester.pumpWidget(ProviderScope(overrides: [
+      financialYearsProvider.overrideWith((ref, id) async => []),
+      currentUserProvider.overrideWithValue(
+          const UserEntity(id: 'u', email: 'u@t.com', fullName: 'U', roles: ['Society Admin'], societyId: 's1')),
+      moreRegisterProvider.overrideWith((ref, key) async => _rental()),
+      residentMasterRepositoryProvider.overrideWithValue(_Tenants()),
+    ], child: MaterialApp.router(routerConfig: router)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('A 101'));
+    await tester.pumpAndSettle();
+    expect(find.text('tenant details'), findsOneWidget);
+    expect(opened?.id, 't1');
   });
 
   testWidgets('the Registers page lists every register once', (tester) async {

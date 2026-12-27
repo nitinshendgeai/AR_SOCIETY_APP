@@ -94,13 +94,13 @@ class MoreRegistersService:
                 rent=rent, deposit=deposit, how=self._channel(tr.channel if tr else t.agreement_channel,
                                                               tr.channel_name if tr else t.agreement_channel_name),
                 police=_words(t.police_verification_status.value) if t.police_verification_status else "",
-                state=state))
+                state=state, tenant_id=str(t.id)))
         for s in (self.db.query(Shop).filter(Shop.society_id == society_id, Shop.is_active == True,  # noqa: E712
                                               Shop.occupancy == "rented").order_by(Shop.shop_number).all()):
             rows.append(self._rental_row(
                 kind="Shop", unit=f"Shop {s.shop_number}", owner=s.owner_name, tenant=s.tenant_name or "",
                 mobile=s.tenant_phone, agreement_no="", start=None, end=None, today=today, rent=None, deposit=None,
-                how="", police="", state="no_agreement"))
+                how="", police="", state="no_agreement", shop_id=str(s.id)))
         # Past tenants (moved out) are listed only when asked for; every other view is of the tenancies running now
         shown = [r for r in rows if r["_state"] == status] if status else [r for r in rows if r["_state"] != "past"]
         needle = (q or "").strip().lower()
@@ -141,7 +141,7 @@ class MoreRegistersService:
 
     @staticmethod
     def _rental_row(*, kind, unit, owner, tenant, mobile, agreement_no, start, end, today, rent, deposit, how, police,
-                    state) -> dict:
+                    state, **opens: str) -> dict:
         labels = {"active": "Running", "expiring": "Expiring", "expired": "Expired", "no_agreement": "No dates",
                   "past": "Moved out"}
         days = "" if end is None or state == "past" else str((end - today).days)
@@ -149,6 +149,7 @@ class MoreRegistersService:
              "agreement_no": agreement_no, "start": _fmt_date(start), "end": _fmt_date(end), "days_left": days,
              "rent": _amt(rent) if rent is not None else "", "deposit": _amt(deposit) if deposit is not None else "",
              "how": how, "police": police, "status": labels[state]}
+        r.update(opens)                                  # tenant_id / shop_id: what tapping the row opens
         r["_state"] = state
         r["_money_rent"] = Decimal(rent) if rent is not None else ZERO
         r["_money_dep"] = Decimal(deposit) if deposit is not None else ZERO
