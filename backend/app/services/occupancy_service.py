@@ -279,6 +279,7 @@ class OccupancyService:
         if agreement_start and agreement_end:
             overlap = self.db.query(AgreementTracker).filter(
                 AgreementTracker.flat_id == flat.id,
+                AgreementTracker.is_active == True,  # noqa: E712 (a removed tenant's agreement doesn't count)
                 AgreementTracker.status  == AgreementStatus.ACTIVE,
                 AgreementTracker.start_date <= agreement_end,
                 AgreementTracker.end_date   >= agreement_start,
@@ -417,6 +418,7 @@ class OccupancyService:
         # agreement being renewed (it's about to become RENEWED).
         overlap = self.db.query(AgreementTracker).filter(
             AgreementTracker.flat_id == tenant.flat_id,
+            AgreementTracker.is_active == True,  # noqa: E712 (a removed tenant's agreement doesn't count)
             AgreementTracker.status  == AgreementStatus.ACTIVE,
             AgreementTracker.id      != current.id,
             AgreementTracker.start_date <= new_end_date,
@@ -474,6 +476,7 @@ class OccupancyService:
         cutoff = dt.today() + timedelta(days=days)
         return self.db.query(AgreementTracker).filter(
             AgreementTracker.society_id == society_id,
+            AgreementTracker.is_active == True,  # noqa: E712 (a removed tenant's agreement doesn't count)
             AgreementTracker.status     == AgreementStatus.ACTIVE,
             AgreementTracker.end_date   <= cutoff,
         ).order_by(AgreementTracker.end_date).all()

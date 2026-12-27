@@ -289,6 +289,7 @@ class DashboardService:
         in_30 = today + timedelta(days=30)
         agr = (db.query(AgreementTracker)
                .filter(AgreementTracker.society_id == society_id,
+                       AgreementTracker.is_active == True,  # noqa: E712 (a removed tenant's agreement doesn't count)
                        AgreementTracker.status == AgreementStatus.ACTIVE,
                        AgreementTracker.end_date <= in_30).all())
         add("agreements_expired", sum(1 for a in agr if a.end_date < today), "high")

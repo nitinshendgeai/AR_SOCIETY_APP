@@ -166,3 +166,17 @@ def test_the_import_is_for_the_committee_and_the_own_society(client, db, rig):
     db.commit()
     got = client.post(f"{T}/import", headers=other_admin["headers"], json={"rows": [_row(2)]}).json()
     assert got[0]["status"] == "error" and "no flat" in got[0]["message"]      # this society has no such flat
+
+
+def test_a_removed_tenants_agreement_no_longer_blocks_the_flat(client, db, rig):
+    today = date.today()
+    dates = {"agreement_start_date": str(today - timedelta(days=30)), "agreement_end_date": str(today + timedelta(days=300)),
+             "move_in_date": str(today - timedelta(days=30))}
+    old = _create(client, rig, "101", **dates)
+    assert client.delete(f"{T}/{old['id']}", headers=rig["h"]).status_code == 204
+    again = _create(client, rig, "101", **dates)                                  # was 409: dates overlap
+    db.expire_all()
+    assert db.get(Flat, rig["flats"]["101"].id).occupancy_status == OccupancyStatus.TENANT_OCCUPIED
+    r = client.post(f"{T}/{again['id']}/renew-agreement", headers=rig["h"],
+                    json={"start_date": str(today + timedelta(days=301)), "end_date": str(today + timedelta(days=600))})
+    assert r.status_code == 201, r.text

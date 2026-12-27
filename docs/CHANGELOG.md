@@ -2,6 +2,11 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-27 (Removed tenants' agreements)
+
+### fix: a removed tenant's agreement no longer blocks the flat
+- Adding, importing and renewing ignore the agreements of removed tenants; so do the expiring-agreement lists and reminders.
+
 ## 2026-12-27 (Fines & Charges cards)
 
 ### feat: view, edit and open the bill of a fine or additional charge
