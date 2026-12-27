@@ -14,6 +14,7 @@ import 'package:ar_society_app/features/parking/presentation/providers/parking_p
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/category_field.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/providers/maintenance_billing_providers.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/billing_cycle_screen.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/screens/noc_check_sheet.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/flat_charges_tab.dart';
 import 'package:ar_society_app/features/accounts/data/accounts_api.dart' show apiDate;
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/billing_sheet_frame.dart';
@@ -70,6 +71,12 @@ class _MaintenanceBillingScreenState extends ConsumerState<MaintenanceBillingScr
     return AppPage(
       title: 'Maintenance Billing',
       actions: [
+          IconButton(
+            key: const ValueKey('open-noc-check'),
+            tooltip: context.tr('NOC check: why a rented flat has no non-occupancy charge'),
+            icon: const Icon(Icons.fact_check_outlined),
+            onPressed: () => showNocCheckSheet(context, societyId),
+          ),
           IconButton(
             key: const ValueKey('open-bill-estimate'),
             tooltip: 'Bill estimate: what each flat would pay, and a what-if for any element',

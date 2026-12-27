@@ -2292,6 +2292,10 @@ class MaintenanceBillingApi {
         FlatCharge.fromJson,
       );
 
+  /// Each let-out flat and why its latest bill has, or has no, non-occupancy charge.
+  Future<Map<String, dynamic>> nonOccupancyCheck(String societyId) async =>
+      Map<String, dynamic>.from((await _dio.get('/billing/noc-check/society/$societyId')).data as Map);
+
   Future<List<FlatCharge>> flatChargesOfFlat(String flatId) async =>
       _list((await _dio.get('/billing/flat-charges/flat/$flatId')).data, FlatCharge.fromJson);
 

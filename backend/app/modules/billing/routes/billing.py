@@ -32,6 +32,7 @@ from app.modules.billing.services.cycle_bills_xlsx import render_cycle_bills_xls
 from app.modules.billing.services.budget_suggestions import suggest_budgets
 from app.modules.billing.services.period_expenses import cycle_readiness
 from app.modules.billing.services.flat_charges import FlatChargeService
+from app.modules.billing.services.noc_check import noc_check
 from app.modules.billing.services.credit_ledger import (
     ledger_kind, needs_choice, selectable_ledgers, still_open_to_choice,
 )
@@ -1885,6 +1886,13 @@ def list_flat_charges(society_id: UUID, status: Optional[FlatChargeStatus] = Non
                       db: Session = Depends(get_db), user: User = Depends(manager_above)):
     assert_society_access(user, society_id)
     return [_flat_charge_out(c) for c in FlatChargeService(db).list_for_society(society_id, status, flat_id, skip, limit)]
+
+
+@router.get("/noc-check/society/{society_id}")
+def non_occupancy_check(society_id: UUID, db: Session = Depends(get_db), user: User = Depends(manager_above)):
+    """Each let-out flat and why its latest bill has, or has no, non-occupancy charge. Changes nothing."""
+    assert_society_access(user, society_id)
+    return noc_check(db, society_id)
 
 
 @router.get("/flat-charges/flat/{flat_id}")
