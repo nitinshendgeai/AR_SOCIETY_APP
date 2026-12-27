@@ -2,6 +2,11 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-27 (NOC check)
+
+### feat: Maintenance Billing > NOC check
+- Read only: each let-out flat with the reason its latest bill has, or has no, non-occupancy charge (`GET /billing/noc-check/society/{id}`, manager and above).
+
 ## 2026-12-27 (Removed tenants' agreements)
 
 ### fix: a removed tenant's agreement no longer blocks the flat
