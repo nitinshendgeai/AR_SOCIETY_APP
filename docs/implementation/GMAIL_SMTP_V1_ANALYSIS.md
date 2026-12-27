@@ -220,7 +220,7 @@ Record the date, environment and result. **Production use is not enabled for any
 
 | Step | Work | Why this order |
 |---|---|---|
-| 0 | Approve the decisions in section 11 | They shape the schema and screens |
+| 0 | Decisions in section 11 (done: approved) | They shape the schema and screens |
 | 1 | TLS certificate verification in `EmailService`, with tests; deploy | **Gate:** nothing below may store or use a society credential until this is live |
 | 2 | Encryption helper, models, migration | Everything depends on them |
 | 3 | Settings API and connection test; run the first three checks of 9.1 on Railway | Proves connectivity before building more |
@@ -232,16 +232,18 @@ Record the date, environment and result. **Production use is not enabled for any
 Billing generation, issuing and PDF code are called, never edited. Deployment: set `EMAIL_CREDENTIALS_KEY`, run the
 migration, ship the backend before the app. Rollback: disable the feature per society or stop the sender.
 
-## 11. Decisions requiring approval
+## 11. Decisions (all six approved)
+
+The recommended default was approved for each. This settles the design choices; it does not by itself start implementation.
 
 | # | Question | Recommended default | If you choose otherwise | Status |
 |---|---|---|---|---|
-| 1 | Who may save or remove a society's Gmail account? | Society admin only | Committee members could also send mail as the society | Pending |
-| 2 | Should `comm_preference` limit bill email? | No, ignore it for bills in V1 | It defaults to `app_only`, so nearly every resident would be skipped | Pending |
-| 3 | Should tenants also receive the bill? | No, owners only | Needs tenant recipient rules and a second log row per bill | Pending |
-| 4 | Email automatically when a bill is issued? | No, sending stays a separate action | A mistaken issue would reach residents at once | Pending |
-| 5 | May a platform admin set or test a society's Gmail account? | Yes, audited | Societies must do all setup and troubleshooting themselves | Pending |
-| 6 | If the bill's resident has no usable email, send to another active owner or co-owner of the flat? | Yes, and record who received it | Those flats get no email until the office adds an address | Pending |
+| 1 | Who may save or remove a society's Gmail account? | Society admin only | Committee members could also send mail as the society | **Approved** |
+| 2 | Should `comm_preference` limit bill email? | No, ignore it for bills in V1 | It defaults to `app_only`, so nearly every resident would be skipped | **Approved** |
+| 3 | Should tenants also receive the bill? | No, owners only | Needs tenant recipient rules and a second log row per bill | **Approved** |
+| 4 | Email automatically when a bill is issued? | No, sending stays a separate action | A mistaken issue would reach residents at once | **Approved** |
+| 5 | May a platform admin set or test a society's Gmail account? | Yes, audited | Societies must do all setup and troubleshooting themselves | **Approved** |
+| 6 | If the bill's resident has no usable email, send to another active owner or co-owner of the flat? | Yes, and record who received it | Those flats get no email until the office adds an address | **Approved** |
 
 The hosting plan question is closed (Pro, confirmed).
 
