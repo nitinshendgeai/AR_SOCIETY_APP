@@ -37,6 +37,10 @@ class Settings(BaseSettings):
 
     # Transactional email (SMTP). While SMTP_HOST is empty, email is off
     # and every EmailService call is a no-op.
+    # Authenticated SMTP needs SMTP_USE_TLS=true: STARTTLS (normally port 587)
+    # with the server's certificate and the SMTP_HOST name verified. With
+    # SMTP_USERNAME set and TLS off, nothing is sent. Username and password must
+    # be ASCII. TLS off without a username sends unencrypted.
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USERNAME: str = ""
