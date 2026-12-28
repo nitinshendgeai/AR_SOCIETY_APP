@@ -2,6 +2,11 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-28 (Total due fix)
+
+### fix: total due missed a past period billed late
+- "Earlier" is now the earlier billing period, not the earlier bill date. The bill screen shows "Total due" too.
+
 ## 2026-12-28 (Total due on a billing cycle)
 
 ### feat: a cycle's bills show what each flat owes in all

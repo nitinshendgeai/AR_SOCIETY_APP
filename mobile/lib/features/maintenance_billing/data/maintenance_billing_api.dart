@@ -1152,7 +1152,7 @@ class MaintenanceBill {
   final String outstanding;
   final String? cancellationReason;
   final String previousDues;
-  /// This bill's balance plus the flat's unpaid earlier bills, as of today. Only the cycle's bill list sends it.
+  /// This bill's balance plus the flat's unpaid earlier bills, as of today. The cycle's bill list and the bill detail send it.
   final String? totalDue;
   /// The rounding to a whole rupee inside [totalAmount] (negative: rounded down).
   final String roundOff;
