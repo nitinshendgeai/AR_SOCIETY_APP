@@ -2,6 +2,11 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-28 (Flat on parking slots)
+
+### feat: Parking Management > Slots shows the flat of each allotted slot
+- Wing and flat number (for example B-2305) in place of "Occupied". Screen only.
+
 ## 2026-12-27 (NOC check)
 
 ### feat: Maintenance Billing > NOC check
