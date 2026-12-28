@@ -2,6 +2,11 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-28 (Printing all bills)
+
+### fix: "Print all bills" and "Download ZIP" for a large society
+- Each bill is laid out once again instead of twice, and the app no longer repeats the request by itself when it fails.
+
 ## 2026-12-28 (Common password reset, password copy)
 
 ### feat: the common resident password can also reset residents who have signed in

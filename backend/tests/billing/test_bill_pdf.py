@@ -300,7 +300,8 @@ def test_the_details_box_keeps_each_column_inside_its_half(client, db):
     width = A4[0] - PAGE_MARGINS["leftMargin"] - PAGE_MARGINS["rightMargin"]
     story = bill_story(bill, _with_layout(svc.get_maintenance_settings(bill.society_id), "standard"), width,
                        **svc._bill_print_context(bill))
-    box = next(f for f in story if getattr(f, "_cellvalues", None) and len(f._cellvalues[0]) == 2
+    (frame,) = story                                 # the whole bill sits in one frame, which fits it to a page
+    box = next(f for f in frame._content if getattr(f, "_cellvalues", None) and len(f._cellvalues[0]) == 2
                and hasattr(f._cellvalues[0][0], "_cellvalues"))
     left, right = box._cellvalues[0]
     inner = width * 0.5 - 18                         # a half, less the box's padding (12 left, 6 right)
