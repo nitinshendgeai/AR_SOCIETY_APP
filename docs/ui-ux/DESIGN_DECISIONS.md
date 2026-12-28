@@ -584,3 +584,9 @@ and 6 was added (an addition, not an assertion change).
 - **What:** an icon on Maintenance Billing opens a read-only list of let-out flats with the reason for each, problems first.
 - **Why:** the owner could not tell why some rented flats had no non-occupancy charge.
 - **Approver:** project owner ("yes, build NOC check screen").
+
+## DD-050 — Flat on parking slots (APPROVED 2026-12-28; implemented)
+
+- **What:** an allotted slot box shows the wing and flat number in place of "Occupied"; the colour is unchanged.
+- **Why:** the owner could not tell from the Slots tab which flat holds a slot.
+- **Approver:** project owner ("Build flat on slots").
