@@ -1,11 +1,12 @@
-"""Society Gmail settings for bill email.
+"""Society Gmail settings for bill email, and emailing one bill.
 
 Who may do what is checked here by role and platform-admin flag, not by the editable `admin` permissions:
 view: manager and above of the society; save and test: its Society Admin or a platform admin;
 remove: its Society Admin only.
+Sending, retrying and reading the send history: manager and above of the society, or a platform admin.
 """
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -16,7 +17,9 @@ from app.core.dependencies import _user_has_permission, get_current_user
 from app.db.session import get_db
 from app.models.society import Society
 from app.models.user import User
+from app.modules.billing.models.billing import BillingCycle
 from app.modules.billing.services import bill_email as service
+from app.modules.billing.services import bill_email_send as sending
 from app.schemas import validators as val
 from app.schemas.common import OrmBase
 
@@ -133,3 +136,77 @@ def test_email_settings(society_id: UUID, request: Request,
     _require(user.is_superadmin or _is_society_admin(user, society_id), db, society_id,
              "Only the Society Admin can test the mail account")
     return service.test_connection(db, user, request, society_id)
+
+
+# ── emailing bills ───────────────────────────────────────────────────────────
+
+class BillEmailSend(OrmBase):
+    """Empty for a first send. A resend names the send it repeats, says why, and confirms."""
+    resend_of: Optional[UUID] = None
+    reason: Optional[str] = Field(default=None, max_length=300)
+    confirm: bool = False
+
+
+class BillEmailLogOut(OrmBase):
+    id: UUID
+    bill_id: Optional[UUID] = None
+    invoice_number: str
+    flat_label: Optional[str] = None
+    resident_id: Optional[UUID] = None
+    recipient_name: Optional[str] = None
+    recipient_email: Optional[str] = None
+    recipient_basis: Optional[str] = None
+    fallback_reason: Optional[str] = None
+    skip_reason: Optional[str] = None
+    status: str
+    send_no: Optional[int] = None
+    resend_of_id: Optional[UUID] = None
+    resend_reason: Optional[str] = None
+    attempts: int
+    error_code: Optional[str] = None
+    error_message: Optional[str] = None
+    sent_at: Optional[datetime] = None
+    created_at: datetime
+
+
+def _office(user: User) -> Optional[UUID]:
+    """The society whose bills this person may email; None for a platform admin, who may email any."""
+    if user.is_superadmin:
+        return None
+    if user.society_id is None or not _user_has_permission(user, "manager_above"):
+        raise HTTPException(403, "Only the society's office can email bills")
+    return user.society_id
+
+
+def _one(db: Session, log_id: UUID) -> dict:
+    db.expire_all()
+    row = db.get(sending.BillEmailLog, log_id)
+    return sending.log_rows(db, row.society_id, log_id=log_id)[0]
+
+
+@router.post("/bills/{bill_id}/email", response_model=BillEmailLogOut)
+def email_bill(bill_id: UUID, request: Request, data: Optional[BillEmailSend] = None,
+               db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    society_id = _office(user)
+    data = data or BillEmailSend()
+    reason = (data.reason or "").strip() or None
+    if data.resend_of is not None and not (data.confirm and reason):
+        raise HTTPException(422, "Confirm the resend and say why the bill is being sent again")
+    return _one(db, sending.send_bill(db, user, request, bill_id, society_id,
+                                      resend_of=data.resend_of, reason=reason))
+
+
+@router.post("/email-logs/{log_id}/retry", response_model=BillEmailLogOut)
+def retry_bill_email(log_id: UUID, request: Request,
+                     db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return _one(db, sending.retry(db, user, request, log_id, _office(user)))
+
+
+@router.get("/cycles/{cycle_id}/email-log", response_model=List[BillEmailLogOut])
+def bill_email_log(cycle_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    society_id = _office(user)
+    cycle = db.get(BillingCycle, cycle_id)
+    if cycle is None or (society_id is not None and cycle.society_id != society_id):
+        raise HTTPException(404, "Billing cycle not found")
+    sending.expire_abandoned(db, cycle.society_id)
+    return sending.log_rows(db, cycle.society_id, cycle_id=cycle_id)

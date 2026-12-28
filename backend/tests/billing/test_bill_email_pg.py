@@ -22,11 +22,12 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core import secret_box
 from app.core.config import settings
 from app.models import (BillEmailLog, Flat, Resident, ResidentType, Society, SocietyEmailSettings, User, Wing)
 from app.models.audit_log import AuditLog
-from app.modules.billing.models.billing import BillingCycle, MaintenanceBill
-from app.modules.billing.services import bill_email
+from app.modules.billing.models.billing import BillingCycle, BillStatus, MaintenanceBill
+from app.modules.billing.services import bill_email, bill_email_send
 from app.services import society_purge
 from app.services.email_service import EmailService
 from tests.billing.pg_support import _wait_until_blocked
@@ -370,3 +371,70 @@ def test_pg_upgrade_keeps_existing_residents_and_can_be_reversed_and_repeated():
         assert [r[0] for r in residents()] == ["Old owner", "Second owner"]
     finally:
         database.drop()
+
+
+# ── sending, between two real transactions ───────────────────────────────────
+
+def _both(db_at_head, call):
+    """Run `call(session)` in two transactions that start together; return what each returned."""
+    start, out, errors = threading.Barrier(2), [], []
+
+    def run():
+        try:
+            with Session(db_at_head, expire_on_commit=False) as s:
+                start.wait(timeout=10)
+                out.append(call(s))
+        except Exception as e:                        # reported by the assertion below
+            errors.append(e)
+
+    threads = [threading.Thread(target=run) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert not errors, errors
+    return out
+
+
+def _ready_to_send(session, world, monkeypatch):
+    monkeypatch.setattr(settings, "EMAIL_CREDENTIALS_KEY", Fernet.generate_key().decode())
+    sent = []
+    monkeypatch.setattr(EmailService, "deliver_with_account",
+                        classmethod(lambda cls, message, **kw: sent.append(message["To"])))
+    world.owner.email, world.bill.bill_status = "owner@example.test", BillStatus.ISSUED
+    session.add_all([world.owner, world.bill,
+                     world.settings(is_enabled=True,
+                                    app_password_encrypted=secret_box.encrypt("abcdefghijklmnop"))])
+    session.commit()
+    return sent
+
+
+def test_pg_two_simultaneous_first_sends_and_resends_send_once_each(db_at_head, session, world, monkeypatch):
+    sent = _ready_to_send(session, world, monkeypatch)
+
+    def send(resend_of=None):
+        def call(s):
+            user = s.get(User, world.user.id)
+            return bill_email_send.send_bill(s, user, None, world.bill.id, world.society.id, resend_of=resend_of,
+                                             reason="again" if resend_of else None)
+        return call
+
+    first = _both(db_at_head, send())
+    assert first[0] == first[1] and len(sent) == 1
+    again = _both(db_at_head, send(resend_of=first[0]))
+    assert again[0] == again[1] != first[0] and len(sent) == 2
+    session.expire_all()
+    rows = session.query(BillEmailLog).filter_by(bill_id=world.bill.id).order_by(BillEmailLog.send_no).all()
+    assert [(r.send_no, r.status, r.attempts) for r in rows] == [(1, "sent", 1), (2, "sent", 1)]
+
+
+def test_pg_one_queued_send_is_claimed_by_one_worker(db_at_head, session, world, monkeypatch):
+    sent = _ready_to_send(session, world, monkeypatch)
+    row = world.log(status="queued", resident_id=world.owner.id, recipient_email="owner@example.test")
+    session.add(row)
+    session.commit()
+
+    _both(db_at_head, lambda s: bill_email_send.deliver(s, row.id))
+
+    session.expire_all()
+    assert sent == ["owner@example.test"] and session.get(BillEmailLog, row.id).status == "sent"

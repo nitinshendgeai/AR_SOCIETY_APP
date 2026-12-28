@@ -127,6 +127,10 @@ class ResidentOut(TimestampSchema):
     # residents on the same flat_id. Never sourced from the (legacy, dead)
     # residents.family_member_count column directly.
     family_member_count: int = 0
+    # Bill email: shown to the office and the person concerned; changed only through their own endpoints.
+    bill_email_opt_out:    Optional[bool] = None
+    bill_email_opt_out_by: Optional[str] = None
+    is_billing_recipient:  Optional[bool] = None
 
 
 class ResidentCreateOut(ResidentOut):

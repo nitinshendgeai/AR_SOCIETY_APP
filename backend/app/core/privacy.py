@@ -15,6 +15,7 @@ from app.models.user import User
 RESIDENT_PRIVATE_FIELDS = (
     "phone", "email", "date_of_birth", "id_proof_type", "id_proof_number", "kyc_doc_url",
     "emergency_contact_name", "emergency_contact_phone",
+    "bill_email_opt_out", "bill_email_opt_out_by", "is_billing_recipient",
 )
 TENANT_PRIVATE_FIELDS = (
     "phone", "email", "monthly_rent", "security_deposit", "agreement_doc_url", "id_proof_type", "id_proof_number", "kyc_doc_url",

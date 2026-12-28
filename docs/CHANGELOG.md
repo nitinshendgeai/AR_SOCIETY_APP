@@ -2,6 +2,12 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-28 (A society's Gmail for bills: sending one bill)
+
+### feat: email one bill to the flat's owner (API only; no screen or bulk send yet)
+- `POST /billing/bills/{id}/email`, retry of a failed send, and the cycle's send history. Durable protection against sending twice.
+- Residents' bill email opt-out and the authorised billing recipient flag now have their own endpoints.
+
 ## 2026-12-28 (Total due fix)
 
 ### fix: total due missed a past period billed late
