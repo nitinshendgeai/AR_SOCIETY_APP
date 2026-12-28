@@ -206,7 +206,7 @@ bills it was adjusted in up to this one, their total and the balance. A bill not
 received after it, is not an advance.
 
 ## Emailing bills from the society's Gmail (`services/bill_email.py`, `routes/bill_email.py`)
-So far only the account can be set up; no bill is emailed and there is no screen yet.
+API only, one bill at a time; there is no screen, bulk send or daily limit yet.
 
 | Call, under `/api/v1/billing/email-settings/{society_id}` | Who |
 |---|---|
@@ -218,3 +218,17 @@ So far only the account can be set up; no bill is emailed and there is no screen
 - Access is checked by role name and the platform-admin flag, so granting `admin` in the Permission Matrix gives nothing here.
 - The server is always `smtp.gmail.com:587` with a verified STARTTLS connection. `EMAIL_CREDENTIALS_KEY` must be set.
 - Saving, testing and removing write an audit entry (module `billing_email`), or do not happen.
+
+### Sending one bill (`services/bill_email_send.py`)
+| Call, under `/api/v1` | Who |
+|---|---|
+| `POST /billing/bills/{bill_id}/email` (empty body; a resend sends `resend_of`, `reason`, `confirm: true`) | manager and above, platform admin |
+| `POST /billing/email-logs/{log_id}/retry` (failed sends only) | manager and above, platform admin |
+| `GET /billing/cycles/{cycle_id}/email-log` | manager and above, platform admin |
+| `PUT /residents/{id}/bill-email-preference` | the resident; office, with a reason, for a resident with no login |
+| `PUT /residents/{id}/billing-recipient` | Society Admin or committee, never on their own record |
+
+- Sends `ISSUED`, `PARTIALLY_PAID`, `OVERDUE` or `PAID` bills, with the PDF attached, when the account is turned on.
+- Goes to the flat's primary owner; if that owner opted out or has no usable email, to one authorised co-owner. Never to tenants or family. Otherwise the send is `skipped` with the reason.
+- A bill is not sent twice by accident: a repeat request returns the existing send. `unconfirmed` (connection lost while sending) is repeated only by a confirmed resend.
+- The flag is cleared, and audited, when the resident moves out, is removed, or stops being an owner or co-owner.

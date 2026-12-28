@@ -26,6 +26,7 @@ from app.models.user import User
 from app.services.notification_service import NotificationService
 from app.models.notification import NotificationType, NotificationChannel
 from app.core.tenant_scope import assert_society_access
+from app.services.bill_email_preferences import clear_billing_recipient
 
 
 class OccupancyService:
@@ -169,6 +170,7 @@ class OccupancyService:
             raise HTTPException(status_code=422, detail="Move-out date cannot be before the move-in date")
         resident.move_out_date = move_out_date
         resident.is_active     = False
+        clear_billing_recipient(self.db, resident, user, "moved out")
         self._unassign_vehicles(resident_id=resident_id, user=user)
 
         # What is left once this resident is out: another who has moved in, a tenant, or nobody
@@ -224,6 +226,7 @@ class OccupancyService:
             raise HTTPException(status_code=422, detail="The transfer date cannot be in the future")
         for r in previous:
             r.move_out_date, r.is_active, r.is_primary = transfer_date, False, False
+            clear_billing_recipient(self.db, r, user, "ownership transferred")
             self._unassign_vehicles(resident_id=r.id, user=user)
             self._log_event(flat, OccupancyEventType.RESIDENT_MOVE_OUT, transfer_date, user, resident_id=r.id,
                             notes="Moved out on ownership transfer")

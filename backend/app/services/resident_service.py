@@ -14,6 +14,7 @@ from app.services.audit_service import AuditService
 from app.services.occupancy_service import OccupancyService
 from app.core.privacy import can_search_contacts
 from app.services.user_provisioning import provision_login_by_phone
+from app.services.bill_email_preferences import clear_billing_recipient
 
 _PRIMARY_ALLOWED_TYPES = (ResidentType.OWNER, ResidentType.CO_OWNER)
 # Required on the row: sending null for these leaves them as they are; every
@@ -234,6 +235,8 @@ class ResidentService:
                 )
 
         old_values = {k: getattr(resident, k) for k in patch}
+        if effective_type not in _PRIMARY_ALLOWED_TYPES:       # committed with the change itself
+            clear_billing_recipient(self.db, resident, current_user, "no longer an owner or co-owner")
         updated = self.repo.update(resident, patch)
 
         AuditService.log(
@@ -254,7 +257,7 @@ class ResidentService:
         if not resident:
             raise HTTPException(status_code=404, detail="Resident not found")
         name = resident.full_name
-        remove_resident(self.db, resident)
+        remove_resident(self.db, resident, current_user)
         self.db.commit()
         AuditService.log(
             db=self.db, action=AuditAction.DELETE, module="resident",

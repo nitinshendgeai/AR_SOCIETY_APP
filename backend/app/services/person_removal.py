@@ -21,6 +21,7 @@ from app.models.user import User, UserRole, UserStatus
 from app.models.vehicle import Vehicle
 from app.modules.parking.models.parking import AllocationStatus, ParkingAllocation
 from app.services.occupancy_service import OccupancyService
+from app.services.bill_email_preferences import clear_billing_recipient
 
 _HINT = "Use Move out instead, which keeps the history."
 
@@ -66,7 +67,7 @@ def _finish(db: Session, person, vehicles, flat_id: UUID) -> None:
         OccupancyService(db)._sync_status(flat)
 
 
-def remove_resident(db: Session, resident: Resident) -> None:
+def remove_resident(db: Session, resident: Resident, user: User) -> None:
     if not resident.is_active or resident.move_out_date is not None:
         raise HTTPException(status_code=409, detail=f"{resident.full_name} has already moved out and can't be removed. History is kept.")
     from app.modules.billing.models.billing import MaintenanceBill
@@ -78,6 +79,7 @@ def remove_resident(db: Session, resident: Resident) -> None:
         "gym visit(s)": db.query(GymVisit).filter(GymVisit.resident_id == resident.id).count(),
         "parking allotment(s)": _parking_allotments(db, [v.id for v in vehicles]),
     }, _HINT)
+    clear_billing_recipient(db, resident, user, "removed")
     _finish(db, resident, vehicles, resident.flat_id)
 
 
