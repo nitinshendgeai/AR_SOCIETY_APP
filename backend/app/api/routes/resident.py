@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from typing import List, Literal, Optional
 from uuid import UUID
@@ -9,13 +10,14 @@ from app.schemas.resident import ResidentCreate, ResidentUpdate, ResidentOut, Re
 from app.schemas.resident_edit_request import (
     ResidentEditRequestCreate, ResidentEditRequestOut, ResidentEditRequestReject,
 )
+from app.services.resident_login_bulk import BATCH_SIZE, create_missing_logins
 from app.services.resident_login_status import NEEDS_ATTENTION, resident_login_status
 from app.services.flat_people_import import FamilyImportRequest, ImportResult
 from app.services.resident_service import ResidentService
 from app.services.resident_edit_request_service import ResidentEditRequestService
 from app.services.resident_family_request_service import FamilyRequestService
 from app.schemas.resident_family_request import FamilyRequestCreate, FamilyRequestOut, FamilyRequestReject
-from app.core.dependencies import require_admin_committee, require_manager_above, get_current_user
+from app.core.dependencies import require_admin, require_admin_committee, require_manager_above, get_current_user
 from app.core.privacy import RESIDENT_PRIVATE_FIELDS, hide_private
 from app.models.user import User
 
@@ -167,6 +169,21 @@ def residents_login_status(
     if status == "needs_attention":
         data["residents"] = [r for r in data["residents"] if r["status"] in NEEDS_ATTENTION]
     return data
+
+
+class CreateLoginsIn(BaseModel):
+    dry_run: bool = True
+
+
+@router.post("/login-status/create-logins", response_model=dict)
+def create_resident_logins(data: CreateLoginsIn, request: Request, db: Session = Depends(get_db),
+                           current_user: User = Depends(require_admin)):
+    """Admin only. Makes and links the missing resident logins. `dry_run` (the default) only says what would happen.
+    A run makes at most BATCH_SIZE new logins; call again while `remaining` is above 0. The temporary passwords are
+    in this response and nowhere else."""
+    if current_user.society_id is None:
+        raise HTTPException(400, "Choose a society first")
+    return create_missing_logins(db, current_user.society_id, data.dry_run, current_user, request, limit=BATCH_SIZE)
 
 
 @router.get("/me", response_model=ResidentOut)

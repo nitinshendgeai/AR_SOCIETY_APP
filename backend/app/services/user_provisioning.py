@@ -22,6 +22,27 @@ from app.core.security import hash_password
 from app.core.passwords import generate_temp_password
 
 
+def create_login_by_phone(
+    db: Session, *, society_id: Optional[UUID], phone: str, full_name: str, role_name: str,
+) -> Tuple[User, str]:
+    """A new account for `phone` with its own random temporary password, which is returned so it can be shown once.
+    The caller has already checked that no account in the society holds the number."""
+    repo = UserRepository(db)
+    temp_password = generate_temp_password()
+    user = User(
+        society_id=society_id,
+        email=f"{role_name.lower()}.{phone}@duxos.local",
+        phone=phone,
+        full_name=full_name,
+        hashed_password=hash_password(temp_password),
+        status=UserStatus.ACTIVE,
+        must_change_password=True,
+    )
+    user = repo.create(user)
+    repo.assign_role(user, role_name)
+    return user, temp_password
+
+
 def provision_login_by_phone(
     db: Session,
     *,
@@ -45,18 +66,8 @@ def provision_login_by_phone(
             "linked to the existing account."
         )
 
-    temp_password = generate_temp_password()
-    user = User(
-        society_id=society_id,
-        email=f"{role_name.lower()}.{phone}@duxos.local",
-        phone=phone,
-        full_name=full_name,
-        hashed_password=hash_password(temp_password),
-        status=UserStatus.ACTIVE,
-        must_change_password=True,
-    )
-    user = repo.create(user)
-    repo.assign_role(user, role_name)
+    user, temp_password = create_login_by_phone(
+        db, society_id=society_id, phone=phone, full_name=full_name, role_name=role_name)
     return user, (
         f"Login created — Mobile Number: {phone}, Password: {temp_password} "
         "(must be changed on first login)."
