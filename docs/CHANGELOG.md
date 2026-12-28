@@ -2,6 +2,10 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-28 (DuxOS line on bills)
+
+### feat: every printed bill ends with "Powered by DuxOS Society · society.duxos.in"
+
 ## 2026-12-28 (Bill on one page)
 
 ### fix: printed maintenance bill with an advance adjustment stays on one page

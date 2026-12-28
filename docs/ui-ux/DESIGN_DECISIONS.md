@@ -596,3 +596,10 @@ and 6 was added (an addition, not an assertion change).
 - **What:** the advance adjustment prints on the bill's own page, with Bill Cycle and Bill Amount columns; a bill too tall for A4 is scaled down.
 - **Why:** the adjustment was going to a second page.
 - **Approver:** project owner ("adjust that on single page ... make changes and commit it").
+
+## DD-052 — DuxOS line on printed bills (APPROVED 2026-12-28; implemented)
+
+- **What:** one small grey centred line at the foot of every bill layout: "Powered by DuxOS Society · society.duxos.in".
+- **Why:** product branding, kept small so the society's letterhead leads.
+- **Alternatives:** the line without the website. Receipts are not changed.
+- **Approver:** project owner ("Line with website").

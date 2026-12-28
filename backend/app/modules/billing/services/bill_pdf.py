@@ -549,6 +549,9 @@ def generate_bills_pdf(bills: List[dict], *, title: str, author: str, compress: 
     return buf.getvalue()
 
 
+BRAND_LINE = "Powered by DuxOS Society · society.duxos.in"
+
+
 def _one_page(story: List, width: float) -> List:
     """A bill is one sheet: when it runs over (the advance adjustment, a receipt, many heads), the whole of it is
     scaled down to fit."""
@@ -562,8 +565,11 @@ def _one_page(story: List, width: float) -> List:
 
 
 def bill_story(bill: MaintenanceBill, settings: Optional[MaintenanceSettings], width: float, **context) -> List:
-    """One bill's flowables, fitted to one page."""
-    return _one_page(_layout_story(bill, settings, width, **context), width)
+    """One bill's flowables, fitted to one page, with the product's line at its foot."""
+    brand = Paragraph(BRAND_LINE, ParagraphStyle("brand", fontName="Helvetica", fontSize=7, leading=9,
+                                                 alignment=TA_CENTER, textColor=colors.HexColor("#6B7280"),
+                                                 spaceBefore=3))
+    return _one_page([*_layout_story(bill, settings, width, **context), brand], width)
 
 
 def _layout_story(

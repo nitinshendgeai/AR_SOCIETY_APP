@@ -79,6 +79,7 @@ def test_every_layout_prints_the_adjustment(client, db, layout):
     assert b"Advance adjusted in this bill" in pdf and b"-2,500.00" in pdf
     # on the bill itself, not a second page, with the bill cycle's name and the bill's amount
     assert _pages(pdf) == 1 and b"Bill Cycle" in pdf and b"Bill Amount" in pdf
+    assert b"Powered by DuxOS Society" in pdf and b"society.duxos.in" in pdf
 
 
 def test_a_long_adjustment_still_fits_one_page(client, db):
