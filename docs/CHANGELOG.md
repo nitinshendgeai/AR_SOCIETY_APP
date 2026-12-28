@@ -7,6 +7,17 @@ Format: `[YYYY-MM-DD] type: description`
 ### security: the self-registration email no longer carries temporary passwords
 - The notice to `ADMIN_NOTIFICATION_EMAIL` lists each default login's role and email only. The temporary passwords are still returned once, in the register response.
 
+## 2026-12-28 (Total due fix)
+
+### fix: total due missed a past period billed late
+- "Earlier" is now the earlier billing period, not the earlier bill date. The bill screen shows "Total due" too.
+
+## 2026-12-28 (Total due on a billing cycle)
+
+### feat: a cycle's bills show what each flat owes in all
+- `GET /billing/cycles/{id}/bills` adds `total_due`: the bill's balance plus the flat's unpaid earlier issued bills, as of today.
+- The cycle screen shows it as a "Total due" column (phone: a line on the bill), and the Outstanding card adds "With arrears".
+
 ## 2026-12-28 (Long requests on the website)
 
 ### fix: "Print all bills", "Download ZIP" and other slow requests failed after 15 seconds in the browser

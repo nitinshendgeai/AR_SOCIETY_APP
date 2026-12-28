@@ -334,7 +334,12 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
           child: CustomScrollView(slivers: [
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              sliver: SliverToBoxAdapter(child: _Header(cycle: cycle)),
+              sliver: SliverToBoxAdapter(
+                child: _Header(
+                    cycle: cycle,
+                    totalDue: billsAsync.valueOrNull
+                        ?.fold<double>(0, (sum, b) => sum + amountOf(b.totalDue ?? b.outstanding))),
+              ),
             ),
             if (!cycle.isFinalized)
               const SliverFillRemaining(
@@ -391,6 +396,9 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
                         itemBuilder: (_, i) => BillTile(
                           bill: shown[i],
                           showFlat: true,
+                          note: amountOf(shown[i].totalDue ?? '0') > amountOf(shown[i].outstanding)
+                              ? context.trf('Total due: {amount}', {'amount': formatRupees(shown[i].totalDue!)})
+                              : null,
                           onTap: () async {
                             await Navigator.push(context, MaterialPageRoute(
                               builder: (_) => MaintenanceBillDetailScreen(
@@ -580,6 +588,8 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
                 flex: 2, numeric: true, sortKey: (b) => amountOf(b.paidAmount)),
             AppDataColumn.text('Outstanding', (b) => formatRupees(b.outstanding),
                 flex: 2, numeric: true, bold: true, sortKey: (b) => amountOf(b.outstanding)),
+            AppDataColumn.text(context.tr('Total due'), (b) => formatRupees(b.totalDue ?? b.outstanding),
+                flex: 2, numeric: true, bold: true, sortKey: (b) => amountOf(b.totalDue ?? b.outstanding)),
             AppDataColumn(
               label: 'Status',
               flex: 2,
@@ -688,7 +698,10 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
 
 class _Header extends StatelessWidget {
   final BillingCycle cycle;
-  const _Header({required this.cycle});
+
+  /// What the billed flats owe in all, arrears included; null until the bills have loaded.
+  final double? totalDue;
+  const _Header({required this.cycle, this.totalDue});
 
   @override
   Widget build(BuildContext context) {
@@ -707,7 +720,10 @@ class _Header extends StatelessWidget {
               value: formatRupees(cycle.totalCollected), color: AppTheme.success,
               note: '${cycle.paidCount} fully paid'),
           KpiCard(icon: Icons.pending_actions_rounded, label: 'Outstanding',
-              value: formatRupees(cycle.totalOutstanding), color: AppTheme.warning),
+              value: formatRupees(cycle.totalOutstanding), color: AppTheme.warning,
+              note: totalDue == null
+                  ? null
+                  : context.trf('With arrears: {amount}', {'amount': formatRupees(totalDue!.toStringAsFixed(2))})),
           KpiCard(icon: Icons.warning_amber_rounded, label: 'Overdue',
               value: '${cycle.overdueCount}', color: AppTheme.error, note: 'flats past due'),
         ]),

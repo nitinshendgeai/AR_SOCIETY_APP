@@ -1025,7 +1025,8 @@ def cycle_bills(cycle_id: UUID, db: Session = Depends(get_db), user: User = Depe
         b.flat.wing.name if b.flat and b.flat.wing else "",
         b.flat.flat_number if b.flat else "",
     ))
-    return [_bill_out(b) for b in bills]
+    due = BillingService(db).total_due_by_bill(bills)
+    return [{**_bill_out(b), "total_due": str(due[b.id])} for b in bills]
 
 
 @router.get("/cycles/{cycle_id}/bills.pdf", dependencies=[Depends(manager_above)])
@@ -1145,6 +1146,7 @@ def _bill_detail_out(b, db: Session) -> dict:
     # Settled (wholly or partly) from an advance paid to the developer: no receipt, shown as its own settlement method
     from app.modules.developer_advance.services.adjustment import AdjustmentEngine
     out["developer_advance"] = AdjustmentEngine(db).bill_settlement(b)
+    out["total_due"] = str(BillingService(db).total_due_by_bill([b])[b.id])
     # The bill as its printed table gives it (heads largest first, totals), for the bill screen
     ctx = BillingService(db)._bill_print_context(b, with_receipts=False)
     out["summary"] = bill_summary(b, ctx["element_codes"], ctx["accumulated_interest"], ctx["advance"])

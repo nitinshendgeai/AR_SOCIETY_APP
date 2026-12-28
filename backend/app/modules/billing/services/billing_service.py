@@ -1357,6 +1357,32 @@ class BillingService:
             raise HTTPException(404, "Billing cycle not found")
         return self.bill_repo.get_by_cycle(cycle_id)
 
+    def total_due_by_bill(self, bills: List[MaintenanceBill]) -> Dict[UUID, Decimal]:
+        """What each bill's flat owes today: the bill's own balance plus what is still unpaid on the flat's issued bills
+        of earlier periods (its arrears). Live, unlike `previous_dues`, so it falls as soon as money comes in. Earlier
+        means an earlier billing period, not an earlier bill date: a past quarter billed late carries a later date than
+        this month's bill. A bill not yet issued is never counted as an arrear of another; a cancelled one has nothing
+        due."""
+        from app.modules.billing.services.maintenance_calculator import INTEREST_BEARING
+        open_bills: dict = {}
+        for chunk in self._chunks(list({b.flat_id for b in bills})):
+            for e, start in (self.db.query(MaintenanceBill, BillingCycle.cycle_start)
+                             .join(BillingCycle, MaintenanceBill.cycle_id == BillingCycle.id)
+                             .filter(MaintenanceBill.flat_id.in_(chunk), MaintenanceBill.is_active == True,  # noqa: E712
+                                     MaintenanceBill.bill_status.in_(INTEREST_BEARING),
+                                     MaintenanceBill.outstanding > 0)):
+                open_bills.setdefault(e.flat_id, []).append((e, start))
+        due = {}
+        for b in bills:
+            if b.bill_status == BillStatus.CANCELLED:
+                due[b.id] = Decimal("0.00")
+                continue
+            mine = (b.cycle.cycle_start, b.created_at)
+            due[b.id] = Decimal(b.outstanding or 0) + sum(
+                (Decimal(e.outstanding) for e, start in open_bills.get(b.flat_id, [])
+                 if e.cycle_id != b.cycle_id and (start, e.created_at) < mine), Decimal(0))
+        return due
+
     def get_cycle(self, cycle_id: UUID) -> BillingCycle:
         cycle = self.cycle_repo.get(cycle_id)
         if not cycle: raise HTTPException(404, "Billing cycle not found")
