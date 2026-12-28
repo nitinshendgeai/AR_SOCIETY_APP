@@ -204,3 +204,17 @@ issued; the printed bill and the bill screen now take it off the payable amount.
 minus figure, or on its own "Less: Advance adjusted" line when there are arrears too, with a table per receipt of the
 bills it was adjusted in up to this one, their total and the balance. A bill not yet issued shows what issuing it will set off. A payment made against the bill, or
 received after it, is not an advance.
+
+## Emailing bills from the society's Gmail (`services/bill_email.py`, `routes/bill_email.py`)
+So far only the account can be set up; no bill is emailed and there is no screen yet.
+
+| Call, under `/api/v1/billing/email-settings/{society_id}` | Who |
+|---|---|
+| `GET` (never returns the password) | manager and above of the society, platform admin |
+| `PUT` (leave `app_password` out to keep it; a new address needs a new one) | Society Admin, platform admin |
+| `POST /test` (one a minute; the message goes to the caller's own email) | Society Admin, platform admin |
+| `DELETE` (removes the password, cancels queued mail) | Society Admin only |
+
+- Access is checked by role name and the platform-admin flag, so granting `admin` in the Permission Matrix gives nothing here.
+- The server is always `smtp.gmail.com:587` with a verified STARTTLS connection. `EMAIL_CREDENTIALS_KEY` must be set.
+- Saving, testing and removing write an audit entry (module `billing_email`), or do not happen.

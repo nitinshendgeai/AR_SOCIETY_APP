@@ -9,6 +9,7 @@
 | `SECRET_KEY` | `<generate_new_secret>` (e.g. `openssl rand -hex 32`) |
 | `APP_ENV` | `production` |
 | `ALLOWED_ORIGINS` | `["*"]` |
+| `EMAIL_CREDENTIALS_KEY` | Fernet key that encrypts societies' mail passwords; needed to save or test a society's Gmail. Keep a backup: if it is lost, every password must be entered again |
 
 > The internal URL (`postgres.railway.internal`) is only reachable from within
 > Railway. Use the public proxy URL only for external tools (TablePlus, DBeaver).

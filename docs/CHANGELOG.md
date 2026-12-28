@@ -10,6 +10,11 @@ Format: `[YYYY-MM-DD] type: description`
 ### fix: copying a temporary password
 - Tapping the password did nothing. There is now a Copy button on the temporary password and staff login dialogs.
 
+## 2026-12-28 (A society's Gmail for bills: settings)
+
+### feat: save, test and remove the society's Gmail account (API only; no screen yet, no bill is emailed yet)
+- The App Password is stored encrypted and is never returned. The test sends one message to the person asking.
+
 ## 2026-12-28 (Bill PDF file names)
 
 ### feat: bill PDFs are named Wing_Flat_Cycle

@@ -15,14 +15,20 @@ from datetime import date, datetime
 from pathlib import Path
 
 import pytest
+from cryptography.fernet import Fernet
+from fastapi import HTTPException
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.models import (BillEmailLog, Flat, Resident, ResidentType, Society, SocietyEmailSettings, User, Wing)
+from app.models.audit_log import AuditLog
 from app.modules.billing.models.billing import BillingCycle, MaintenanceBill
+from app.modules.billing.services import bill_email
 from app.services import society_purge
+from app.services.email_service import EmailService
 from tests.billing.pg_support import _wait_until_blocked
 
 PG = os.environ.get("AGENT_TEST_PG_URL")
@@ -265,6 +271,52 @@ def test_pg_cleaning_up_a_society_leaves_the_others(session, world):
 
     assert (count(SocietyEmailSettings, world.society.id), count(BillEmailLog, world.society.id)) == (0, 0)
     assert (count(SocietyEmailSettings, kept.society.id), count(BillEmailLog, kept.society.id)) == (1, 2)
+
+
+# ── the settings service ─────────────────────────────────────────────────────
+
+def test_pg_two_tests_at_once_send_one_message(db_at_head, session, world, monkeypatch):
+    monkeypatch.setattr(settings, "EMAIL_CREDENTIALS_KEY", Fernet.generate_key().decode())
+    sent = []
+    monkeypatch.setattr(EmailService, "deliver_with_account", classmethod(lambda cls, message, **kw: sent.append(kw)))
+    bill_email.save_settings(session, world.user, None, world.society.id, gmail_address="s@example.test",
+                             sender_name="Office", reply_to=None, app_password="abcdefghijklmnop",
+                             is_enabled=True, daily_limit=None)
+    society_id, user_id, out = world.society.id, world.user.id, {}
+
+    def press():
+        with Session(db_at_head) as other:
+            try:
+                bill_email.test_connection(other, other.get(User, user_id), None, society_id)
+                out["second"] = "sent"
+            except HTTPException as exc:
+                out["second"] = exc.status_code
+
+    with Session(db_at_head) as holder:             # another test has claimed the slot and not committed yet
+        holder.query(SocietyEmailSettings).filter_by(society_id=society_id).update({"last_test_at": datetime.utcnow()})
+        thread = threading.Thread(target=press, daemon=True)
+        thread.start()
+        _wait_until_blocked(db_at_head)
+        holder.commit()
+        thread.join(30)
+
+    assert out == {"second": 429} and sent == []
+
+
+def test_pg_saving_testing_and_removing_are_recorded(session, world, monkeypatch):
+    monkeypatch.setattr(settings, "EMAIL_CREDENTIALS_KEY", Fernet.generate_key().decode())
+    monkeypatch.setattr(EmailService, "deliver_with_account", classmethod(lambda cls, message, **kw: None))
+    society_id, user = world.society.id, world.user
+    bill_email.save_settings(session, user, None, society_id, gmail_address="s@example.test", sender_name="Office",
+                             reply_to=None, app_password="abcdefghijklmnop", is_enabled=None, daily_limit=None)
+
+    assert bill_email.test_connection(session, user, None, society_id)["ok"] is True
+    bill_email.remove_settings(session, user, None, society_id)
+
+    actions = [a.action.value for a in session.query(AuditLog).filter_by(entity_id=str(society_id))
+               .order_by(AuditLog.created_at)]
+    assert actions == ["CREATE", "ACCESS", "ACCESS", "DELETE"]
+    assert bill_email.get_settings(session, society_id) is None
 
 
 # ── the migration itself ─────────────────────────────────────────────────────

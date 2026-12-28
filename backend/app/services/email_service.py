@@ -35,6 +35,14 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 
+class AccountDeliveryError(Exception):
+    """A send through a given account failed. `stage` is connect, tls, login or send; `detail` is safe to log."""
+
+    def __init__(self, stage: str, detail: str):
+        super().__init__(f"{stage}: {detail}")
+        self.stage, self.detail = stage, detail
+
+
 class EmailService:
     # Tests set this to False to deliver inline.
     run_in_background = True
@@ -88,6 +96,30 @@ class EmailService:
                 return True
             logger.error(f"[email] delivery failed: {cls._describe(e)}")
             return False
+
+    @classmethod
+    def deliver_with_account(cls, message: MIMEMultipart, *, host: str, port: int,
+                             username: str, password: str) -> None:
+        """Send `message` through a given account, now, in the caller's thread. STARTTLS with a verified certificate
+        is always used, whatever the platform's own SMTP settings say. Raises AccountDeliveryError."""
+        stage, accepted, failure = "connect", False, None
+        try:
+            with smtplib.SMTP(host, port, timeout=10) as server:
+                stage = "tls"
+                server.starttls(context=ssl.create_default_context())
+                stage = "login"
+                server.login(username, password)
+                stage = "send"
+                server.sendmail(username, [message["To"]], message.as_string())
+                accepted = True
+        except Exception as e:
+            if accepted:
+                logger.warning(f"[email] message accepted by the server, but closing the connection failed: {cls._describe(e)}")
+            else:
+                failure = cls._describe(e)
+        if failure:     # raised outside the except block, so the original exception is not attached to it
+            logger.error(f"[email] account delivery failed at {stage}: {failure}")
+            raise AccountDeliveryError(stage, failure)
 
     @staticmethod
     def _describe(error: Exception) -> str:

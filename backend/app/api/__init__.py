@@ -39,6 +39,7 @@ from app.modules.staff.routes.daily_checklists import router as daily_checklists
 from app.modules.gym.routes.gym             import router as gym_router
 from app.modules.notice.routes.notice       import router as notice_router
 from app.modules.billing.routes.billing     import router as billing_router
+from app.modules.billing.routes.bill_email  import router as bill_email_router
 from app.modules.vendor.routes.vendor               import router as vendor_router
 from app.modules.accounts.routes.accounts           import router as accounts_router
 from app.modules.accounts.routes.depreciation       import router as depreciation_router
@@ -97,6 +98,7 @@ api_router.include_router(daily_checklists_router)
 api_router.include_router(gym_router)
 api_router.include_router(notice_router)
 api_router.include_router(billing_router)
+api_router.include_router(bill_email_router)
 api_router.include_router(vendor_router)
 api_router.include_router(accounts_router)
 api_router.include_router(depreciation_router)
