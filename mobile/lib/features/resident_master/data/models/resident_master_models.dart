@@ -92,6 +92,9 @@ class ResidentModel {
   final int familyMemberCount;
   final bool isActive;
   final List<String> warnings;
+  /// Bill email settings; null when the server does not show them to this person.
+  final bool? billEmailOptOut, isBillingRecipient;
+  final String? billEmailOptOutBy;
 
   const ResidentModel({
     required this.id,
@@ -116,6 +119,9 @@ class ResidentModel {
     this.familyMemberCount = 0,
     this.isActive = true,
     this.warnings = const [],
+    this.billEmailOptOut,
+    this.billEmailOptOutBy,
+    this.isBillingRecipient,
   });
 
   factory ResidentModel.fromJson(Map<String, dynamic> j) => ResidentModel(
@@ -141,6 +147,9 @@ class ResidentModel {
         familyMemberCount: j['family_member_count'] as int? ?? 0,
         isActive: j['is_active'] as bool? ?? true,
         warnings: (j['warnings'] as List<dynamic>?)?.map((e) => e.toString()).toList() ?? const [],
+        billEmailOptOut: j['bill_email_opt_out'] as bool?,
+        billEmailOptOutBy: j['bill_email_opt_out_by'] as String?,
+        isBillingRecipient: j['is_billing_recipient'] as bool?,
       );
 }
 
