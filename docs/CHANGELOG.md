@@ -8,6 +8,11 @@ Format: `[YYYY-MM-DD] type: description`
 - `POST /billing/bills/{id}/email`, retry of a failed send, and the cycle's send history. Durable protection against sending twice.
 - Residents' bill email opt-out and the authorised billing recipient flag now have their own endpoints.
 
+## 2026-12-28 (Total due fix)
+
+### fix: total due missed a past period billed late
+- "Earlier" is now the earlier billing period, not the earlier bill date. The bill screen shows "Total due" too.
+
 ## 2026-12-28 (Total due on a billing cycle)
 
 ### feat: a cycle's bills show what each flat owes in all
