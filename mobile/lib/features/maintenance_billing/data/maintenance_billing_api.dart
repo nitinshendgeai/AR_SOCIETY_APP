@@ -1,3 +1,4 @@
+import 'package:ar_society_app/core/api/retry_interceptor.dart';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
@@ -2226,12 +2227,19 @@ class MaintenanceBillingApi {
   /// the app's usual time limit.
   static const _allBillsTimeout = Duration(minutes: 5);
 
+  /// Never tried again by itself: the server draws every bill afresh each time, so retries pile the same heavy work
+  /// on it while the first is still running.
+  static Options _allBills() => Options(
+      responseType: ResponseType.bytes,
+      receiveTimeout: _allBillsTimeout,
+      extra: {RetryInterceptor.skip: true});
+
   /// [withReceipts] false leaves out the each flat's last receipt.
   Future<Uint8List> cycleBillsPdf(String cycleId, {bool withReceipts = true}) async {
     final r = await _dio.get<List<int>>(
       '/billing/cycles/$cycleId/bills.pdf',
       queryParameters: {if (!withReceipts) 'with_receipts': false},
-      options: Options(responseType: ResponseType.bytes, receiveTimeout: _allBillsTimeout),
+      options: _allBills(),
     );
     return Uint8List.fromList(r.data!);
   }
@@ -2250,7 +2258,7 @@ class MaintenanceBillingApi {
     final r = await _dio.get<List<int>>(
       '/billing/cycles/$cycleId/bills.zip',
       queryParameters: {if (!withReceipts) 'with_receipts': false},
-      options: Options(responseType: ResponseType.bytes, receiveTimeout: _allBillsTimeout),
+      options: _allBills(),
     );
     return Uint8List.fromList(r.data!);
   }

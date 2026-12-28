@@ -29,7 +29,6 @@ Amounts print as "Rs." — the standard PDF fonts have no rupee glyph.
 import json
 import re
 from datetime import date
-from copy import deepcopy
 from decimal import Decimal
 from io import BytesIO
 from typing import Dict, List, Optional
@@ -554,14 +553,11 @@ BRAND_LINE = "Powered by DuxOS Society · society.duxos.in"
 
 def _one_page(story: List, width: float) -> List:
     """A bill is one sheet: when it runs over (the advance adjustment, a receipt, many heads), the whole of it is
-    scaled down to fit."""
+    scaled down to fit. KeepInFrame measures as it places, so a bill is laid out once: measuring it here as well made
+    printing a whole cycle half as slow again."""
     flat = [x for f in story for x in (f._content if isinstance(f, KeepTogether) else [f])]
     room = A4[1] - PAGE_MARGINS["topMargin"] - PAGE_MARGINS["bottomMargin"] - 12      # less the frame's padding
-    height = sum(f.wrap(width, 10 ** 6)[1] + f.getSpaceBefore() + f.getSpaceAfter()
-                 for f in deepcopy(flat))                          # wrapping changes a table, so measure copies
-    if height <= room:
-        return story
-    return [KeepInFrame(width, room, flat, mode="shrink", hAlign="CENTER")]
+    return [KeepInFrame(width, room, flat, mode="shrink", hAlign="CENTER", vAlign="TOP")]
 
 
 def bill_story(bill: MaintenanceBill, settings: Optional[MaintenanceSettings], width: float, **context) -> List:
