@@ -223,6 +223,8 @@ class AuthService:
     def change_password(self, user: User, data: ChangePasswordRequest) -> None:
         if not verify_password(data.current_password, user.hashed_password):
             raise HTTPException(status_code=400, detail="Current password is incorrect")
+        if data.new_password == data.current_password:
+            raise HTTPException(status_code=400, detail="Choose a password different from the current one")
         user.hashed_password = hash_password(data.new_password)
         user.must_change_password = False
         # Whoever else is signed in with the old password is signed out; this device stays.

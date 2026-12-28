@@ -45,6 +45,36 @@ class _Server implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+class _Checks implements HttpClientAdapter {
+  final offsets = <int>[];
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? body, Future<void>? cancel) async {
+    final offset = (options.data as Map)['offset'] as int;
+    offsets.add(offset);
+    return ResponseBody.fromString(
+        jsonEncode({
+          'total': 2,
+          'next_offset': offset == 0 ? 1 : null,
+          'people': [
+            {
+              'name': offset == 0 ? 'Asha Default' : 'Bela Changed',
+              'mobile': '900000000$offset',
+              'email': null,
+              'roles': ['Resident'],
+              'state': offset == 0 ? 'never_signed_in' : 'own_password',
+              'matches': offset == 0,
+            }
+          ],
+        }),
+        200,
+        headers: {Headers.contentTypeHeader: ['application/json']});
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 Widget _app(ResidentLoginReport report, {String role = 'Society Admin'}) => ProviderScope(
       overrides: [
         residentLoginReportProvider.overrideWith((ref) async => report),
@@ -129,5 +159,31 @@ void main() {
     expect(server.asked, [true, false]);
     expect(find.text('Download passwords'), findsOneWidget);
     expect(find.text('Close without downloading'), findsOneWidget);
+  });
+
+  testWidgets('Check passwords: admin only; it asks batch after batch and lists who still has the default',
+      (tester) async {
+    await tester.pumpWidget(_app(report, role: 'Committee Secretary'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('check-passwords')), findsNothing);
+
+    dotenv.testLoad(fileInput: 'API_BASE_URL=http://test');
+    ApiClient.initialize();
+    final server = _Checks();
+    ApiClient.instance.interceptors.clear();
+    ApiClient.instance.httpClientAdapter = server;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(_app(report));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('check-passwords')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('check-password-field')), 'Welcome@123');
+    await tester.tap(find.text('Check'));
+    await tester.pumpAndSettle();
+
+    expect(server.offsets, [0, 1]);
+    expect(find.textContaining('1 of 2 logins still use this password'), findsOneWidget);
+    expect(find.textContaining('Asha Default'), findsOneWidget);
+    expect(find.textContaining('Bela Changed'), findsNothing);
   });
 }
