@@ -2,6 +2,11 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-28 (Bill email screens)
+
+### feat: set up and use bill email from the app
+- Society Settings > Bill email (Society Admin; committee views), an Email card on the office's bill screen, and bill email switches on the resident page and My Home. "Email all bills" is not built yet.
+
 ## 2026-12-28 (Self-registration notice without passwords)
 
 ### security: the self-registration email no longer carries temporary passwords
