@@ -19,6 +19,9 @@ from app.models.notification import Notification, NotificationChannel, Notificat
 from app.models.device_token import DeviceToken
 from app.models.password_reset_request import PasswordResetRequest, PasswordResetStatus
 
+# Bill email (a society's mail account and what was sent)
+from app.modules.billing.models.email import SocietyEmailSettings, BillEmailLog
+
 # Visitor module
 from app.modules.visitor.models.visitor import Gate, Visitor, VisitorVehicle, VisitorLog, VisitorType, VisitorStatus, GateType
 

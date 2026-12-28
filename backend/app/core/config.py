@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     SMTP_FROM_EMAIL: str = ""
     SMTP_USE_TLS: bool = True
 
+    # Encrypts the mail passwords societies save for emailing bills (app.core.secret_box): a Fernet key, separate from
+    # SECRET_KEY. While empty, no society password can be saved or read. Changing or losing it means re-entering them.
+    EMAIL_CREDENTIALS_KEY: str = ""
+
     # Notified when a society self-registers (registration details and the
     # default users + temporary passwords created for it).
     ADMIN_NOTIFICATION_EMAIL: str = "admin@duxos.in"

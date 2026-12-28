@@ -100,6 +100,7 @@ jobs:
             --ignore=tests/billing/test_repair_stale_issued_statuses_pg.py \
             --ignore=tests/billing/test_payment_locking_pg.py \
             --ignore=tests/billing/test_receipt_numbers_pg.py \
+            --ignore=tests/billing/test_bill_email_pg.py \
             --junitxml=test-results/backend.xml
         # tests/accounts_agent/test_postgres_integration.py needs a real PostgreSQL server: it runs in the Migrations job
         # below (against its PostgreSQL 16 service) instead of being collected here only to be skipped.
@@ -193,7 +194,8 @@ jobs:
       # per-recipient delivery, racing workers) and test_knowledge_base_pg.py 1 (the approved-knowledge retrieval query) and test_assistant_chat_pg.py 3 (owner-only conversations, unique request id,
       # two simultaneous sends answered once) and test_entry_intelligence_pg.py 5 (Draft an Entry: identical saves under
       # concurrency give one voucher, retry after a failure, different references, two makers): 91 expected
-      # in total (86 measured on 20 Dec 2026 plus these 5), none skipped.
+      # in total (86 measured on 20 Dec 2026 plus these 5), none skipped. test_bill_email_pg.py adds 32 (bill email tables,
+      # resident columns and their migration; it creates and drops databases of its own): 123.
       - name: Accounts Agent PostgreSQL integration tests
         env:
           AGENT_TEST_PG_URL: postgresql://ci:ci-throwaway-password@localhost:5432/agent_test
@@ -206,7 +208,7 @@ jobs:
             tests/accounts_agent/test_assistant_chat_pg.py tests/accounts_agent/test_entry_intelligence_pg.py \
             tests/billing/test_issue_concurrency_pg.py \
             tests/billing/test_repair_stale_issued_statuses_pg.py tests/billing/test_payment_locking_pg.py \
-            tests/billing/test_receipt_numbers_pg.py -ra -q -o log_cli=false -p no:cacheprovider \
+            tests/billing/test_receipt_numbers_pg.py tests/billing/test_bill_email_pg.py -ra -q -o log_cli=false -p no:cacheprovider \
             --junitxml=test-results/agent-postgres.xml
-          python scripts/ci/check_test_results.py test-results/agent-postgres.xml --min-tests 91 --max-skipped 0 \
+          python scripts/ci/check_test_results.py test-results/agent-postgres.xml --min-tests 123 --max-skipped 0 \
             --title "Accounts Agent PostgreSQL tests"

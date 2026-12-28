@@ -21,6 +21,9 @@ passlib[bcrypt]
 bcrypt
 python-multipart
 
+# Encrypting stored society mail passwords (also pulled in by python-jose)
+cryptography
+
 # PDF receipt generation
 reportlab
 
