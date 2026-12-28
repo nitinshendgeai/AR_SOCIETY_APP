@@ -590,3 +590,9 @@ and 6 was added (an addition, not an assertion change).
 - **What:** an allotted slot box shows the wing and flat number in place of "Occupied"; the colour is unchanged.
 - **Why:** the owner could not tell from the Slots tab which flat holds a slot.
 - **Approver:** project owner ("Build flat on slots").
+
+## DD-051 — Printed bill on one page (APPROVED 2026-12-28; implemented)
+
+- **What:** the advance adjustment prints on the bill's own page, with Bill Cycle and Bill Amount columns; a bill too tall for A4 is scaled down.
+- **Why:** the adjustment was going to a second page.
+- **Approver:** project owner ("adjust that on single page ... make changes and commit it").
