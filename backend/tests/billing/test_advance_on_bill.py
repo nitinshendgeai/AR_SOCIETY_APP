@@ -1,4 +1,5 @@
 """An advance paid before the bill shows on it: taken off the payable amount, with the receipt it came from."""
+import re
 from decimal import Decimal
 from uuid import UUID
 
@@ -11,6 +12,10 @@ from tests.billing.test_advance_import import _post, _row
 from tests.billing.test_maintenance_billing import _charge, _cycle, _rig
 
 B = "/api/v1/billing"
+
+
+def _pages(pdf: bytes) -> int:
+    return len(re.findall(rb"/Type /Page\b(?!s)", pdf))
 
 
 def _setup(client, db, tag, advance="6000"):
@@ -72,6 +77,24 @@ def test_every_layout_prints_the_adjustment(client, db, layout):
     bill = db.get(MaintenanceBill, bill.id)
     pdf = generate_maintenance_bill_pdf(bill, settings, compress=False, **service._bill_print_context(bill))
     assert b"Advance adjusted in this bill" in pdf and b"-2,500.00" in pdf
+    # on the bill itself, not a second page, with the bill cycle's name and the bill's amount
+    assert _pages(pdf) == 1 and b"Bill Cycle" in pdf and b"Bill Amount" in pdf
+
+
+def test_a_long_adjustment_still_fits_one_page(client, db):
+    society, h, cycle_id, bill, _o = _setup(client, db, "ab5", advance="100000")
+    assert client.post(f"{B}/cycles/{cycle_id}/issue-all", headers=h).status_code == 200
+    for i in range(12):
+        nxt = _cycle(client, h, society.id, name=f"Cycle {i}").json()["id"]
+        assert client.post(f"{B}/cycles/{nxt}/generate-bills", headers=h).status_code == 200
+        assert client.post(f"{B}/cycles/{nxt}/issue-all", headers=h).status_code == 200
+    db.expire_all()
+    last = db.query(MaintenanceBill).filter_by(flat_id=bill.flat_id, cycle_id=UUID(nxt)).one()
+    service = BillingService(db)
+    from app.modules.billing.services.bill_pdf import generate_maintenance_bill_pdf
+    pdf = generate_maintenance_bill_pdf(last, service.get_maintenance_settings(society.id), compress=False,
+                                        **service._bill_print_context(last))
+    assert _pages(pdf) == 1 and b"Total: 13 bills" in pdf
 
 
 def test_each_receipt_lists_the_bills_it_was_adjusted_in(client, db):

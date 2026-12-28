@@ -20,6 +20,8 @@ class BillUse(NamedTuple):
     month: str                       # "Oct 2026"
     amount: Decimal
     this_bill: bool
+    cycle: str = ""                  # the billing cycle's name, e.g. "Sept 2026 To Nov 2026"
+    total: Optional[Decimal] = None  # the whole amount of that bill
 
 
 class AdvanceRow(NamedTuple):
@@ -55,8 +57,10 @@ def _history(p, bill: MaintenanceBill) -> list:
 
 
 def _uses(history: list, bill: MaintenanceBill) -> tuple:
-    return tuple(BillUse(b.invoice_number, (b.period_start or b.bill_date).strftime("%b %Y"), amount, b.id == bill.id)
-                 for b, amount in history)
+    return tuple(BillUse(b.invoice_number, month, amount, b.id == bill.id,
+                         b.cycle.name if b.cycle else month, _money(b.total_amount))
+                 for b, amount in history
+                 for month in [(b.period_start or b.bill_date).strftime("%b %Y")])
 
 
 def advance_on_bill(db: Session, bill: MaintenanceBill) -> Optional[Advance]:

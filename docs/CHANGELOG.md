@@ -2,6 +2,12 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-28 (Bill on one page)
+
+### fix: printed maintenance bill with an advance adjustment stays on one page
+- A bill that runs over is scaled to fit one A4 sheet, in every layout and in the all-bills PDF.
+- The adjustment table shows each bill's cycle name and bill amount beside the adjusted amount.
+
 ## 2026-12-28 (Flat on parking slots)
 
 ### feat: Parking Management > Slots shows the flat of each allotted slot
