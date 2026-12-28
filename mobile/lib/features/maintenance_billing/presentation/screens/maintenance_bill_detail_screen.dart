@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/bill_email_card.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
@@ -184,6 +185,10 @@ class _MaintenanceBillDetailScreenState extends ConsumerState<MaintenanceBillDet
               const SizedBox(height: 12),
               _pdfButtons(bill),
               const SizedBox(height: 16),
+              if (widget.canManage && BillEmailCard.appliesTo(bill)) ...[
+                BillEmailCard(bill: bill, societyId: widget.societyId),
+                const SizedBox(height: 16),
+              ],
               BillSection(title: 'Charges', child: BillChargesList(bill: bill)),
               const SizedBox(height: 16),
               if (bill.advance != null) ...[

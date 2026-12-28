@@ -8,6 +8,7 @@ import 'package:ar_society_app/features/auth/presentation/providers/auth_provide
 import 'package:ar_society_app/features/resident_master/data/models/resident_master_models.dart';
 import 'package:ar_society_app/features/resident_master/presentation/providers/resident_master_providers.dart';
 import 'package:ar_society_app/features/resident_master/presentation/widgets/resident_master_widgets.dart';
+import 'package:ar_society_app/features/resident_master/presentation/widgets/bill_email_section.dart';
 import 'package:ar_society_app/features/resident_master/presentation/widgets/occupancy_action_sheets.dart';
 import 'package:ar_society_app/features/resident_master/presentation/widgets/ownership_transfer_sheet.dart';
 import 'package:ar_society_app/features/resident_master/presentation/widgets/remove_person.dart';
@@ -91,6 +92,11 @@ class _ResidentDetailBody extends ConsumerWidget {
             RmRow(label: 'Communication', value: resident.commPreference.label),
           ]),
           const SizedBox(height: 16),
+          if (resident.billEmailOptOut != null) ...[
+            ResidentBillEmailSection(
+                resident: resident, onChanged: () => ref.invalidate(residentDetailProvider(resident.id))),
+            const SizedBox(height: 16),
+          ],
 
           RmSection(
             title: 'Flat',

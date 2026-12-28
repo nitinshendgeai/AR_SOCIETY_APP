@@ -617,3 +617,10 @@ and 6 was added (an addition, not an assertion change).
 - **Why:** the card counted only this cycle's bills, so a flat's older unpaid balance was not visible there.
 - **Alternatives:** changing the Outstanding figure itself (would double count across cycles).
 - **Approver:** project owner ("Yes, add total outstanding").
+
+## DD-055 — Bill email screens (APPROVED 2026-12-28; implemented locally)
+
+- **What:** a "Bill email" tab in Society Settings, an "Email" card on the office's bill screen, bill email switches on the resident page and on My Home.
+- **Why:** the API had no screens.
+- **Alternatives:** the office switches on the resident form (they save on their own calls, so they are on the resident page). "Email all bills" waits for bulk sending.
+- **Approver:** project owner ("Approve and build").

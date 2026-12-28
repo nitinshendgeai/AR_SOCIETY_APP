@@ -1,3 +1,4 @@
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/layout/app_shell.dart' show kDesktopBreakpoint;
 import 'package:ar_society_app/shared/widgets/app_form.dart';
@@ -7,6 +8,7 @@ import 'package:ar_society_app/core/api/api_client.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/society_settings/data/models/society_settings_model.dart';
 import 'package:ar_society_app/features/society_settings/presentation/providers/society_settings_providers.dart';
+import 'package:ar_society_app/features/society_settings/presentation/bill_email_tab.dart';
 import 'package:ar_society_app/features/society_settings/presentation/push_status_card.dart';
 import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 
@@ -46,7 +48,7 @@ class SocietySettingsScreen extends ConsumerWidget {
           ),
         ),
         data: (society) => DefaultTabController(
-          length: 4,
+          length: 5,
           child: Column(
             children: [
               if (desktop)
@@ -80,6 +82,7 @@ class SocietySettingsScreen extends ConsumerWidget {
                       Tab(text: 'Contact'),
                       Tab(text: 'Subscription'),
                       Tab(text: 'Security'),
+                      Tab(text: context.tr('Bill email')),
                     ],
                   ),
                 ),
@@ -91,6 +94,7 @@ class SocietySettingsScreen extends ConsumerWidget {
                     _ContactTab(society: society),
                     _SubscriptionTab(society: society),
                     _SecurityTab(society: society),
+                    BillEmailTab(societyId: society.id),
                   ],
                 ),
               ),
