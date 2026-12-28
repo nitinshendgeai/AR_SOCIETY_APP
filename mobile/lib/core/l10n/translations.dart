@@ -698,4 +698,7 @@ const Map<String, Map<String, String>> kTranslations = {
   'Also reset residents who have already signed in': {'hi': 'साइन इन कर चुके निवासियों का भी रीसेट करें', 'mr': 'साइन इन केलेल्या रहिवाशांचाही रीसेट करा'},
   'The password will be set for {n} residents, including those who have signed in. {roles} admin, committee or staff logins are left as they are.': {'hi': 'पासवर्ड {n} निवासियों का सेट होगा, साइन इन कर चुके भी। {roles} एडमिन, कमेटी या स्टाफ लॉगिन वैसे ही रहेंगे।', 'mr': 'पासवर्ड {n} रहिवाशांसाठी सेट होईल, साइन इन केलेल्यांसह. {roles} अ‍ॅडमिन, कमिटी किंवा कर्मचारी लॉगिन तसेच राहतील.'},
   'Set or reset one password for residents': {'hi': 'निवासियों के लिए एक पासवर्ड सेट या रीसेट करें', 'mr': 'रहिवाशांसाठी एक पासवर्ड सेट किंवा रीसेट करा'},
+  'Total due': {'hi': 'कुल देय', 'mr': 'एकूण देय'},
+  'With arrears: {amount}': {'hi': 'बकाया सहित: {amount}', 'mr': 'थकबाकीसह: {amount}'},
+  'Total due: {amount}': {'hi': 'कुल देय: {amount}', 'mr': 'एकूण देय: {amount}'},
 };
