@@ -610,3 +610,10 @@ and 6 was added (an addition, not an assertion change).
 - **Why:** the society is in implementation and wants one password to hand out; tapping the password did not copy it.
 - **Alternatives:** a different temporary password per resident (proposed, not chosen).
 - **Approver:** project owner ("Build bulk reset, we will set common password").
+
+## DD-054 — Total due with arrears on the cycle screen (APPROVED 2026-12-28; implemented)
+
+- **What:** "Total due" column (a line on the phone tile) and "With arrears" under the Outstanding card.
+- **Why:** the card counted only this cycle's bills, so a flat's older unpaid balance was not visible there.
+- **Alternatives:** changing the Outstanding figure itself (would double count across cycles).
+- **Approver:** project owner ("Yes, add total outstanding").
