@@ -339,6 +339,9 @@ class BillSummaryCard extends StatelessWidget {
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
+        if (amountOf(bill.totalDue ?? '0') > amountOf(bill.outstanding))
+          Text(context.trf('Total due: {amount}', {'amount': formatRupees(bill.totalDue!)}),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
         const SizedBox(height: 12),
         Wrap(spacing: 20, runSpacing: 8, children: [
           _Meta(label: 'Period', value: bill.cycleName ?? '—'),
