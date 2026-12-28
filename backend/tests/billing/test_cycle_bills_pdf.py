@@ -68,7 +68,7 @@ def test_flats_sort_as_people_expect():
     assert order == ["2", "2A", "10", "101", "102", "1001", "B-1"]
 
 
-def test_the_bills_come_as_a_zip_of_pdfs_named_wing_flat_month_year(client, db):
+def test_the_bills_come_as_a_zip_of_pdfs_named_wing_flat_cycle(client, db):
     import io
     import zipfile
     society, flat1, flat2, manager, resident, other, cycle_id = _generated_cycle(client, db, "zip1")
@@ -79,16 +79,14 @@ def test_the_bills_come_as_a_zip_of_pdfs_named_wing_flat_month_year(client, db):
     z = zipfile.ZipFile(io.BytesIO(r.content))
     names = z.namelist()
     assert len(names) == 2 and len(set(names)) == 2
-    cycle = client.get(f"{B}/cycles/{cycle_id}", headers=manager["headers"]).json()
     bills = client.get(f"{B}/cycles/{cycle_id}/bills", headers=manager["headers"]).json()
     for b in bills:
         wing = "".join(c if c.isalnum() or c == "-" else "-" for c in b["wing_name"]).strip("-")
         flat = "".join(c if c.isalnum() or c == "-" else "-" for c in b["flat_number"]).strip("-")
-        expected = [n for n in names if n.startswith(f"{wing}_{flat}_")]
-        assert len(expected) == 1, (names, wing, flat)
-        month_year = expected[0][len(f"{wing}_{flat}_"):-len(".pdf")]
-        month, year = month_year.split("_")
-        assert month.isalpha() and year.isdigit() and len(year) == 4
+        name = f"{wing}_{flat}_{'-'.join(b['cycle_name'].split())}.pdf"
+        assert name in names, (names, name)
+        single = client.get(f"{B}/bills/{b['id']}/pdf", headers=manager["headers"])
+        assert f"filename*=UTF-8''{name}" in single.headers["content-disposition"]
     for n in names:
         assert n.endswith(".pdf") and z.read(n).startswith(b"%PDF")
         assert _pages(z.read(n)) >= 1
@@ -103,12 +101,12 @@ def test_the_zip_follows_the_same_selection_and_access_rules_as_the_pdf(client, 
     assert client.get(url, headers=resident["headers"]).status_code == 403
 
 
-def test_bill_file_names_are_wing_flat_month_year(db):
-    from datetime import date
+def test_bill_file_names_are_wing_flat_cycle(db):
     from types import SimpleNamespace
     from app.modules.billing.services.billing_service import BillingService
-    cycle = SimpleNamespace(cycle_start=date(2026, 10, 1))
+    cycle = SimpleNamespace(name="Sept 2026 To Nov 2026")
     bill = SimpleNamespace(flat=SimpleNamespace(flat_number="1001", wing=SimpleNamespace(name="A Wing")))
-    assert BillingService.bill_file_name(bill, cycle) == "A-Wing_1001_October_2026.pdf"
+    assert BillingService.bill_file_name(bill, cycle) == "A-Wing_1001_Sept-2026-To-Nov-2026.pdf"
     odd = SimpleNamespace(flat=SimpleNamespace(flat_number="B/12 ", wing=SimpleNamespace(name="Tower 2")))
-    assert BillingService.bill_file_name(odd, cycle) == "Tower-2_B-12_October_2026.pdf"
+    hindi = SimpleNamespace(name="अक्टूबर / 2026")
+    assert BillingService.bill_file_name(odd, hindi) == "Tower-2_B-12_अक्टूबर-2026.pdf"

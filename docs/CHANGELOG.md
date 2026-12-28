@@ -2,6 +2,11 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-28 (Bill PDF file names)
+
+### feat: bill PDFs are named Wing_Flat_Cycle
+- For example `B-Wing_2305_Sept-2026-To-Nov-2026.pdf`: view, download and share of one bill, and every bill in the ZIP.
+
 ## 2026-12-28 (DuxOS line on bills)
 
 ### feat: every printed bill ends with "Powered by DuxOS Society · society.duxos.in"

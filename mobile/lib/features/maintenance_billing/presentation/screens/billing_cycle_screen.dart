@@ -207,7 +207,7 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
     }
   }
 
-  /// Every bill as its own PDF in one ZIP, each named Wing_Flat_Month_Year.pdf.
+  /// Every bill as its own PDF in one ZIP, each named Wing_Flat_Cycle.pdf.
   Future<void> _downloadZip(BillingCycle cycle) async {
     setState(() => _zipping = true);
     try {
@@ -283,10 +283,10 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
               subject: 'Maintenance bills — ${cycle.name}',
               downloadLabel: 'Print all bills',
             ),
-            // One PDF per bill, named Wing_Flat_Month_Year.pdf, in a ZIP.
+            // One PDF per bill, named Wing_Flat_Cycle.pdf, in a ZIP.
             IconButton(
               key: const Key('bills-zip'),
-              tooltip: 'Download every bill as a ZIP (Wing_Flat_Month_Year.pdf)',
+              tooltip: 'Download every bill as a ZIP (Wing_Flat_Cycle.pdf)',
               icon: _zipping
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.folder_zip_rounded),

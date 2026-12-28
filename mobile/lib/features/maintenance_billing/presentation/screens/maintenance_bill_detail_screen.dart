@@ -18,6 +18,16 @@ import 'package:ar_society_app/shared/widgets/app_form.dart';
 
 /// One maintenance bill. [canManage] (society side) adds Issue / Record
 /// Payment / Cancel; residents get the read-only view plus PDF sharing.
+/// Wing_Flat_Cycle.pdf, e.g. B-Wing_2305_Sept-2026-To-Nov-2026.pdf, as the server names the bills in the ZIP.
+String billPdfName(MaintenanceBill bill) {
+  String clean(String? text) => (text ?? '')
+      .replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true), '-')
+      .replaceAll(RegExp(r'^-+|-+$'), '');
+  final parts = [clean(bill.wingName), clean(bill.flatNumber), clean(bill.cycleName)];
+  // With a part unknown the name could repeat, so the invoice number (never repeated) is used instead.
+  return parts.any((p) => p.isEmpty) ? '${bill.invoiceNumber}.pdf' : '${parts.join('_')}.pdf';
+}
+
 class MaintenanceBillDetailScreen extends ConsumerStatefulWidget {
   final String billId;
   final String? societyId;
@@ -59,7 +69,7 @@ class _MaintenanceBillDetailScreenState extends ConsumerState<MaintenanceBillDet
   /// The bill's PDF: shown (to read or print), saved, or handed to the share sheet (WhatsApp, e-mail, ...).
   Future<void> _pdf(MaintenanceBill bill, PdfDelivery how) => _deliver(
         () => ref.read(maintenanceBillingApiProvider).billPdf(bill.id, withReceipts: _withReceipts),
-        fileName: '${bill.invoiceNumber}.pdf',
+        fileName: billPdfName(bill),
         subject: 'Maintenance Bill ${bill.invoiceNumber}',
         how: how,
       );
