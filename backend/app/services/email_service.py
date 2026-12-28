@@ -36,11 +36,15 @@ logger = logging.getLogger(__name__)
 
 
 class AccountDeliveryError(Exception):
-    """A send through a given account failed. `stage` is connect, tls, login or send; `detail` is safe to log."""
+    """A send through a given account failed. `stage` is connect, tls, login or send; `detail` is safe to log.
+    At the send stage, `refused` means the server said no; otherwise it may have taken the message."""
 
-    def __init__(self, stage: str, detail: str):
+    def __init__(self, stage: str, detail: str, refused: bool = False):
         super().__init__(f"{stage}: {detail}")
-        self.stage, self.detail = stage, detail
+        self.stage, self.detail, self.refused = stage, detail, refused
+
+
+_REFUSALS = (smtplib.SMTPSenderRefused, smtplib.SMTPRecipientsRefused, smtplib.SMTPDataError)
 
 
 class EmailService:
@@ -102,7 +106,7 @@ class EmailService:
                              username: str, password: str) -> None:
         """Send `message` through a given account, now, in the caller's thread. STARTTLS with a verified certificate
         is always used, whatever the platform's own SMTP settings say. Raises AccountDeliveryError."""
-        stage, accepted, failure = "connect", False, None
+        stage, accepted, failure, refused = "connect", False, None, False
         try:
             with smtplib.SMTP(host, port, timeout=10) as server:
                 stage = "tls"
@@ -116,10 +120,10 @@ class EmailService:
             if accepted:
                 logger.warning(f"[email] message accepted by the server, but closing the connection failed: {cls._describe(e)}")
             else:
-                failure = cls._describe(e)
+                failure, refused = cls._describe(e), isinstance(e, _REFUSALS)
         if failure:     # raised outside the except block, so the original exception is not attached to it
             logger.error(f"[email] account delivery failed at {stage}: {failure}")
-            raise AccountDeliveryError(stage, failure)
+            raise AccountDeliveryError(stage, failure, refused)
 
     @staticmethod
     def _describe(error: Exception) -> str:

@@ -355,15 +355,17 @@ Record the date, environment and result. **Production use is not enabled for any
 |---|---|---|
 | 1 | Merged and deployed | PR 468 |
 | 2 | Merged and deployed | PR 477 |
-| 3 | Merged and deployed; its Railway checks are still to be run | PR 479 |
-| 4 to 7 | Not started | |
+| 3 | Merged and deployed; the first three checks of 9.1 passed on Railway on 2026-12-28 with a test account | PR 479 |
+| 4 | Built locally; not merged. Check 4 of 9.1 (a test bill PDF arrives and opens) waits for its deployment | |
+| 5 to 7 | Not started | |
 
 Settled while building Step 3: an App Password must be 16 letters or digits; a new Gmail address needs a new App
 Password; one connection test a minute per society; the daily limit is 1 to 2000.
 
-Left for Step 4: the database does not check that a log row's bill, resident, earlier send or user belongs to the same
-society, so the service must, with two-society tests; and it must clear `is_billing_recipient` when a resident stops
-being an owner or co-owner.
+The database does not check that a log row's bill, resident, earlier send or user belongs to the same society; the
+Step 4 service does. In Step 4 a send happens inside the request; Step 5 moves it to the queue and adds the daily limit,
+which is not enforced yet. A resident sharing an address with another record that has its own login cannot lift that
+person's opt-out.
 
 A rollback must not downgrade the database. The release before a migration cannot run `alembic upgrade head` against the
 migrated database: revert behaviour and keep the migration and model files, or set `RUN_MIGRATIONS=false` before
