@@ -5,7 +5,9 @@ import 'package:ar_society_app/core/api/api_client.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:ar_society_app/core/router/app_router.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
+import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/resident_master/presentation/providers/resident_master_providers.dart';
+import 'package:ar_society_app/features/resident_master/presentation/widgets/create_logins_dialog.dart';
 import 'package:ar_society_app/shared/utils/csv_file.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart' show StatusPill;
 import 'package:ar_society_app/shared/widgets/app_form.dart';
@@ -214,6 +216,17 @@ class _ResidentLoginStatusScreenState extends ConsumerState<ResidentLoginStatusS
                   }
                 },
         ),
+        // Admins only; the server refuses anyone else.
+        if (ref.watch(currentUserProvider)?.isAdmin == true)
+          IconButton(
+            key: const ValueKey('create-logins'),
+            tooltip: 'Create missing logins',
+            icon: const Icon(Icons.group_add_rounded),
+            onPressed: () async {
+              await createMissingLogins(context);
+              ref.invalidate(residentLoginReportProvider);
+            },
+          ),
         IconButton(
           key: const ValueKey('starting-password'),
           tooltip: 'Set a starting password',
