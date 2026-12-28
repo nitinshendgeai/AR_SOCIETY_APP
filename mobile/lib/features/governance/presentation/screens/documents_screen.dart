@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:ar_society_app/core/layout/app_sheet.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
@@ -36,6 +39,31 @@ IconData _iconFor(String mime) {
   return Icons.description_rounded;
 }
 
+/// Shows [d] without keeping a copy: in a browser tab on the web; on a phone, where the app has no viewer of its own,
+/// through the share sheet, whose apps include the PDF readers.
+Future<void> openSocietyDoc(BuildContext context, WidgetRef ref, SocietyDoc d) async {
+  Future<Uint8List> load() => ref.read(governanceApiProvider).download(d.id);
+  try {
+    if (await openFileBytes(load, mimeType: d.mimeType)) return;
+    final bytes = await load();
+    await Share.shareXFiles([XFile.fromData(bytes, name: d.fileName, mimeType: d.mimeType)],
+        fileNameOverrides: [d.fileName], subject: d.title);
+  } catch (e) {
+    if (context.mounted) showErrorToast(context, e);
+  }
+}
+
+/// Keeps a copy of [d]: a browser download on the web, the "Save as" dialog on a phone.
+Future<void> downloadSocietyDoc(BuildContext context, WidgetRef ref, SocietyDoc d) async {
+  try {
+    final bytes = await ref.read(governanceApiProvider).download(d.id);
+    final saved = await saveFileBytes(bytes, d.fileName, mimeType: d.mimeType);
+    if (context.mounted && saved) AppToast.success(context, 'Saved ${d.fileName}');
+  } catch (e) {
+    if (context.mounted) showErrorToast(context, e);
+  }
+}
+
 /// The society's papers in one place: bye-laws, minutes, audit reports, insurance, agreements.
 class DocumentsScreen extends ConsumerWidget {
   const DocumentsScreen({super.key});
@@ -48,18 +76,6 @@ class DocumentsScreen extends ConsumerWidget {
     final f = pick?.files.firstOrNull;
     if (f == null || f.bytes == null || !context.mounted) return;
     await showAppSheet(context: context, builder: (_) => _AddSheet(file: f));
-  }
-
-  Future<void> _open(BuildContext context, WidgetRef ref, SocietyDoc d) async {
-    try {
-      final bytes = await ref.read(governanceApiProvider).download(d.id);
-      final saved =
-          await saveFileBytes(bytes, d.fileName, mimeType: d.mimeType);
-      if (context.mounted && saved)
-        AppToast.success(context, 'Saved ${d.fileName}');
-    } catch (e) {
-      if (context.mounted) showErrorToast(context, e);
-    }
   }
 
   Future<void> _delete(
@@ -148,7 +164,7 @@ class DocumentsScreen extends ConsumerWidget {
                             child: Material(
                               type: MaterialType.transparency,
                               child: ListTile(
-                                onTap: () => _open(context, ref, d),
+                                onTap: () => openSocietyDoc(context, ref, d),
                                 leading: Icon(_iconFor(d.mimeType),
                                     color: AppTheme.primary),
                                 title: Text(d.title,
@@ -171,6 +187,10 @@ class DocumentsScreen extends ConsumerWidget {
                                       if (d.visibility == 'committee')
                                         StatusPill(
                                             'Committee', AppTheme.warning),
+                                      IconButton(
+                                          tooltip: context.tr('Download'),
+                                          onPressed: () => downloadSocietyDoc(context, ref, d),
+                                          icon: const Icon(Icons.download_rounded, size: 20)),
                                       if (office)
                                         IconButton(
                                             tooltip: 'Remove',

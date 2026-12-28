@@ -97,6 +97,11 @@ const Map<String, Map<String, String>> kTranslations = {
   'View and pay': {'hi': 'देखें और भुगतान करें', 'mr': 'पहा आणि भरा'},
   'View bills and receipts': {'hi': 'बिल और रसीदें देखें', 'mr': 'बिले आणि पावत्या पहा'},
   'Could not check what is outstanding': {'hi': 'बकाया राशि जाँची नहीं जा सकी', 'mr': 'थकबाकी तपासता आली नाही'},
+  // Latest minutes card on the resident's home. DRAFT: needs native review (DD-008).
+  'Latest minutes of meeting': {'hi': 'बैठक का नवीनतम कार्यवृत्त', 'mr': 'सभेचे नवीनतम इतिवृत्त'},
+  'No minutes have been uploaded yet': {'hi': 'अभी कोई कार्यवृत्त अपलोड नहीं हुआ है', 'mr': 'अद्याप कोणतेही इतिवृत्त अपलोड केलेले नाही'},
+  'Could not load the minutes': {'hi': 'कार्यवृत्त लोड नहीं हो सका', 'mr': 'इतिवृत्त लोड करता आले नाही'},
+  'All documents': {'hi': 'सभी दस्तावेज़', 'mr': 'सर्व कागदपत्रे'},
   'Retry': {'hi': 'फिर कोशिश करें', 'mr': 'पुन्हा प्रयत्न करा'},
   'Let in today': {'hi': 'आज अंदर आए', 'mr': 'आज आत सोडले'},
   'Visitors today': {'hi': 'आज के आगंतुक', 'mr': 'आजचे पाहुणे'},
