@@ -1152,6 +1152,8 @@ class MaintenanceBill {
   final String outstanding;
   final String? cancellationReason;
   final String previousDues;
+  /// This bill's balance plus the flat's unpaid earlier bills, as of today. Only the cycle's bill list sends it.
+  final String? totalDue;
   /// The rounding to a whole rupee inside [totalAmount] (negative: rounded down).
   final String roundOff;
   final List<BillLineItem> lineItems;
@@ -1182,6 +1184,7 @@ class MaintenanceBill {
     required this.outstanding,
     this.cancellationReason,
     this.previousDues = '0',
+    this.totalDue,
     this.roundOff = '0',
     this.lineItems = const [],
     this.payments = const [],
@@ -1224,6 +1227,7 @@ class MaintenanceBill {
         outstanding: _str(j['outstanding']),
         cancellationReason: j['cancellation_reason'] as String?,
         previousDues: _str(j['previous_dues']),
+        totalDue: j['total_due'] == null ? null : _str(j['total_due']),
         roundOff: _str(j['round_off'] ?? '0'),
         lineItems: [
           for (final e in (j['line_items'] as List? ?? const []))

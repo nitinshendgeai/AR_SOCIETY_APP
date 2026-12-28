@@ -1357,6 +1357,29 @@ class BillingService:
             raise HTTPException(404, "Billing cycle not found")
         return self.bill_repo.get_by_cycle(cycle_id)
 
+    def total_due_by_bill(self, bills: List[MaintenanceBill]) -> Dict[UUID, Decimal]:
+        """What each bill's flat owes today: the bill's own balance plus what is still unpaid on the flat's earlier
+        issued bills (its arrears). Live, unlike `previous_dues`, so it falls as soon as money comes in. A bill not yet
+        issued is never counted as an arrear of another. A cancelled bill has nothing due."""
+        from app.modules.billing.services.maintenance_calculator import INTEREST_BEARING
+        flat_ids = list({b.flat_id for b in bills})
+        open_bills: dict = {}
+        for chunk in self._chunks(flat_ids):
+            for e in self.db.query(MaintenanceBill).filter(
+                    MaintenanceBill.flat_id.in_(chunk), MaintenanceBill.is_active == True,          # noqa: E712
+                    MaintenanceBill.bill_status.in_(INTEREST_BEARING), MaintenanceBill.outstanding > 0):
+                open_bills.setdefault(e.flat_id, []).append(e)
+        due = {}
+        for b in bills:
+            if b.bill_status == BillStatus.CANCELLED:
+                due[b.id] = Decimal("0.00")
+                continue
+            due[b.id] = Decimal(b.outstanding or 0) + sum(
+                (Decimal(e.outstanding) for e in open_bills.get(b.flat_id, [])
+                 if e.cycle_id != b.cycle_id and e.bill_date <= b.bill_date and e.created_at < b.created_at),
+                Decimal(0))
+        return due
+
     def get_cycle(self, cycle_id: UUID) -> BillingCycle:
         cycle = self.cycle_repo.get(cycle_id)
         if not cycle: raise HTTPException(404, "Billing cycle not found")

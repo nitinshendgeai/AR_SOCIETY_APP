@@ -1025,7 +1025,8 @@ def cycle_bills(cycle_id: UUID, db: Session = Depends(get_db), user: User = Depe
         b.flat.wing.name if b.flat and b.flat.wing else "",
         b.flat.flat_number if b.flat else "",
     ))
-    return [_bill_out(b) for b in bills]
+    due = BillingService(db).total_due_by_bill(bills)
+    return [{**_bill_out(b), "total_due": str(due[b.id])} for b in bills]
 
 
 @router.get("/cycles/{cycle_id}/bills.pdf", dependencies=[Depends(manager_above)])
