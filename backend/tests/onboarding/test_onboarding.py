@@ -142,7 +142,7 @@ class TestSelfRegistration:
         assert r1.status_code == 201, r1.text
         assert [c["email"] for c in r1.json()["credentials"]].count(generated) == 1
 
-    def test_register_emails_admin_with_credentials(self, client: TestClient, admin_emails):
+    def test_register_emails_admin_the_logins_without_their_passwords(self, client: TestClient, admin_emails):
         resp = client.post(REGISTER_URL, json=VALID_PAYLOAD)
         assert resp.status_code == 201, resp.text
         data = resp.json()
@@ -155,7 +155,8 @@ class TestSelfRegistration:
         assert VALID_PAYLOAD["contact_email"] in mail["body"]
         for cred in data["credentials"]:
             assert cred["email"] in mail["body"]
-            assert cred["password"] in mail["body"]
+            assert cred["password"]                          # still returned once, in the response
+            assert cred["password"] not in mail["subject"] + mail["body"]
             assert cred["role"] in mail["body"]
 
 

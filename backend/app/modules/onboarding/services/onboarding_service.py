@@ -214,9 +214,9 @@ class OnboardingService:
 
     def _notify_admin_of_registration(self, society: Society, data: SelfRegistrationRequest,
                                        creds: list) -> None:
-        """Tell the platform admin a new society registered — the default
-        users created for it and their temporary passwords, since the
-        credentials are only ever returned once, in the register response."""
+        """Tell the platform admin a new society registered and which default
+        logins were created for it. Never the temporary passwords: those are
+        returned once, in the register response, and are not emailed."""
         lines = [
             "A new society has self-registered on AR Society ERP.",
             "",
@@ -226,10 +226,10 @@ class OnboardingService:
             f"Wings / Flats: {data.total_wings} / {data.total_flats}",
             f"Trial ends:    {society.trial_end_date}",
             "",
-            "Default users created (must change password at first login):",
+            "Default logins created (each must change its password at first sign-in; passwords are not emailed):",
         ]
         for c in creds:
-            lines.append(f"  - {c['role']:<20} {c['email']:<35} {c['password']}")
+            lines.append(f"  - {c['role']:<20} {c['email']}")
 
         EmailService.send(
             to=settings.ADMIN_NOTIFICATION_EMAIL,

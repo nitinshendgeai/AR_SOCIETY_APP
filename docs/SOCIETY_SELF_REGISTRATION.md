@@ -72,7 +72,7 @@ Client → POST /api/v1/public/register
   ├── Create Default Users (4 users: admin, chairman, secretary, treasurer)
   │     └── All: must_change_password=True
   ├── Audit log: "society_self_registered"
-  ├── Email admin@duxos.in — registration details + default user credentials
+  ├── Email admin@duxos.in — registration details + default login emails (no passwords)
   └── Return society + credentials
 ```
 
@@ -82,7 +82,9 @@ On every successful registration, `admin@duxos.in` (configurable via the
 `ADMIN_NOTIFICATION_EMAIL` env var) is emailed:
 
 - The new society's registration details (name, code, contact, location, trial end date)
-- Every default user created, with role, email, and temporary password
+- Every default login created, with role and email
+
+**It never contains a password.** The temporary passwords are returned once, in the register API response.
 
 This is sent over SMTP (`SMTP_HOST`/`SMTP_PORT`/`SMTP_USERNAME`/`SMTP_PASSWORD`/
 `SMTP_FROM_EMAIL`/`SMTP_USE_TLS` env vars — see `backend/.env.example`). While
