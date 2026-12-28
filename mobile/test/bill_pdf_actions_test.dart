@@ -14,6 +14,16 @@ final _bill = MaintenanceBill(
 );
 
 void main() {
+  test('the PDF is named Wing_Flat_Cycle, or by invoice number when a part is unknown', () {
+    MaintenanceBill bill({String? cycle}) => MaintenanceBill.fromJson({
+          'id': 'b1', 'cycle_id': 'c1', 'flat_id': 'f1', 'flat_number': '2305', 'wing_name': 'B Wing',
+          'cycle_name': cycle, 'invoice_number': 'INV-2026-27-00139', 'bill_status': 'issued',
+          'bill_date': '2026-09-01', 'due_date': '2026-12-31',
+        });
+    expect(billPdfName(bill(cycle: 'Sept 2026 To Nov 2026')), 'B-Wing_2305_Sept-2026-To-Nov-2026.pdf');
+    expect(billPdfName(bill()), 'INV-2026-27-00139.pdf');
+  });
+
   advanceTests();
   testWidgets('a bill offers view/print, download and WhatsApp share, by name, on a phone', (t) async {
     t.view.physicalSize = const Size(390, 1600);

@@ -1,4 +1,5 @@
 import re
+from urllib.parse import quote
 from typing import List, Literal, Optional
 from uuid import UUID
 from datetime import date, timedelta
@@ -1047,7 +1048,7 @@ def cycle_bills_pdf(cycle_id: UUID, wing_id: Optional[UUID] = None, status: Opti
 @router.get("/cycles/{cycle_id}/bills.zip", dependencies=[Depends(manager_above)])
 def cycle_bills_zip(cycle_id: UUID, wing_id: Optional[UUID] = None, status: Optional[str] = None,
                     with_receipts: bool = True, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """Every bill of the cycle as its own PDF in one ZIP, each named Wing_Flat_Month_Year.pdf. Same options as
+    """Every bill of the cycle as its own PDF in one ZIP, each named Wing_Flat_Cycle.pdf. Same options as
     bills.pdf: one wing, one status, with or without the previous bill's receipts."""
     svc = BillingService(db)
     cycle = svc.get_cycle(cycle_id)
@@ -1251,9 +1252,12 @@ def get_bill_pdf(bill_id: UUID, with_receipts: bool = True, db: Session = Depend
                  user: User = Depends(get_current_user)):
     bill = _get_viewable_bill(db, user, bill_id)
     pdf_bytes = BillingService(db).generate_bill_pdf(bill.id, with_receipts)
+    name = BillingService.bill_file_name(bill, bill.cycle)
     return Response(
         content=pdf_bytes, media_type="application/pdf",
-        headers={"Content-Disposition": f"inline; filename={bill.invoice_number}.pdf"},
+        # filename* carries a cycle named in Hindi or Marathi; a header itself can only hold ASCII
+        headers={"Content-Disposition":
+                 f"inline; filename={bill.invoice_number}.pdf; filename*=UTF-8''{quote(name)}"},
     )
 
 @router.post("/bills/{bill_id}/issue", dependencies=[Depends(manager_above)])

@@ -8,6 +8,7 @@ Workflow:
 import json
 import logging
 import re
+import unicodedata
 from datetime import datetime, date, timedelta
 from decimal import Decimal
 from typing import Dict, List, Optional
@@ -1578,17 +1579,18 @@ class BillingService:
 
     @staticmethod
     def bill_file_name(bill: MaintenanceBill, cycle: BillingCycle) -> str:
-        """Wing_Flat_Month_Year.pdf for a bill (the month and year the cycle starts in), e.g. A-Wing_1001_October_2026.pdf.
-        Anything but letters, digits and dashes inside a part becomes a dash."""
+        """Wing_Flat_Cycle.pdf for a bill, e.g. B-Wing_2305_Sept-2026-To-Nov-2026.pdf. Inside each part, anything but
+        letters (with their vowel signs), digits and dashes becomes one dash."""
         def clean(text) -> str:
-            return "".join(c if c.isalnum() or c == "-" else "-" for c in str(text or "").strip()).strip("-") or "x"
+            kept = "".join(c if c == "-" or unicodedata.category(c)[0] in "LMN" else "-" for c in str(text or ""))
+            return re.sub("-+", "-", kept).strip("-") or "x"
         wing = bill.flat.wing.name if bill.flat and bill.flat.wing else "Wing"
         flat = bill.flat.flat_number if bill.flat else "Flat"
-        return f"{clean(wing)}_{clean(flat)}_{cycle.cycle_start:%B}_{cycle.cycle_start:%Y}.pdf"
+        return f"{clean(wing)}_{clean(flat)}_{clean(cycle.name if cycle else bill.invoice_number)}.pdf"
 
     def generate_cycle_bills_zip(self, cycle_id: UUID, wing_id: Optional[UUID] = None,
                                  status: Optional[str] = None, with_receipts: bool = True) -> tuple:
-        """Every bill of a cycle as its own PDF inside one ZIP, each named Wing_Flat_Month_Year.pdf. Same selection
+        """Every bill of a cycle as its own PDF inside one ZIP, each named Wing_Flat_Cycle.pdf. Same selection
         as the one-PDF print. Returns (zip bytes, number of bills)."""
         import zipfile
         from io import BytesIO
