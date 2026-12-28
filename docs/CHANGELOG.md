@@ -2,6 +2,11 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-28 (Long requests on the website)
+
+### fix: "Print all bills", "Download ZIP" and other slow requests failed after 15 seconds in the browser
+- A request given a longer time to answer now waits that long for the reply to start (`LongRequestInterceptor`).
+
 ## 2026-12-28 (Printing all bills)
 
 ### fix: "Print all bills" and "Download ZIP" for a large society
