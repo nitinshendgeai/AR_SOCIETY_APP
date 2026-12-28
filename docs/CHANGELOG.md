@@ -2,6 +2,11 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-28 (Self-registration notice without passwords)
+
+### security: the self-registration email no longer carries temporary passwords
+- The notice to `ADMIN_NOTIFICATION_EMAIL` lists each default login's role and email only. The temporary passwords are still returned once, in the register response.
+
 ## 2026-12-28 (Long requests on the website)
 
 ### fix: "Print all bills", "Download ZIP" and other slow requests failed after 15 seconds in the browser
