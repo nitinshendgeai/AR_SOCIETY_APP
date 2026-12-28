@@ -8,6 +8,7 @@ import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/resident_master/presentation/providers/resident_master_providers.dart';
 import 'package:ar_society_app/features/resident_master/presentation/widgets/create_logins_dialog.dart';
+import 'package:ar_society_app/features/resident_master/presentation/widgets/check_passwords_dialog.dart';
 import 'package:ar_society_app/shared/utils/csv_file.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart' show StatusPill;
 import 'package:ar_society_app/shared/widgets/app_form.dart';
@@ -226,6 +227,13 @@ class _ResidentLoginStatusScreenState extends ConsumerState<ResidentLoginStatusS
               await createMissingLogins(context);
               ref.invalidate(residentLoginReportProvider);
             },
+          ),
+        if (ref.watch(currentUserProvider)?.isAdmin == true)
+          IconButton(
+            key: const ValueKey('check-passwords'),
+            tooltip: 'Check passwords',
+            icon: const Icon(Icons.password_rounded),
+            onPressed: () => checkPasswords(context),
           ),
         IconButton(
           key: const ValueKey('starting-password'),
