@@ -603,3 +603,10 @@ and 6 was added (an addition, not an assertion change).
 - **Why:** product branding, kept small so the society's letterhead leads.
 - **Alternatives:** the line without the website. Receipts are not changed.
 - **Approver:** project owner ("Line with website").
+
+## DD-053 — One password for residents, and copy (APPROVED 2026-12-28; implemented)
+
+- **What:** the existing starting-password dialog gains "Also reset residents who have already signed in"; temporary password dialogs get a Copy button that says "Copied" inside the dialog.
+- **Why:** the society is in implementation and wants one password to hand out; tapping the password did not copy it.
+- **Alternatives:** a different temporary password per resident (proposed, not chosen).
+- **Approver:** project owner ("Build bulk reset, we will set common password").

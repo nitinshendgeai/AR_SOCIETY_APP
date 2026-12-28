@@ -690,4 +690,12 @@ const Map<String, Map<String, String>> kTranslations = {
   'Bill was made without it and has a payment, so Regenerate keeps it': {'hi': 'बिल इसके बिना बना और उस पर भुगतान है, इसलिए Regenerate उसे रखता है', 'mr': 'बिल याशिवाय बनले आणि त्यावर भरणा आहे, म्हणून Regenerate ते ठेवते'},
   'Bill was made without it and is issued: cancel the bill, then Regenerate bills': {'hi': 'बिल इसके बिना बना और जारी है: बिल रद्द करें, फिर Regenerate bills', 'mr': 'बिल याशिवाय बनले आणि दिले आहे: बिल रद्द करा, मग Regenerate bills'},
   'Search': {'hi': 'खोजें', 'mr': 'शोधा'},
+  'Copied': {'hi': 'कॉपी हुआ', 'mr': 'कॉपी झाले'},
+  'Copy': {'hi': 'कॉपी करें', 'mr': 'कॉपी करा'},
+  'Copy password': {'hi': 'पासवर्ड कॉपी करें', 'mr': 'पासवर्ड कॉपी करा'},
+  'Every resident gets this password and must change it at the next sign-in. Residents who are signed in are signed out. Admins, committee and staff are not changed.': {'hi': 'हर निवासी को यह पासवर्ड मिलेगा और अगली बार साइन इन पर बदलना होगा। साइन इन निवासी साइन आउट हो जाएँगे। एडमिन, कमेटी और स्टाफ नहीं बदलते।', 'mr': 'प्रत्येक रहिवाशाला हा पासवर्ड मिळेल आणि पुढच्या साइन इनला बदलावा लागेल. साइन इन असलेले रहिवासी साइन आउट होतील. अ‍ॅडमिन, कमिटी आणि कर्मचारी बदलत नाहीत.'},
+  'Residents who have never signed in get this password and must change it the first time they sign in. Admins, committee, staff and anyone who has already signed in are not changed.': {'hi': 'जिन निवासियों ने कभी साइन इन नहीं किया उन्हें यह पासवर्ड मिलेगा और पहली बार बदलना होगा। एडमिन, कमेटी, स्टाफ और साइन इन कर चुके लोग नहीं बदलते।', 'mr': 'ज्यांनी कधीही साइन इन केलेले नाही त्यांना हा पासवर्ड मिळेल आणि पहिल्यांदा बदलावा लागेल. अ‍ॅडमिन, कमिटी, कर्मचारी आणि साइन इन केलेले बदलत नाहीत.'},
+  'Also reset residents who have already signed in': {'hi': 'साइन इन कर चुके निवासियों का भी रीसेट करें', 'mr': 'साइन इन केलेल्या रहिवाशांचाही रीसेट करा'},
+  'The password will be set for {n} residents, including those who have signed in. {roles} admin, committee or staff logins are left as they are.': {'hi': 'पासवर्ड {n} निवासियों का सेट होगा, साइन इन कर चुके भी। {roles} एडमिन, कमेटी या स्टाफ लॉगिन वैसे ही रहेंगे।', 'mr': 'पासवर्ड {n} रहिवाशांसाठी सेट होईल, साइन इन केलेल्यांसह. {roles} अ‍ॅडमिन, कमिटी किंवा कर्मचारी लॉगिन तसेच राहतील.'},
+  'Set or reset one password for residents': {'hi': 'निवासियों के लिए एक पासवर्ड सेट या रीसेट करें', 'mr': 'रहिवाशांसाठी एक पासवर्ड सेट किंवा रीसेट करा'},
 };

@@ -66,6 +66,7 @@ def create_user(
 class StartingPasswordIn(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     dry_run: bool = False
+    include_signed_in: bool = False
 
 
 @router.post("/starting-password", response_model=dict)
@@ -80,7 +81,8 @@ def set_starting_password_for_residents(
     are not touched. `dry_run` says who would be set and changes nothing. The password is never returned."""
     if current_user.society_id is None:
         raise HTTPException(status_code=400, detail="Choose a society first")
-    return set_starting_password(db, current_user.society_id, data.password, data.dry_run, current_user, request)
+    return set_starting_password(db, current_user.society_id, data.password, data.dry_run, current_user, request,
+                                 include_signed_in=data.include_signed_in)
 
 
 class PasswordCheckIn(BaseModel):

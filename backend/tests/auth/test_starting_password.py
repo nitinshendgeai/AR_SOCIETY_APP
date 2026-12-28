@@ -79,3 +79,18 @@ def test_a_resident_can_sign_in_with_it_and_is_told_to_change_it(client, db):
     assert r.status_code == 200, r.text
     me = client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {r.json()['access_token']}"})
     assert me.json()["must_change_password"] is True
+
+
+def test_signed_in_residents_are_reset_and_signed_out_only_when_asked(client, db):
+    society, admin, flats = _rig(db, "p5")
+    used = _resident_login(db, society, flats["101"], "sp-used-p5@x.test", phone="9000000105",
+                           last_login=datetime.utcnow(), name="Used")
+    committee = _resident_login(db, society, flats["102"], "sp-comm-p5@x.test", role="Committee Member", name="Comm")
+    client.post(URL, headers=admin["headers"], json={"password": PASSWORD, "include_signed_in": True})
+    refresh = client.post("/api/v1/auth/login", json={"email": "9000000105", "password": PASSWORD}).json()["refresh_token"]
+    r = client.post(URL, headers=admin["headers"], json={"password": "Common@99", "include_signed_in": True})
+    assert r.json()["set"] == 1 and r.json()["skipped_other_roles"] == 1 and r.json()["skipped_signed_in"] == 0
+    db.refresh(used); db.refresh(committee)
+    assert verify_password("Common@99", used.hashed_password) and used.must_change_password is True
+    assert not verify_password("Common@99", committee.hashed_password)
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": refresh}).status_code == 401   # signed out
