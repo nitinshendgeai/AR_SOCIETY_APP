@@ -2,6 +2,14 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-28 (Common password reset, password copy)
+
+### feat: the common resident password can also reset residents who have signed in
+- Residents without a login > starting password: a tick box, `include_signed_in` on `POST /users/starting-password`. They are signed out and must change it. Admins, committee and staff are never changed.
+
+### fix: copying a temporary password
+- Tapping the password did nothing. There is now a Copy button on the temporary password and staff login dialogs.
+
 ## 2026-12-28 (Bill PDF file names)
 
 ### feat: bill PDFs are named Wing_Flat_Cycle

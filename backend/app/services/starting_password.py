@@ -5,7 +5,8 @@ When a society's residents are set up in bulk, an admin may want every resident 
 to hand over like that:
 
   - the login belongs to this society, is active, and is linked to an active resident;
-  - it has NEVER been signed in to (last_login is empty): nobody has chosen a password of their own yet;
+  - it has NEVER been signed in to (last_login is empty): nobody has chosen a password of their own yet. With
+    `include_signed_in` (a society still being set up) signed-in residents are reset too, and signed out everywhere;
   - its only roles are Resident or Tenant: admins, committee, managers, guards, staff and platform admins are left
     exactly as they are.
 
@@ -24,13 +25,14 @@ from app.models.resident import Resident
 from app.models.user import User, UserStatus
 from app.models.wing import Wing
 from app.services.audit_service import AuditService
+from app.services.session_service import SessionService
 
 RESIDENT_ROLES = {"Resident", "Tenant"}
 MIN_LENGTH = 8
 
 
 def set_starting_password(db: Session, society_id: UUID, password: str, dry_run: bool, by: User,
-                          request=None) -> dict:
+                          request=None, include_signed_in: bool = False) -> dict:
     """Returns {dry_run, set, skipped_signed_in, skipped_other_roles, people:[{name, flat, mobile}]}."""
     if len(password) < MIN_LENGTH:
         raise ValueError(f"The password must be at least {MIN_LENGTH} characters")
@@ -52,7 +54,7 @@ def set_starting_password(db: Session, society_id: UUID, password: str, dry_run:
             seen_skipped.add(user.id)
             skipped_roles += 1
             continue
-        if user.last_login is not None:
+        if user.last_login is not None and not include_signed_in:
             seen_skipped.add(user.id)
             skipped_signed_in += 1
             continue
@@ -65,9 +67,12 @@ def set_starting_password(db: Session, society_id: UUID, password: str, dry_run:
         for user, _ in chosen.values():
             user.hashed_password = hashed
             user.must_change_password = True
+            if user.last_login is not None:          # the old password is gone, so is every device signed in with it
+                SessionService(db).revoke_all(user.id, "password_reset")
         AuditService.log(db=db, action=AuditAction.UPDATE, module="users", entity_type="User", user=by,
-                         request=request, notes="Starting password set for residents who have never signed in",
-                         new_values={"logins": len(chosen), "must_change_password": True})
+                         request=request, notes="Common password set for residents",
+                         new_values={"logins": len(chosen), "must_change_password": True,
+                                     "include_signed_in": include_signed_in})
         db.commit()
     return {"dry_run": dry_run, "set": len(chosen), "skipped_signed_in": skipped_signed_in,
             "skipped_other_roles": skipped_roles, "people": people}
