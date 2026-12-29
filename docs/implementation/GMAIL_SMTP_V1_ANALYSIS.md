@@ -356,15 +356,18 @@ Record the date, environment and result. **Production use is not enabled for any
 | 1 | Merged and deployed | PR 468 |
 | 2 | Merged and deployed | PR 477 |
 | 3 | Merged and deployed; the first three checks of 9.1 passed on Railway on 2026-12-28 with a test account | PR 479 |
-| 4 | Built locally; not merged. Check 4 of 9.1 (a test bill PDF arrives and opens) waits for its deployment | |
-| 5 to 7 | Not started | |
+| 4 | Merged and deployed; a bill emailed from the app arrived (2026-12-29) | PR 487 |
+| 5 | Built locally: queue, sender, bulk, retry, daily limit; not merged | |
+| 6 | Screens for steps 3 and 4 merged and deployed; bulk screens not started | PR 488, PR 489 |
+| 7 | Not started | |
 
 Settled while building Step 3: an App Password must be 16 letters or digits; a new Gmail address needs a new App
 Password; one connection test a minute per society; the daily limit is 1 to 2000.
 
 The database does not check that a log row's bill, resident, earlier send or user belongs to the same society; the
-Step 4 service does. In Step 4 a send happens inside the request; Step 5 moves it to the queue and adds the daily limit,
-which is not enforced yet. A resident sharing an address with another record that has its own login cannot lift that
+Step 4 service does. Step 5: the sender runs in the web process when `SCHEDULER_ENABLED` is on; without it a single send still
+happens inside the request and bulk mail waits. A wrong App Password pauses the queue until someone asks to send again
+or a test passes. A resident sharing an address with another record that has its own login cannot lift that
 person's opt-out.
 
 A rollback must not downgrade the database. The release before a migration cannot run `alembic upgrade head` against the

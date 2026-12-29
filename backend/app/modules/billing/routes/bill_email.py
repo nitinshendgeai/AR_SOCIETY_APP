@@ -147,6 +147,38 @@ class BillEmailSend(OrmBase):
     confirm: bool = False
 
 
+class BulkEmailSend(OrmBase):
+    wing_id: Optional[UUID] = None
+    bill_ids: Optional[List[UUID]] = None            # only these bills of the cycle
+
+
+class BulkEmailOut(OrmBase):
+    batch_id: UUID
+    queued: int
+    skipped: int
+    left_alone: int                                  # sent, waiting or failed already
+
+
+class SkippedBillOut(OrmBase):
+    bill_id: UUID
+    invoice_number: str
+    flat_label: str
+    reason: str
+
+
+class BulkEmailPreviewOut(OrmBase):
+    to_send: int
+    waiting: int
+    failed: int
+    unconfirmed: int
+    sent: int
+    skipped: List[SkippedBillOut]
+    daily_limit: int
+    used_today: int
+    over_limit: int                                  # how many would wait for tomorrow
+    enabled: bool
+
+
 class BillEmailLogOut(OrmBase):
     id: UUID
     bill_id: Optional[UUID] = None
@@ -210,3 +242,34 @@ def bill_email_log(cycle_id: UUID, db: Session = Depends(get_db), user: User = D
         raise HTTPException(404, "Billing cycle not found")
     sending.expire_abandoned(db, cycle.society_id)
     return sending.log_rows(db, cycle.society_id, cycle_id=cycle_id)
+
+
+def _cycle(db: Session, user: User, cycle_id: UUID) -> BillingCycle:
+    """The cycle, if this person's office may email it."""
+    society_id = _office(user)
+    cycle = db.get(BillingCycle, cycle_id)
+    if cycle is None or (society_id is not None and cycle.society_id != society_id):
+        raise HTTPException(404, "Billing cycle not found")
+    return cycle
+
+
+@router.get("/cycles/{cycle_id}/email-preview", response_model=BulkEmailPreviewOut)
+def bulk_email_preview(cycle_id: UUID, wing_id: Optional[UUID] = None, db: Session = Depends(get_db),
+                       user: User = Depends(get_current_user)):
+    """How many bills a bulk send would queue, how many it would skip and why. Sends nothing."""
+    return sending.preview(db, _cycle(db, user, cycle_id), wing_id)
+
+
+@router.post("/cycles/{cycle_id}/email", response_model=BulkEmailOut)
+def email_cycle(cycle_id: UUID, request: Request, data: Optional[BulkEmailSend] = None,
+                db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    """Queue the cycle's bills (one wing with `wing_id`); the background sender delivers them."""
+    data = data or BulkEmailSend()
+    return sending.queue_cycle(db, user, request, _cycle(db, user, cycle_id), data.wing_id, data.bill_ids)
+
+
+@router.post("/cycles/{cycle_id}/email/retry-failed", response_model=BulkEmailOut)
+def retry_failed_emails(cycle_id: UUID, request: Request, data: Optional[BulkEmailSend] = None,
+                        db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    data = data or BulkEmailSend()
+    return sending.retry_failed(db, user, request, _cycle(db, user, cycle_id), data.wing_id)

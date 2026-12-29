@@ -195,7 +195,7 @@ jobs:
       # two simultaneous sends answered once) and test_entry_intelligence_pg.py 5 (Draft an Entry: identical saves under
       # concurrency give one voucher, retry after a failure, different references, two makers): 91 expected
       # in total (86 measured on 20 Dec 2026 plus these 5), none skipped. test_bill_email_pg.py adds 36 (bill email tables, settings and sending,
-      # resident columns and their migration; it creates and drops databases of its own): 127.
+      # resident columns and their migration; it creates and drops databases of its own) and one two-bulk-sends race: 128.
       - name: Accounts Agent PostgreSQL integration tests
         env:
           AGENT_TEST_PG_URL: postgresql://ci:ci-throwaway-password@localhost:5432/agent_test
@@ -210,5 +210,5 @@ jobs:
             tests/billing/test_repair_stale_issued_statuses_pg.py tests/billing/test_payment_locking_pg.py \
             tests/billing/test_receipt_numbers_pg.py tests/billing/test_bill_email_pg.py -ra -q -o log_cli=false -p no:cacheprovider \
             --junitxml=test-results/agent-postgres.xml
-          python scripts/ci/check_test_results.py test-results/agent-postgres.xml --min-tests 127 --max-skipped 0 \
+          python scripts/ci/check_test_results.py test-results/agent-postgres.xml --min-tests 128 --max-skipped 0 \
             --title "Accounts Agent PostgreSQL tests"

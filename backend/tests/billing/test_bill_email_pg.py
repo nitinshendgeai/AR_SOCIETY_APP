@@ -438,3 +438,18 @@ def test_pg_one_queued_send_is_claimed_by_one_worker(db_at_head, session, world,
 
     session.expire_all()
     assert sent == ["owner@example.test"] and session.get(BillEmailLog, row.id).status == "sent"
+
+
+def test_pg_two_bulk_sends_at_once_queue_each_bill_once(db_at_head, session, world, monkeypatch):
+    sent = _ready_to_send(session, world, monkeypatch)
+
+    def bulk(s):
+        cycle = s.get(MaintenanceBill, world.bill.id).cycle
+        return bill_email_send.queue_cycle(s, s.get(User, world.user.id), None, cycle)
+
+    done = _both(db_at_head, bulk)
+
+    assert sorted((d["queued"], d["left_alone"]) for d in done) == [(0, 1), (1, 0)]
+    session.expire_all()
+    rows = session.query(BillEmailLog).filter_by(bill_id=world.bill.id).all()
+    assert [(r.send_no, r.status) for r in rows] == [(1, "queued")] and sent == []

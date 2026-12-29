@@ -58,6 +58,8 @@ app = FastAPI(
 # ── Automatic tasks ──────────────────────────────────────────────────────────
 from app.modules.automation import scheduler  # noqa: E402
 scheduler.start()
+from app.modules.billing.services import bill_email_queue  # noqa: E402
+bill_email_queue.start()
 
 # ── Exception handlers ────────────────────────────────────────────────────────
 app.add_exception_handler(RequestValidationError, validation_exception_handler)

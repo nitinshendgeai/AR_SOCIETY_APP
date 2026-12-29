@@ -14,7 +14,7 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr
 from typing import Optional
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import HTTPException
 from sqlalchemy.exc import IntegrityError
@@ -28,6 +28,7 @@ from app.models.society import AccountStatus, Society
 from app.models.wing import Wing
 from app.modules.billing.models.billing import BillStatus, MaintenanceBill
 from app.modules.billing.models.email import BillEmailLog
+from app.modules.billing.services import bill_email_queue as queue
 from app.modules.billing.services.bill_email import GMAIL_HOST, GMAIL_PORT, get_settings
 from app.modules.billing.services.bill_pdf import flat_label
 from app.modules.billing.services.billing_service import BillingService
@@ -41,6 +42,9 @@ logger = logging.getLogger(__name__)
 
 LOCK_FOR = timedelta(minutes=5)     # a `sending` row older than this was abandoned mid-send
 WORKER = f"{socket.gethostname()}:{os.getpid()}"[:60]
+AUTO_ATTEMPTS = 4                   # the first try and three automatic retries
+BACK_OFF = (timedelta(minutes=1), timedelta(minutes=5), timedelta(minutes=15))
+BULK = (BillStatus.ISSUED, BillStatus.PARTIALLY_PAID, BillStatus.OVERDUE)      # a paid bill is sent one at a time
 
 _MESSAGES = {
     "connect": "Could not connect to Gmail from the server.",
@@ -50,7 +54,7 @@ _MESSAGES = {
     "unconfirmed": "The connection was lost while sending. It may or may not have arrived.",
     "pdf": "The bill PDF could not be prepared.",
     "key": "The saved App Password could not be read. Enter it again in the mail settings.",
-    "cancelled": "Bill email was turned off before this was sent.",
+    "cancelled": "Not sent: bill email was turned off, or the bill was cancelled, before its turn.",
 }
 
 
@@ -167,6 +171,8 @@ def _queue(db, user, request, bill, *, row: Optional[BillEmailLog], send_no: int
     """Record the intent to send: a new row, or `row` again. Returns (row, True if it is waiting to be sent)."""
     to = choose_recipient(db, bill.flat_id)
     previous = None
+    if row is not None and row.send_no is None and not to.skip_reason:
+        row.send_no = send_no                        # an earlier skip that can now be sent
     if row is None:
         row = BillEmailLog(society_id=bill.society_id, bill_id=bill.id, invoice_number=bill.invoice_number,
                            attempts=0, send_no=None if to.skip_reason else send_no)
@@ -177,6 +183,7 @@ def _queue(db, user, request, bill, *, row: Optional[BillEmailLog], send_no: int
     _address_row(row, to)
     row.status = "skipped" if to.skip_reason else "queued"
     row.error_code = row.error_message = None
+    row.next_attempt_at = None
     row.requested_by = user.id
     if resend_of is not None:
         row.resend_of_id, row.resend_reason = resend_of.id, reason
@@ -222,8 +229,50 @@ def _finish(db: Session, row_id: UUID, status: str, code: Optional[str] = None, 
     db.commit()
 
 
-def deliver(db: Session, row_id: UUID) -> None:
-    """Send one queued row, if nobody else has taken it. Eligibility is checked again just before handover."""
+def sent_last_day(db: Session, society_id: UUID) -> int:
+    """Mail that counts against the daily limit: sent, or possibly sent, in the last 24 hours."""
+    since = datetime.utcnow() - timedelta(hours=24)
+    return db.query(BillEmailLog).filter(
+        BillEmailLog.society_id == society_id,
+        ((BillEmailLog.status == "sent") & (BillEmailLog.sent_at >= since))
+        | ((BillEmailLog.status == "unconfirmed") & (BillEmailLog.updated_at >= since))).count()
+
+
+def _closed(db: Session, society_id: UUID) -> bool:
+    status = db.query(Society.account_status).filter(Society.id == society_id).scalar()
+    return status in (AccountStatus.SUSPENDED, AccountStatus.CANCELLED)
+
+
+def _refused_temporarily(db: Session, row: BillEmailLog, error: AccountDeliveryError, subject: str) -> bool:
+    """For the background sender: put a send that certainly did not leave back in the queue, if trying again can
+    help. Returns False when the failure should stand."""
+    now = datetime.utcnow()
+    if error.quota:
+        _finish(db, row.id, "queued", "refused", subject=subject, next_attempt_at=now + timedelta(hours=24))
+        db.query(BillEmailLog).filter(BillEmailLog.society_id == row.society_id, BillEmailLog.status == "queued") \
+            .update({"next_attempt_at": now + timedelta(hours=24)}, synchronize_session=False)
+        db.commit()
+        return True
+    temporary = error.stage == "connect" or (error.refused and error.code is not None and 400 <= error.code < 500)
+    if not temporary or row.attempts % AUTO_ATTEMPTS == 0:
+        return False
+    wait = BACK_OFF[(row.attempts - 1) % AUTO_ATTEMPTS]
+    _finish(db, row.id, "queued", "connect" if error.stage == "connect" else "refused", subject=subject,
+            next_attempt_at=now + wait)
+    return True
+
+
+def deliver(db: Session, row_id: UUID, auto_retry: bool = False) -> None:
+    """Send one queued row, if nobody else has taken it. Eligibility is checked again just before handover.
+    `auto_retry` is for the background sender, which comes back to a row it puts back in the queue."""
+    waiting = db.query(BillEmailLog).filter(BillEmailLog.id == row_id, BillEmailLog.status == "queued").first()
+    if waiting is None:
+        return
+    account = get_settings(db, waiting.society_id)
+    if account is not None and sent_last_day(db, waiting.society_id) >= account.daily_limit:
+        waiting.next_attempt_at = datetime.utcnow() + timedelta(hours=1)     # it waits its turn
+        db.commit()
+        return
     claimed = db.query(BillEmailLog).filter(BillEmailLog.id == row_id, BillEmailLog.status == "queued").update(
         {"status": "sending", "locked_until": datetime.utcnow() + LOCK_FOR, "locked_by": WORKER,
          "attempts": BillEmailLog.attempts + 1}, synchronize_session=False)
@@ -235,7 +284,7 @@ def deliver(db: Session, row_id: UUID) -> None:
     bill = db.get(MaintenanceBill, row.bill_id) if row.bill_id else None
     account = get_settings(db, row.society_id)
     if account is None or not account.is_enabled or bill is None or bill.society_id != row.society_id \
-            or bill.bill_status not in SENDABLE:
+            or bill.bill_status not in SENDABLE or _closed(db, row.society_id):
         return _finish(db, row_id, "failed", "cancelled")
     try:
         pdf = BillingService(db).generate_bill_pdf(bill.id)
@@ -258,6 +307,11 @@ def deliver(db: Session, row_id: UUID) -> None:
         EmailService.deliver_with_account(message, host=GMAIL_HOST, port=GMAIL_PORT,
                                           username=username, password=password)
     except AccountDeliveryError as e:
+        if auto_retry and (e.stage == "connect" or e.refused):
+            if _refused_temporarily(db, db.get(BillEmailLog, row_id), e, subject):
+                return
+        if e.stage == "login":
+            queue.pause(db, row.society_id, _MESSAGES["login"])
         if e.stage != "send":
             return _finish(db, row_id, "failed", e.stage, subject=subject)
         if e.refused:
@@ -282,7 +336,7 @@ def send_bill(db: Session, user, request, bill_id: UUID, society_id: Optional[UU
             row, waiting = _first_send(db, user, request, bill, latest)
         else:
             row, waiting = _resend(db, user, request, bill, latest, resend_of, reason)
-        row_id = row.id
+        row_id, society = row.id, row.society_id
         db.commit()
     except IntegrityError:                            # another request recorded the same send first
         db.rollback()
@@ -291,8 +345,17 @@ def send_bill(db: Session, user, request, bill_id: UUID, society_id: Optional[UU
             raise HTTPException(409, "This bill is already being emailed. Check its status.")
         return latest.id
     if waiting:
-        deliver(db, row_id)
+        queue.resume(db, society, _MESSAGES["login"])     # after the commit: resume commits too
+        _dispatch(db, row_id)
     return row_id
+
+
+def _dispatch(db: Session, row_id: UUID) -> None:
+    """Leave a queued row to the background sender, or send it now where none is running (tests, local use)."""
+    if queue.running():
+        queue.wake()
+    else:
+        deliver(db, row_id)
 
 
 def _first_send(db, user, request, bill, latest) -> tuple:
@@ -341,11 +404,118 @@ def retry(db: Session, user, request, log_id: UUID, society_id: Optional[UUID]) 
     if row.status != "failed":
         raise HTTPException(409, f"Only a failed send can be retried. This one is {row.status}.")
     row, waiting = _queue(db, user, request, bill, row=row, send_no=row.send_no, notes="Bill email retry")
-    row_id = row.id
+    row_id, society = row.id, row.society_id
     db.commit()
     if waiting:
-        deliver(db, row_id)
+        queue.resume(db, society, _MESSAGES["login"])
+        _dispatch(db, row_id)
     return row_id
+
+
+# ── a whole cycle or wing ────────────────────────────────────────────────────
+
+def _cycle_bills(db: Session, cycle, wing_id: Optional[UUID], bill_ids: Optional[list]) -> list:
+    query = db.query(MaintenanceBill).filter(
+        MaintenanceBill.cycle_id == cycle.id, MaintenanceBill.society_id == cycle.society_id,
+        MaintenanceBill.is_active == True, MaintenanceBill.bill_status.in_(BULK))        # noqa: E712
+    if wing_id is not None:
+        query = query.join(Flat, Flat.id == MaintenanceBill.flat_id).filter(Flat.wing_id == wing_id)
+    if bill_ids is not None:
+        query = query.filter(MaintenanceBill.id.in_(bill_ids))
+    return query.order_by(MaintenanceBill.invoice_number).all()
+
+
+def _standing(db: Session, bill: MaintenanceBill) -> tuple:
+    """Where a bill stands for a bulk send: (send | waiting | failed | unconfirmed | sent, the row to reuse)."""
+    latest = _latest(db, bill)
+    if latest is None:
+        skip = (db.query(BillEmailLog).filter(BillEmailLog.bill_id == bill.id, BillEmailLog.send_no.is_(None),
+                                              BillEmailLog.society_id == bill.society_id)
+                .order_by(BillEmailLog.created_at.desc()).first())
+        return "send", skip
+    if latest.status == "skipped":
+        return ("send", latest) if latest.send_no == 1 else ("sent", latest)
+    return {"queued": "waiting", "sending": "waiting"}.get(latest.status, latest.status), latest
+
+
+def preview(db: Session, cycle, wing_id: Optional[UUID] = None, bill_ids: Optional[list] = None) -> dict:
+    """What a bulk send would do now. Nothing is written."""
+    expire_abandoned(db, cycle.society_id)
+    counts = {"to_send": 0, "waiting": 0, "failed": 0, "unconfirmed": 0, "sent": 0}
+    skipped = []
+    for bill in _cycle_bills(db, cycle, wing_id, bill_ids):
+        where, _ = _standing(db, bill)
+        if where != "send":
+            counts[where] += 1
+            continue
+        to = choose_recipient(db, bill.flat_id)
+        if to.skip_reason:
+            skipped.append({"bill_id": bill.id, "invoice_number": bill.invoice_number,
+                            "flat_label": flat_label(bill.flat), "reason": to.skip_reason})
+        else:
+            counts["to_send"] += 1
+    account = get_settings(db, cycle.society_id)
+    limit = account.daily_limit if account else 0
+    used = sent_last_day(db, cycle.society_id)
+    queued = db.query(BillEmailLog).filter(BillEmailLog.society_id == cycle.society_id,
+                                           BillEmailLog.status.in_(("queued", "sending"))).count()
+    return {**counts, "skipped": skipped, "daily_limit": limit, "used_today": used,
+            "over_limit": max(0, counts["to_send"] + queued - max(0, limit - used)),
+            "enabled": bool(account and account.is_enabled)}
+
+
+def queue_cycle(db: Session, user, request, cycle, wing_id: Optional[UUID] = None,
+                bill_ids: Optional[list] = None) -> dict:
+    """Queue every issued, unpaid or overdue bill of the cycle that has not been emailed. A bill already sent,
+    possibly sent, waiting or failed is left alone."""
+    expire_abandoned(db, cycle.society_id)
+    bills = [b.id for b in _cycle_bills(db, cycle, wing_id, bill_ids)]
+    if not bills:
+        raise HTTPException(409, "There is no issued, unpaid bill to email here.")
+    batch, queued, skipped, left = uuid4(), 0, 0, 0
+    for bill_id in bills:
+        bill = _locked_bill(db, bill_id, cycle.society_id)
+        if bill.bill_status not in BULK:              # paid or cancelled since the list was read
+            left += 1
+            db.commit()
+            continue
+        _ready(db, bill)
+        where, row = _standing(db, bill)
+        if where != "send":
+            left += 1
+            db.commit()
+            continue
+        try:
+            row, waiting = _queue(db, user, request, bill, row=row, send_no=1, notes="Bill email queued in bulk")
+            row.batch_id = batch
+            db.commit()                               # one bill at a time, so a failure keeps what is done
+        except IntegrityError:                        # somebody queued the same bill meanwhile
+            db.rollback()
+            left += 1
+            continue
+        queued, skipped = queued + waiting, skipped + (not waiting)
+    queue.resume(db, cycle.society_id, _MESSAGES["login"])
+    queue.wake()
+    return {"batch_id": batch, "queued": queued, "skipped": skipped, "left_alone": left}
+
+
+def retry_failed(db: Session, user, request, cycle, wing_id: Optional[UUID] = None) -> dict:
+    """Queue again every first send of the cycle that failed. Unconfirmed sends and resends are never included."""
+    batch, queued, skipped = uuid4(), 0, 0
+    for bill_id in [b.id for b in _cycle_bills(db, cycle, wing_id, None)]:
+        bill = _locked_bill(db, bill_id, cycle.society_id)
+        latest = _latest(db, bill)
+        if latest is None or latest.status != "failed" or latest.send_no != 1:
+            db.commit()
+            continue
+        _ready(db, bill)
+        row, waiting = _queue(db, user, request, bill, row=latest, send_no=1, notes="Bill email retry in bulk")
+        row.batch_id = batch
+        db.commit()
+        queued, skipped = queued + waiting, skipped + (not waiting)
+    queue.resume(db, cycle.society_id, _MESSAGES["login"])
+    queue.wake()
+    return {"batch_id": batch, "queued": queued, "skipped": skipped, "left_alone": 0}
 
 
 def log_rows(db: Session, society_id: UUID, *, cycle_id: Optional[UUID] = None,

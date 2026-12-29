@@ -2,6 +2,12 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-29 (Bulk bill email, server)
+
+### feat: queue and bulk send for bill email
+- New: `GET /billing/cycles/{cycle_id}/email-preview`, `POST /billing/cycles/{cycle_id}/email` (optional `wing_id`), `POST .../email/retry-failed`.
+- A background sender delivers queued mail a few seconds apart, within the society's daily limit, retrying temporary failures three times. A single send is now queued too. No migration.
+
 ## 2026-12-29 (Wing filter and email button)
 
 ### feat: bill one wing at a time

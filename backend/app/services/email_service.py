@@ -32,16 +32,20 @@ from email.mime.text import MIMEText
 
 from app.core.config import settings
 
+from typing import Optional
+
 logger = logging.getLogger(__name__)
 
 
 class AccountDeliveryError(Exception):
     """A send through a given account failed. `stage` is connect, tls, login or send; `detail` is safe to log.
-    At the send stage, `refused` means the server said no; otherwise it may have taken the message."""
+    At the send stage, `refused` means the server said no; otherwise it may have taken the message. `code` is the
+    server's SMTP reply code when it gave one; `quota` means the account's daily sending limit is used up."""
 
-    def __init__(self, stage: str, detail: str, refused: bool = False):
+    def __init__(self, stage: str, detail: str, refused: bool = False, code: Optional[int] = None,
+                 quota: bool = False):
         super().__init__(f"{stage}: {detail}")
-        self.stage, self.detail, self.refused = stage, detail, refused
+        self.stage, self.detail, self.refused, self.code, self.quota = stage, detail, refused, code, quota
 
 
 _REFUSALS = (smtplib.SMTPSenderRefused, smtplib.SMTPRecipientsRefused, smtplib.SMTPDataError)
@@ -106,7 +110,7 @@ class EmailService:
                              username: str, password: str) -> None:
         """Send `message` through a given account, now, in the caller's thread. STARTTLS with a verified certificate
         is always used, whatever the platform's own SMTP settings say. Raises AccountDeliveryError."""
-        stage, accepted, failure, refused = "connect", False, None, False
+        stage, accepted, failure, refused, code, quota = "connect", False, None, False, None, False
         try:
             with smtplib.SMTP(host, port, timeout=10) as server:
                 stage = "tls"
@@ -121,9 +125,24 @@ class EmailService:
                 logger.warning(f"[email] message accepted by the server, but closing the connection failed: {cls._describe(e)}")
             else:
                 failure, refused = cls._describe(e), isinstance(e, _REFUSALS)
+                code, quota = cls._reply(e)
         if failure:     # raised outside the except block, so the original exception is not attached to it
             logger.error(f"[email] account delivery failed at {stage}: {failure}")
-            raise AccountDeliveryError(stage, failure, refused)
+            raise AccountDeliveryError(stage, failure, refused, code, quota)
+
+    @staticmethod
+    def _reply(error: Exception) -> tuple:
+        """The server's reply code, and whether it says the daily sending limit is used up (Gmail: 5.4.5)."""
+        if isinstance(error, smtplib.SMTPRecipientsRefused):
+            replies = list(error.recipients.values())
+        elif isinstance(error, smtplib.SMTPResponseException):
+            replies = [(error.smtp_code, error.smtp_error)]
+        else:
+            return None, False
+        if not replies:
+            return None, False
+        code, text = replies[0]
+        return code, b"5.4.5" in (text if isinstance(text, bytes) else str(text).encode())
 
     @staticmethod
     def _describe(error: Exception) -> str:
