@@ -92,7 +92,10 @@ MaintenanceBill _bill([String status = 'issued']) => MaintenanceBill.fromJson({
       'discount_amount': '0', 'total_amount': '10', 'paid_amount': '0', 'outstanding': '10',
     });
 
-Widget _card() => BillEmailCard(bill: _bill(), societyId: 's1');
+Widget _card() => Column(children: [
+      BillEmailButton(bill: _bill(), societyId: 's1'),
+      BillEmailCard(bill: _bill(), societyId: 's1'),
+    ]);
 
 BillEmailLog _row(String status, {int? sendNo = 1, String? skip, String id = 'l1'}) =>
     BillEmailLog(id: id, billId: 'b1', status: status, sendNo: sendNo, skipReason: skip);
@@ -160,7 +163,7 @@ void main() {
       final api = _Api()..account = const BillEmailSettings(configured: true);
       await _pump(t, _card(), api: api);
       expect(find.textContaining('turned off'), findsOneWidget);
-      expect(t.widget<ElevatedButton>(find.byKey(const Key('bill-email-action'))).onPressed, isNull);
+      expect(t.widget<OutlinedButton>(find.byKey(const Key('bill-email-action'))).onPressed, isNull);
     });
   });
 

@@ -1289,8 +1289,9 @@ class BillingService:
         self.db.refresh(bill)
         return bill
 
-    def issue_all_bills(self, cycle_id: UUID, user: User, request=None) -> dict:
-        """Issue the cycle's generated bills, each in its own transaction under its own lock.
+    def issue_all_bills(self, cycle_id: UUID, user: User, request=None, wing_id: Optional[UUID] = None) -> dict:
+        """Issue the cycle's generated bills (of one wing when `wing_id` is given), each in its own transaction under
+        its own lock.
 
         Nothing is changed unless every bill passes `issue_blockers` (422 names each one that does not). Requests can
         still overlap after that, so each bill is locked and its status read again before it is touched: one already
@@ -1302,7 +1303,8 @@ class BillingService:
         cycle = self.cycle_repo.get(cycle_id)
         if not cycle: raise HTTPException(404, "Billing cycle not found")
         assert_society_access(user, cycle.society_id)
-        pending = sorted((b for b in self.bill_repo.get_by_cycle(cycle_id) if b.bill_status == BillStatus.GENERATED),
+        pending = sorted((b for b in self.bill_repo.get_by_cycle(cycle_id) if b.bill_status == BillStatus.GENERATED
+                          and (wing_id is None or (b.flat is not None and b.flat.wing_id == wing_id))),
                          key=lambda b: str(b.id))
         if not pending:
             raise HTTPException(409, "No generated bills left to issue in this cycle")

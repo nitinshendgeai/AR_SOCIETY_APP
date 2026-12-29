@@ -999,9 +999,10 @@ def regenerate_bills(cycle_id: UUID, request: Request, charge_interest: bool = T
             "cycle_id": str(cycle_id)}
 
 @router.post("/cycles/{cycle_id}/issue-all", dependencies=[Depends(manager_above)])
-def issue_all_bills(cycle_id: UUID, request: Request, db: Session = Depends(get_db),
+def issue_all_bills(cycle_id: UUID, request: Request, wing_id: Optional[UUID] = None, db: Session = Depends(get_db),
                     user: User = Depends(get_current_user)):
-    outcome = BillingService(db).issue_all_bills(cycle_id, user, request)
+    """`wing_id` issues only that wing's bills."""
+    outcome = BillingService(db).issue_all_bills(cycle_id, user, request, wing_id)
     return {"bills_issued": outcome["issued"], "cycle_id": str(cycle_id), **outcome}
 
 @router.get("/cycles/{cycle_id}/payment-check", dependencies=[Depends(manager_above)])

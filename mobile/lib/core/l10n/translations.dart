@@ -761,4 +761,8 @@ const Map<String, Map<String, String>> kTranslations = {
   'Stop emailing bills to this resident?': {'hi': 'इस निवासी को बिल ईमेल करना बंद करें?', 'mr': 'या रहिवाशाला बिले ईमेल करणे बंद करायचे?'},
   'Email bills to this resident again?': {'hi': 'इस निवासी को फिर बिल ईमेल करें?', 'mr': 'या रहिवाशाला पुन्हा बिले ईमेल करायची?'},
   'Another resident of this flat with the same email has opted out, so it stays blocked.': {'hi': 'इसी ईमेल वाले इस फ़्लैट के दूसरे निवासी ने ईमेल बंद किया है, इसलिए यह रुका रहेगा।', 'mr': 'याच ईमेलच्या या फ्लॅटमधील दुसऱ्या रहिवाशाने ईमेल बंद केले आहे, म्हणून तो बंदच राहील.'},
+  'All wings': {'hi': 'सभी विंग', 'mr': 'सर्व विंग'},
+  'Issue {n} bills of {wing}': {'hi': '{wing} के {n} बिल जारी करें', 'mr': '{wing} ची {n} बिले जारी करा'},
+  'Issue {n} bills of {wing}?': {'hi': '{wing} के {n} बिल जारी करें?', 'mr': '{wing} ची {n} बिले जारी करायची?'},
+  'Generate {n} bills of {wing}?': {'hi': '{wing} के {n} बिल बनाएँ?', 'mr': '{wing} ची {n} बिले तयार करायची?'},
 };

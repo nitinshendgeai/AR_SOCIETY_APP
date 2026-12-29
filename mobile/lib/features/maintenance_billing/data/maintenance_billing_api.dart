@@ -2198,8 +2198,9 @@ class MaintenanceBillingApi {
     return (r.data as Map<String, dynamic>)['bills_generated'] as int;
   }
 
-  Future<int> issueAll(String cycleId) async {
-    final r = await _dio.post('/billing/cycles/$cycleId/issue-all', options: _longRunning);
+  Future<int> issueAll(String cycleId, {String? wingId}) async {
+    final r = await _dio.post('/billing/cycles/$cycleId/issue-all',
+        queryParameters: {if (wingId != null) 'wing_id': wingId}, options: _longRunning);
     final data = r.data as Map<String, dynamic>;
     // A run that stopped part-way is reported, never shown as a success; the bills already issued stay issued.
     if (data['complete'] == false) {

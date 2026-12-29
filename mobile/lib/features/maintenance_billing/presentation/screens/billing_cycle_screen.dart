@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/wing_filter.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/payment_check_screen.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/charge_interest_question.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/bill_date_row.dart';
@@ -99,15 +100,15 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
 
   bool _canDeleteBills(BillingCycle c) => c.isFinalized && c.canDelete && c.generatedCount > 0;
 
-  Future<void> _issueAll(int count) async {
+  Future<void> _issueAll(int count, {String? wing, String? wingId}) async {
     final ok = await _confirm(
-      'Issue $count bills?',
+      wing == null ? 'Issue $count bills?' : context.trf('Issue {n} bills of {wing}?', {'n': count, 'wing': wing}),
       'Residents will be notified and can see their bill in the app.',
       'Issue All',
     );
     if (!ok) return;
     await _run(() async {
-      final n = await ref.read(maintenanceBillingApiProvider).issueAll(widget.cycleId);
+      final n = await ref.read(maintenanceBillingApiProvider).issueAll(widget.cycleId, wingId: wingId);
       if (mounted) AppToast.success(context, '$n bills issued to residents');
     });
   }
@@ -241,6 +242,21 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
     }
   }
 
+  String? _wingChosen; // null: all wings
+
+  List<MaintenanceBill> get _bills =>
+      ref.read(cycleBillsProvider(widget.cycleId)).valueOrNull ?? const <MaintenanceBill>[];
+
+  List<String> get _wings => {
+        for (final b in _bills)
+          if (b.wingName != null && b.wingName!.isNotEmpty) b.wingName!
+      }.toList()..sort();
+
+  /// The chosen wing, forgotten if its bills are gone.
+  String? get _wing => _wings.contains(_wingChosen) ? _wingChosen : null;
+
+  Widget _wingFilter() => WingFilter(wings: _wings, value: _wing, onChanged: (w) => setState(() => _wingChosen = w));
+
   bool _matches(MaintenanceBill b) {
     final passes = switch (_filter) {
       _BillFilter.all => true,
@@ -249,7 +265,7 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
       _BillFilter.paid => b.isPaid,
       _BillFilter.notIssued => b.isGenerated,
     };
-    if (!passes) return false;
+    if (!passes || (_wing != null && b.wingName != _wing)) return false;
     if (_search.isEmpty) return true;
     final q = _search.toLowerCase();
     return b.flatLabel.toLowerCase().contains(q) ||
@@ -367,6 +383,9 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
                     label: Text(context.tr('Download Excel')),
                   ),
                 ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _wingFilter()),
               ),
               SliverToBoxAdapter(child: _filters()),
               ...billsAsync.when<List<Widget>>(
@@ -513,7 +532,9 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
     final regenerate = cycle.canRegenerate
         ? ('Regenerate Bills', Icons.restart_alt_rounded, () => _regenerate(cycle))
         : null;
-    final main = action ?? regenerate;          // every bill cancelled: nothing to issue, but they can be made again
+    // Every bill cancelled: nothing to issue, but they can be made again. Not promoted just because the chosen wing
+    // has nothing to issue: regenerating is for the whole cycle.
+    final main = action ?? (cycle.awaitingIssue ? null : regenerate);
     final extras = <Widget>[
       if (cycle.isFinalized)
         Expanded(
@@ -538,13 +559,20 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
         ),
     ];
     if (main == null && extras.isEmpty) return null;
-    return _bar(main, secondary: action != null ? regenerate : null, extras: extras);
+    return _bar(main, secondary: main != null && action == null ? null : regenerate, extras: extras);
   }
 
   /// The cycle's next step: a bottom bar on phones, a header button on desktop.
   (String, IconData, VoidCallback)? _action(BillingCycle cycle) {
     if (!cycle.isFinalized) {
       return ('Calculate & Preview Bills', Icons.calculate_rounded, _generate);
+    }
+    final wing = _wing;
+    if (cycle.awaitingIssue && wing != null) {
+      final waiting = [for (final b in _bills) if (b.isGenerated && b.wingName == wing) b];
+      if (waiting.isEmpty) return null;
+      return (context.trf('Issue {n} bills of {wing}', {'n': waiting.length, 'wing': wing}), Icons.send_rounded,
+          () => _issueAll(waiting.length, wing: wing, wingId: waiting.first.wingId));
     }
     if (cycle.awaitingIssue) {
       return ('Issue ${cycle.generatedCount} Bills to Residents', Icons.send_rounded,
@@ -569,6 +597,8 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
               hint: 'Search flat, resident or bill no.',
               onChanged: (v) => setState(() => _search = v.trim()),
             ),
+            const SizedBox(width: 12),
+            _wingFilter(),
             const SizedBox(width: 12),
             Expanded(child: Wrap(spacing: 8, children: _filterChips())),
           ]),

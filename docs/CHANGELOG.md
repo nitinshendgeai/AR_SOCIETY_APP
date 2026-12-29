@@ -2,6 +2,12 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-29 (Wing filter and email button)
+
+### feat: bill one wing at a time
+- The cycle's bill list and the bill preview have a wing filter. Bills can be generated and issued for one wing (`issue-all` takes an optional `wing_id`).
+- On the bill screen the email button sits with View, Download and Share. Emailing a whole wing is not built yet.
+
 ## 2026-12-28 (Bill email screens)
 
 ### feat: set up and use bill email from the app

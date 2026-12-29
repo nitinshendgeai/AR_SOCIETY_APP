@@ -624,3 +624,10 @@ and 6 was added (an addition, not an assertion change).
 - **Why:** the API had no screens.
 - **Alternatives:** the office switches on the resident form (they save on their own calls, so they are on the resident page). "Email all bills" waits for bulk sending.
 - **Approver:** project owner ("Approve and build").
+
+## DD-056 — Wing-wise billing (APPROVED 2026-12-29; implemented locally)
+
+- **What:** an "All wings" dropdown on the cycle's bill list and on the bill preview; generate and issue act on the chosen wing.
+- **Why:** societies bill and issue wing by wing.
+- **Alternatives:** issuing bills one request at a time from the app (rejected: stops if the screen is closed). Emailing a wing waits for bulk sending (Step 5).
+- **Approver:** project owner ("Yes" to stage 1).
