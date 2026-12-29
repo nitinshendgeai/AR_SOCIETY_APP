@@ -93,6 +93,10 @@ Server refusal messages are in English; status and skip reasons are translated i
 - The office opt-out switch is offered only when no login is linked; the server also allows it for a disabled login.
 - The Remove button is offered to the Society Admin only, as the server allows.
 
+## Change after live test (2026-12-29)
+Requested by the project owner: the email button (Email bill / Retry / Send again) sits in the row with View,
+Download and Share; the Email card below now only reports status.
+
 ## Test results
 2026-12-28, Flutter 3.47.5: `flutter test` 1376 passed; `test/bill_email_test.dart` 18 of them (actions, roles,
 Marathi at 390 and 1440 in both looks). `flutter analyze`: no errors or warnings. `flutter build web --release` built.

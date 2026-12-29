@@ -106,6 +106,7 @@ class _MaintenanceBillDetailScreenState extends ConsumerState<MaintenanceBillDet
       button('bill-view', Icons.print_rounded, 'View / Print', PdfDelivery.open),
       button('bill-download', Icons.download_rounded, 'Download', PdfDelivery.download),
       button('bill-share', Icons.share_rounded, 'WhatsApp / Share', PdfDelivery.share),
+      if (widget.canManage && BillEmailCard.appliesTo(bill)) BillEmailButton(bill: bill, societyId: widget.societyId),
     ]);
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/wing_filter.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/charge_interest_question.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/bill_date_row.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
@@ -33,6 +34,13 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
   String _search = '';
   /// Flats the person unticked; every other flat listed is billed.
   final Set<String> _unticked = {};
+  String? _wing; // null: all wings
+
+  static String _wingOf(FlatPreview f) {
+    final i = f.flatLabel.lastIndexOf(' / ');
+    return i < 0 ? '' : f.flatLabel.substring(0, i);
+  }
+
   /// The bill date chosen here; null leaves it to the server (the cycle's start, or today if that is earlier).
   DateTime? _billDate;
 
@@ -50,7 +58,9 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Generate $count bills?'),
+        title: Text(_wing == null
+            ? 'Generate $count bills?'
+            : context.trf('Generate {n} bills of {wing}?', {'n': count, 'wing': _wing!})),
         content: const Text('Bills are created as shown. Residents won\'t see them until you issue them.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
@@ -83,11 +93,12 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
     final previewAsync = ref.watch(cyclePreviewProvider(widget.cycleId));
     final preview = previewAsync.valueOrNull;
     final billable = preview == null ? null : _billable(preview);
-    final chosen = billable == null
-        ? const <FlatPreview>[]
-        : [for (final f in billable) if (!_unticked.contains(f.flatId)) f];
+    final wings = ({for (final f in billable ?? const <FlatPreview>[]) _wingOf(f)}..remove('')).toList()..sort();
+    if (!wings.contains(_wing)) _wing = null;
+    final inWing = [for (final f in billable ?? const <FlatPreview>[]) if (_wing == null || _wingOf(f) == _wing) f];
+    final chosen = [for (final f in inWing) if (!_unticked.contains(f.flatId)) f];
     // Every flat of a cycle with no bills yet is the plain generation; anything else names the flats.
-    final everything = !widget.billOthers && preview != null && chosen.length == preview.flats.length;
+    final everything = !widget.billOthers && _wing == null && preview != null && chosen.length == preview.flats.length;
     final count = everything ? preview.flatsCount : chosen.length;
 
     InterestFigures interest() {
@@ -140,7 +151,7 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
             ));
           }
           final q = _search.toLowerCase();
-          final flats = q.isEmpty ? billable : billable.where((f) => f.flatLabel.toLowerCase().contains(q)).toList();
+          final flats = q.isEmpty ? inWing : inWing.where((f) => f.flatLabel.toLowerCase().contains(q)).toList();
           final total = everything ? p.total : chosen.fold(0.0, (s, f) => s + amountOf(f.total)).toStringAsFixed(2);
           final avg = count > 0 ? amountOf(total) / count : 0.0;
           return RefreshIndicator(
@@ -152,6 +163,11 @@ class _CyclePreviewScreenState extends ConsumerState<CyclePreviewScreen> {
                   _BlockersCard(blockers: p.blockers),
                   const SizedBox(height: 10),
                 ],
+                if (wings.length > 1)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: WingFilter(wings: wings, value: _wing, onChanged: (w) => setState(() => _wing = w)),
+                  ),
                 KpiGrid(cards: [
                   KpiCard(
                     icon: Icons.receipt_long_rounded,

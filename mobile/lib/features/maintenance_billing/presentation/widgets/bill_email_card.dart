@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
-import 'package:ar_society_app/core/layout/app_shell.dart' show isDesktopLayout;
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/maintenance_billing/data/bill_email_api.dart';
@@ -18,49 +17,56 @@ const _skipReasons = {
   'no_longer_eligible': 'The recipient was no longer eligible at the time of sending',
 };
 
-/// "Email bill" on the office's bill screen: whether it went, to whom or why not, and the one thing to do next.
-class BillEmailCard extends ConsumerStatefulWidget {
-  final MaintenanceBill bill;
-  final String? societyId;
-  const BillEmailCard({super.key, required this.bill, this.societyId});
-
-  static bool appliesTo(MaintenanceBill bill) => !const {'draft', 'generated', 'cancelled'}.contains(bill.status);
-
-  @override
-  ConsumerState<BillEmailCard> createState() => _BillEmailCardState();
+String _sendSummary(BuildContext context, BillEmailLog row) {
+  final who = [row.recipientName, row.recipientEmail].whereType<String>().join(', ');
+  return switch (row.status) {
+    'sent' => context.trf('Sent to {who}', {'who': who}) +
+        (row.sentAt == null ? '' : ' · ${DateFormat('d MMM, h:mm a').format(row.sentAt!)}'),
+    'failed' => '${context.tr('Not sent')}: ${row.errorMessage ?? ''}',
+    'unconfirmed' => context.tr('May not have arrived: the connection was lost while sending'),
+    'skipped' => '${context.tr('Not sent')}: ${context.tr(_skipReasons[row.skipReason] ?? 'Nobody is eligible')}',
+    'sending' => context.tr('Sending'),
+    _ => context.tr('Waiting to be sent'),
+  };
 }
 
-class _BillEmailCardState extends ConsumerState<BillEmailCard> {
-  bool _busy = false;
+/// This bill's send that counts (the highest numbered one; a skip without a number sits beside it) and its newest row.
+({BillEmailLog? current, BillEmailLog? newest}) _state(List<BillEmailLog> all, String billId) {
+  final rows = all.where((r) => r.billId == billId).toList();
+  final numbered = rows.where((r) => r.sendNo != null).toList()..sort((a, b) => b.sendNo!.compareTo(a.sendNo!));
+  return (current: numbered.firstOrNull ?? rows.firstOrNull, newest: rows.firstOrNull);
+}
 
-  String get _societyId => widget.societyId ?? ref.read(currentUserProvider)?.societyId ?? '';
+String _societyOf(WidgetRef ref, String? given) => given ?? ref.read(currentUserProvider)?.societyId ?? '';
+
+/// The email button that sits with View, Download and Share: Email bill, Retry or Send again, as the history calls for.
+class BillEmailButton extends ConsumerStatefulWidget {
+  final MaintenanceBill bill;
+  final String? societyId;
+  const BillEmailButton({super.key, required this.bill, this.societyId});
+
+  @override
+  ConsumerState<BillEmailButton> createState() => _BillEmailButtonState();
+}
+
+class _BillEmailButtonState extends ConsumerState<BillEmailButton> {
+  bool _busy = false;
 
   Future<void> _run(Future<BillEmailLog> Function(BillEmailApi api) action) async {
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
       final row = await action(ref.read(billEmailApiProvider));
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text(_summary(row))));
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text(_sendSummary(context, row))));
     } catch (e) {
       if (mounted) messenger.showSnackBar(SnackBar(content: Text(friendlyErrorMessage(e))));
     } finally {
-      // Also after an error: a lost reply may still have sent it.
-      ref.invalidate(billEmailLogProvider(widget.bill.cycleId));
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        // Also after an error: a lost reply may still have sent it.
+        ref.invalidate(billEmailLogProvider(widget.bill.cycleId));
+        setState(() => _busy = false);
+      }
     }
-  }
-
-  String _summary(BillEmailLog row) {
-    final who = [row.recipientName, row.recipientEmail].whereType<String>().join(', ');
-    return switch (row.status) {
-      'sent' => context.trf('Sent to {who}', {'who': who}) +
-          (row.sentAt == null ? '' : ' · ${DateFormat('d MMM, h:mm a').format(row.sentAt!)}'),
-      'failed' => '${context.tr('Not sent')}: ${row.errorMessage ?? ''}',
-      'unconfirmed' => context.tr('May not have arrived: the connection was lost while sending'),
-      'skipped' => '${context.tr('Not sent')}: ${context.tr(_skipReasons[row.skipReason] ?? 'Nobody is eligible')}',
-      'sending' => context.tr('Sending'),
-      _ => context.tr('Waiting to be sent'),
-    };
   }
 
   Future<void> _send() async {
@@ -93,8 +99,41 @@ class _BillEmailCardState extends ConsumerState<BillEmailCard> {
 
   @override
   Widget build(BuildContext context) {
-    final log = ref.watch(billEmailLogProvider(widget.bill.cycleId));
-    final settings = ref.watch(billEmailSettingsProvider(_societyId)).valueOrNull;
+    final log = ref.watch(billEmailLogProvider(widget.bill.cycleId)).valueOrNull;
+    final settings = ref.watch(billEmailSettingsProvider(_societyOf(ref, widget.societyId))).valueOrNull;
+    final current = log == null ? null : _state(log, widget.bill.id).current;
+    final ready = !_busy && log != null && (settings?.isEnabled ?? false);
+
+    final (String label, VoidCallback? onTap) = switch (current?.status) {
+      'sending' => (context.tr('Sending'), null),
+      'failed' => (context.tr('Retry'), () => _run((api) => api.retry(current!.id))),
+      'sent' || 'unconfirmed' => (context.tr('Send again'), () => _sendAgain(current!)),
+      'skipped' when (current!.sendNo ?? 0) > 1 => (context.tr('Send again'), () => _sendAgain(current)),
+      _ => (context.tr('Email bill'), _send),
+    };
+    return OutlinedButton.icon(
+      key: const Key('bill-email-action'),
+      onPressed: ready ? onTap : null,
+      icon: _busy
+          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+          : const Icon(Icons.mail_outline_rounded, size: 18),
+      label: Text(label),
+    );
+  }
+}
+
+/// The office's note under those buttons: whether the bill was emailed, to whom, or why not.
+class BillEmailCard extends ConsumerWidget {
+  final MaintenanceBill bill;
+  final String? societyId;
+  const BillEmailCard({super.key, required this.bill, this.societyId});
+
+  static bool appliesTo(MaintenanceBill bill) => !const {'draft', 'generated', 'cancelled'}.contains(bill.status);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final log = ref.watch(billEmailLogProvider(bill.cycleId));
+    final settings = ref.watch(billEmailSettingsProvider(_societyOf(ref, societyId))).valueOrNull;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -111,52 +150,22 @@ class _BillEmailCardState extends ConsumerState<BillEmailCard> {
           error: (e, _) => AppErrorState(
               compact: true,
               message: friendlyErrorMessage(e),
-              onRetry: () => ref.invalidate(billEmailLogProvider(widget.bill.cycleId))),
-          data: (all) => _body(all.where((r) => r.billId == widget.bill.id).toList(), settings),
+              onRetry: () => ref.invalidate(billEmailLogProvider(bill.cycleId))),
+          data: (all) {
+            final (:current, :newest) = _state(all, bill.id);
+            final muted = TextStyle(fontSize: 12, color: AppTheme.textSecondary);
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(current == null ? context.tr('Not emailed yet') : _sendSummary(context, current)),
+              if (newest != null && current != null && newest.id != current.id && newest.status == 'skipped')
+                Text(_sendSummary(context, newest), style: muted),
+              if (settings != null && !settings.isEnabled)
+                Text(context.tr('Bill email is turned off. The Society Admin turns it on in Society Settings.'),
+                    style: muted),
+            ]);
+          },
         ),
       ]),
     );
-  }
-
-  Widget _body(List<BillEmailLog> rows, BillEmailSettings? settings) {
-    // The send that counts is the highest numbered one; a skip without a number sits beside it.
-    final numbered = rows.where((r) => r.sendNo != null).toList()..sort((a, b) => b.sendNo!.compareTo(a.sendNo!));
-    final current = numbered.firstOrNull ?? rows.firstOrNull;
-    final newest = rows.firstOrNull;
-    final off = settings != null && !settings.isEnabled;
-    final ready = !_busy && settings != null && settings.isEnabled;
-
-    final (String? label, VoidCallback? onTap) = switch (current?.status) {
-      'sending' => (null, null),
-      'failed' => (context.tr('Retry'), () => _run((api) => api.retry(current!.id))),
-      'sent' || 'unconfirmed' => (context.tr('Send again'), () => _sendAgain(current!)),
-      'skipped' when (current!.sendNo ?? 0) > 1 => (context.tr('Send again'), () => _sendAgain(current)),
-      _ => (context.tr('Email bill'), _send),
-    };
-    final button = label == null
-        ? null
-        : ElevatedButton.icon(
-            key: const Key('bill-email-action'),
-            style: ElevatedButton.styleFrom(minimumSize: const Size(48, 48)),
-            onPressed: ready ? onTap : null,
-            icon: _busy
-                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.mail_outline_rounded, size: 18),
-            label: Text(label),
-          );
-
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(current == null ? context.tr('Not emailed yet') : _summary(current)),
-      if (newest != null && current != null && newest.id != current.id && newest.status == 'skipped')
-        Text(_summary(newest), style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
-      if (off)
-        Text(context.tr('Bill email is turned off. The Society Admin turns it on in Society Settings.'),
-            style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
-      if (button != null) ...[
-        const SizedBox(height: 10),
-        isDesktopLayout(context) ? Align(alignment: Alignment.centerRight, child: button) : button,
-      ],
-    ]);
   }
 }
 

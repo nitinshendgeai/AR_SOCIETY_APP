@@ -185,3 +185,22 @@ def test_the_excel_download_is_for_managers_of_that_society(client, db):
     place_in(db, other, elsewhere)
     assert client.get(f"{B}/cycles/{cycle_id}/bills.xlsx").status_code in (401, 403)
     assert client.get(f"{B}/cycles/{cycle_id}/bills.xlsx", headers=other["headers"]).status_code == 403
+
+
+def test_issuing_one_wing_leaves_the_other_wings_bills_unissued(client, db):
+    society, admin, manager, head, cycle_id, *_ = _setup(client, db, "bfw")
+    _bill(client, admin, society.id, "housekeeping", "4000.00", date.today())
+    assert _gen(client, manager, cycle_id).status_code == 200
+    db.expire_all()
+    wing_id = _live(db, cycle_id)["101"].flat.wing_id
+    from uuid import uuid4
+    none = client.post(f"{B}/cycles/{cycle_id}/issue-all?wing_id={uuid4()}", headers=manager)
+    assert none.status_code == 409                                      # no bill of such a wing
+    r = client.post(f"{B}/cycles/{cycle_id}/issue-all?wing_id={wing_id}", headers=manager)
+    assert r.status_code == 200, r.text
+    db.expire_all()
+    bills = _live(db, cycle_id).values()
+    mine = [b for b in bills if b.flat.wing_id == wing_id]
+    assert r.json()["bills_issued"] == len(mine) > 0
+    assert all(b.bill_status == "issued" for b in mine)
+    assert all(b.bill_status == "generated" for b in bills if b.flat.wing_id != wing_id)
