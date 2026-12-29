@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:ar_society_app/features/maintenance_billing/data/bill_email_api.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/bill_email_bulk.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/wing_filter.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/payment_check_screen.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/charge_interest_question.dart';
@@ -40,7 +42,10 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
   bool _exporting = false; // the Excel sheet is being made
   bool _withReceipts = true; // print each bill with the receipts towards the previous one
 
-  void _refresh() => invalidateCycle(ref, widget.societyId, widget.cycleId);
+  void _refresh() {
+    invalidateCycle(ref, widget.societyId, widget.cycleId);
+    ref.invalidate(billEmailLogProvider(widget.cycleId));
+  }
 
   Future<bool> _confirm(String title, String body, String action) async =>
       await showDialog<bool>(
@@ -257,6 +262,38 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
 
   Widget _wingFilter() => WingFilter(wings: _wings, value: _wing, onChanged: (w) => setState(() => _wingChosen = w));
 
+  /// The bills the wing filter leaves; the email button and progress speak for these.
+  List<MaintenanceBill> get _inWing => [for (final b in _bills) if (_wing == null || b.wingName == _wing) b];
+
+  String? get _wingId => _wing == null ? null : _inWing.firstOrNull?.wingId;
+
+  /// Email the issued, unpaid bills of the cycle or chosen wing. Null when there are none, or this person may not.
+  ({String label, VoidCallback? onPressed, String? off})? _email() {
+    if (!_inWing.any(emailsInBulk)) return null;
+    final settings = ref.watch(billEmailSettingsProvider(widget.societyId));
+    if (settings.hasError) return null;
+    final enabled = settings.valueOrNull?.isEnabled;
+    final wing = _wing;
+    return (
+      label: wing == null ? context.tr('Email all bills') : context.trf('Email {wing} bills', {'wing': wing}),
+      onPressed: enabled == true && !_busy
+          ? () => emailCycleBills(context, ref, cycleId: widget.cycleId, wing: wing, wingId: _wingId)
+          : null,
+      off: enabled == false
+          ? context.tr('Bill email is turned off. The Society Admin turns it on in Society Settings.')
+          : null,
+    );
+  }
+
+  Widget _progress() => BulkEmailProgress(
+        cycleId: widget.cycleId,
+        societyId: widget.societyId,
+        bills: _inWing,
+        wing: _wing,
+        wingId: _wingId,
+        onOpen: _openBill,
+      );
+
   bool _matches(MaintenanceBill b) {
     final passes = switch (_filter) {
       _BillFilter.all => true,
@@ -369,6 +406,8 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
             else if (desktop) ...[
               // Under the summary, not in the header: the header is already full of the cycle's actions.
               SliverToBoxAdapter(child: _desktopBillActions(cycle)),
+              SliverToBoxAdapter(
+                  child: Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 0), child: _progress())),
               SliverToBoxAdapter(child: _billsTable(billsAsync)),
             ]
             else ...[
@@ -387,6 +426,8 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
               SliverToBoxAdapter(
                 child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _wingFilter()),
               ),
+              SliverToBoxAdapter(
+                  child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: _progress())),
               SliverToBoxAdapter(child: _filters()),
               ...billsAsync.when<List<Widget>>(
                 loading: () => [
@@ -438,10 +479,17 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
     );
   }
 
-  /// Desktop: billing the other flats and deleting the unissued bills.
+  /// Desktop: emailing and billing the other flats, and deleting the unissued bills.
   Widget _desktopBillActions(BillingCycle cycle) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-        child: Wrap(spacing: 8, runSpacing: 8, children: [
+        child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          if (_email() case final email?)
+            FilledButton.tonalIcon(
+              key: const Key('email-bills'),
+              onPressed: email.onPressed,
+              icon: const Icon(Icons.mail_outline_rounded, size: 18),
+              label: Text(email.label),
+            ),
           OutlinedButton.icon(
             key: const Key('bill-other-flats'),
             onPressed: _busy ? null : () => _billOthers(cycle),
@@ -456,6 +504,7 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
               icon: const Icon(Icons.delete_sweep_rounded, size: 18),
               label: Text(context.tr('Delete bills')),
             ),
+          if (_email()?.off case final off?) Text(off, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
         ]),
       );
 
@@ -534,7 +583,12 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
         : null;
     // Every bill cancelled: nothing to issue, but they can be made again. Not promoted just because the chosen wing
     // has nothing to issue: regenerating is for the whole cycle.
-    final main = action ?? (cycle.awaitingIssue ? null : regenerate);
+    final email = _email();
+    final emailMain = action == null && email != null;
+    final main = action ??
+        (emailMain
+            ? (email.label, Icons.mail_outline_rounded, email.onPressed ?? () {})
+            : (cycle.awaitingIssue ? null : regenerate));
     final extras = <Widget>[
       if (cycle.isFinalized)
         Expanded(
@@ -558,8 +612,35 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
           ),
         ),
     ];
+    final below = <Widget>[
+      if (email != null && !emailMain)
+        OutlinedButton.icon(
+          key: const Key('email-bills'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, AppSpacing.minTouch)),
+          onPressed: email.onPressed,
+          icon: const Icon(Icons.mail_outline_rounded, size: 18),
+          label: Text(email.label),
+        ),
+      // Email is the main button, so regenerating moves below it.
+      if (emailMain && regenerate != null)
+        OutlinedButton.icon(
+          key: const Key('regenerate-bills'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, AppSpacing.minTouch)),
+          onPressed: _busy ? null : regenerate.$3,
+          icon: Icon(regenerate.$2),
+          label: Text(regenerate.$1),
+        ),
+      if (email?.off != null)
+        Text(email!.off!,
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+    ];
     if (main == null && extras.isEmpty) return null;
-    return _bar(main, secondary: main != null && action == null ? null : regenerate, extras: extras);
+    return _bar(main,
+        mainKey: emailMain ? const Key('email-bills') : null,
+        mainOff: emailMain && email.onPressed == null,
+        secondary: main != null && action == null ? null : regenerate,
+        below: below,
+        extras: extras);
   }
 
   /// The cycle's next step: a bottom bar on phones, a header button on desktop.
@@ -646,14 +727,19 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
       ];
 
   Widget _bar((String, IconData, VoidCallback)? main,
-          {(String, IconData, VoidCallback)? secondary, List<Widget> extras = const []}) =>
+          {(String, IconData, VoidCallback)? secondary,
+          Key? mainKey,
+          bool mainOff = false,
+          List<Widget> below = const [],
+          List<Widget> extras = const []}) =>
       SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (main != null)
               ElevatedButton.icon(
-                onPressed: _busy ? null : main.$3,
+                key: mainKey,
+                onPressed: _busy || mainOff ? null : main.$3,
                 icon: _busy
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : Icon(main.$2),
@@ -674,6 +760,7 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
                 label: Text(secondary.$1),
               ),
             ],
+            for (final w in below) ...[const SizedBox(height: 8), w],
             if (extras.isNotEmpty) ...[
               const SizedBox(height: 8),
               Row(children: [

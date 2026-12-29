@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
@@ -72,6 +74,40 @@ class BillEmailLog {
       );
 }
 
+/// What a bulk send of a cycle or wing would do. Asking sends nothing.
+class BulkEmailPreview {
+  final int toSend, waiting, failed, unconfirmed, sent, overLimit, dailyLimit;
+  final bool enabled;
+  final List<({String flatLabel, String reason})> skipped;
+
+  const BulkEmailPreview({
+    this.toSend = 0,
+    this.waiting = 0,
+    this.failed = 0,
+    this.unconfirmed = 0,
+    this.sent = 0,
+    this.overLimit = 0,
+    this.dailyLimit = 0,
+    this.enabled = true,
+    this.skipped = const [],
+  });
+
+  factory BulkEmailPreview.fromJson(Map<String, dynamic> j) => BulkEmailPreview(
+        toSend: j['to_send'] as int,
+        waiting: j['waiting'] as int,
+        failed: j['failed'] as int,
+        unconfirmed: j['unconfirmed'] as int,
+        sent: j['sent'] as int,
+        overLimit: j['over_limit'] as int,
+        dailyLimit: j['daily_limit'] as int,
+        enabled: j['enabled'] as bool,
+        skipped: [
+          for (final s in j['skipped'] as List)
+            (flatLabel: (s as Map)['flat_label'] as String, reason: s['reason'] as String)
+        ],
+      );
+}
+
 class BillEmailApi {
   final Dio? _given;
   BillEmailApi({Dio? dio}) : _given = dio;
@@ -110,6 +146,19 @@ class BillEmailApi {
           BillEmailLog.fromJson(j as Map<String, dynamic>)
       ];
 
+  Future<BulkEmailPreview> preview(String cycleId, {String? wingId}) async => BulkEmailPreview.fromJson(
+      (await _dio.get('/billing/cycles/$cycleId/email-preview',
+              queryParameters: {if (wingId != null) 'wing_id': wingId}))
+          .data as Map<String, dynamic>);
+
+  /// Queues the cycle's bills (or one wing's); returns how many were queued.
+  Future<int> sendCycle(String cycleId, {String? wingId}) async =>
+      ((await _dio.post('/billing/cycles/$cycleId/email', data: {'wing_id': wingId})).data as Map)['queued'] as int;
+
+  Future<int> retryFailed(String cycleId, {String? wingId}) async =>
+      ((await _dio.post('/billing/cycles/$cycleId/email/retry-failed', data: {'wing_id': wingId})).data
+          as Map)['queued'] as int;
+
   /// The first send, or with [resendOf] and a [reason] a confirmed repeat.
   Future<BillEmailLog> send(String billId, {String? resendOf, String? reason}) async => BillEmailLog.fromJson(
       (await _dio.post('/billing/bills/$billId/email',
@@ -137,5 +186,17 @@ final billEmailApiProvider = Provider<BillEmailApi>((ref) => BillEmailApi());
 final billEmailSettingsProvider = FutureProvider.autoDispose
     .family<BillEmailSettings, String>((ref, societyId) => ref.watch(billEmailApiProvider).settings(societyId));
 
-final billEmailLogProvider = FutureProvider.autoDispose
-    .family<List<BillEmailLog>, String>((ref, cycleId) => ref.watch(billEmailApiProvider).cycleLog(cycleId));
+/// Asks again every few seconds while any mail of the cycle is still on its way.
+final billEmailLogProvider = FutureProvider.autoDispose.family<List<BillEmailLog>, String>((ref, cycleId) async {
+  Timer? again;
+  var gone = false;
+  ref.onDispose(() {
+    gone = true;
+    again?.cancel();
+  });
+  final rows = await ref.watch(billEmailApiProvider).cycleLog(cycleId);
+  if (!gone && rows.any((r) => r.status == 'queued' || r.status == 'sending')) {
+    again = Timer(const Duration(seconds: 5), ref.invalidateSelf);
+  }
+  return rows;
+});

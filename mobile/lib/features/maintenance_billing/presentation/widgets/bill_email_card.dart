@@ -24,14 +24,18 @@ String _sendSummary(BuildContext context, BillEmailLog row) {
         (row.sentAt == null ? '' : ' · ${DateFormat('d MMM, h:mm a').format(row.sentAt!)}'),
     'failed' => '${context.tr('Not sent')}: ${row.errorMessage ?? ''}',
     'unconfirmed' => context.tr('May not have arrived: the connection was lost while sending'),
-    'skipped' => '${context.tr('Not sent')}: ${context.tr(_skipReasons[row.skipReason] ?? 'Nobody is eligible')}',
+    'skipped' => '${context.tr('Not sent')}: ${skipReasonText(context, row.skipReason)}',
     'sending' => context.tr('Sending'),
     _ => context.tr('Waiting to be sent'),
   };
 }
 
+/// Why nobody could be emailed, in words.
+String skipReasonText(BuildContext context, String? reason) =>
+    context.tr(_skipReasons[reason] ?? 'Nobody is eligible');
+
 /// This bill's send that counts (the highest numbered one; a skip without a number sits beside it) and its newest row.
-({BillEmailLog? current, BillEmailLog? newest}) _state(List<BillEmailLog> all, String billId) {
+({BillEmailLog? current, BillEmailLog? newest}) billEmailState(List<BillEmailLog> all, String billId) {
   final rows = all.where((r) => r.billId == billId).toList();
   final numbered = rows.where((r) => r.sendNo != null).toList()..sort((a, b) => b.sendNo!.compareTo(a.sendNo!));
   return (current: numbered.firstOrNull ?? rows.firstOrNull, newest: rows.firstOrNull);
@@ -101,11 +105,12 @@ class _BillEmailButtonState extends ConsumerState<BillEmailButton> {
   Widget build(BuildContext context) {
     final log = ref.watch(billEmailLogProvider(widget.bill.cycleId)).valueOrNull;
     final settings = ref.watch(billEmailSettingsProvider(_societyOf(ref, widget.societyId))).valueOrNull;
-    final current = log == null ? null : _state(log, widget.bill.id).current;
+    final current = log == null ? null : billEmailState(log, widget.bill.id).current;
     final ready = !_busy && log != null && (settings?.isEnabled ?? false);
 
     final (String label, VoidCallback? onTap) = switch (current?.status) {
       'sending' => (context.tr('Sending'), null),
+      'queued' => (context.tr('Waiting to be sent'), null),
       'failed' => (context.tr('Retry'), () => _run((api) => api.retry(current!.id))),
       'sent' || 'unconfirmed' => (context.tr('Send again'), () => _sendAgain(current!)),
       'skipped' when (current!.sendNo ?? 0) > 1 => (context.tr('Send again'), () => _sendAgain(current)),
@@ -152,7 +157,7 @@ class BillEmailCard extends ConsumerWidget {
               message: friendlyErrorMessage(e),
               onRetry: () => ref.invalidate(billEmailLogProvider(bill.cycleId))),
           data: (all) {
-            final (:current, :newest) = _state(all, bill.id);
+            final (:current, :newest) = billEmailState(all, bill.id);
             final muted = TextStyle(fontSize: 12, color: AppTheme.textSecondary);
             return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(current == null ? context.tr('Not emailed yet') : _sendSummary(context, current)),
