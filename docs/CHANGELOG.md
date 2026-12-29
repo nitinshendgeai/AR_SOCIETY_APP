@@ -2,6 +2,12 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-29 (Bulk bill email, screens)
+
+### feat: email a wing's or a whole cycle's bills
+- Billing cycle: "Email all bills" / "Email {wing} bills" with a count-before-sending confirmation, a progress card, "Retry failed" and a list of who was missed.
+- A waiting single send now shows "Waiting to be sent" and refreshes by itself.
+
 ## 2026-12-29 (Bulk bill email, server)
 
 ### feat: queue and bulk send for bill email
