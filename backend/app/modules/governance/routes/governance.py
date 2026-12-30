@@ -1,5 +1,7 @@
 import datetime as dt
+import re
 from typing import List, Optional
+from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, Response, UploadFile
@@ -155,11 +157,18 @@ def list_documents(society_id: UUID, db: Session = Depends(get_db), user: User =
     return [svc.document_out(d) for d in svc.list_documents(society_id, user)]
 
 
+def _attachment(file_name: str) -> str:
+    """A header may only hold Latin-1, and file names are often in Marathi or Hindi: an ASCII stand-in for old clients
+    and the real name, percent-encoded (RFC 5987), for everyone else."""
+    ascii_name = re.sub(r'[^\x20-\x7e]|["\\]', "_", file_name)
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(file_name, safe='')}"
+
+
 @router.get("/documents/{doc_id}/download", dependencies=[member])
 def download_document(doc_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     d = GovernanceService(db).get_document(doc_id, user)
     return Response(content=d.data, media_type=d.mime_type,
-                    headers={"Content-Disposition": f'attachment; filename="{d.file_name}"'})
+                    headers={"Content-Disposition": _attachment(d.file_name)})
 
 
 @router.delete("/documents/{doc_id}", status_code=204, dependencies=[office])

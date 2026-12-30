@@ -10,6 +10,7 @@ import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/resident_master/data/models/resident_master_models.dart';
 import 'package:ar_society_app/features/resident_master/presentation/providers/resident_master_providers.dart';
 import 'package:ar_society_app/features/resident_master/presentation/widgets/resident_master_widgets.dart';
+import 'package:ar_society_app/features/resident_master/presentation/widgets/bill_email_section.dart';
 import 'package:ar_society_app/features/resident_master/presentation/widgets/vehicle_form_sheet.dart';
 import 'package:ar_society_app/features/society_structure/presentation/providers/structure_providers.dart' show flatByIdProvider;
 import 'package:ar_society_app/shared/widgets/app_form.dart' show AppPage;
@@ -129,6 +130,10 @@ class _Body extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 12),
+          if (me.billEmailOptOut != null) ...[
+            ResidentBillEmailSection(resident: me, own: true, onChanged: () => ref.invalidate(myResidentProvider)),
+            const SizedBox(height: 12),
+          ],
           RmSection(
             title: 'Household',
             // Only an owner or co-owner may ask to add a family member; the office approves each one.

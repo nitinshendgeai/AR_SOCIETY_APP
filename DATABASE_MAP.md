@@ -1,4 +1,4 @@
-# Database map — 140 tables, 562 indexes, 36 unique constraints, 417 FK constraints, 2 check constraints
+# Database map — 142 tables, 565 indexes, 38 unique constraints, 424 FK constraints, 8 check constraints
 
 Generated from SQLAlchemy model metadata (what Alembic autogenerate would create). Primary-key indexes are implicit.
 
@@ -164,7 +164,7 @@ Generated from SQLAlchemy model metadata (what Alembic autogenerate would create
 - INDEX `ix_society_automation_society_id` (society_id)
 
 
-## Module: billing  (19 tables)
+## Module: billing  (21 tables)
 
 ### `bank_statement_balances`  — 10 cols, PK(id)
 - FKs: entered_by→users.id; bank_account_id→accounts.id; society_id→societies.id
@@ -202,6 +202,16 @@ Generated from SQLAlchemy model metadata (what Alembic autogenerate would create
 - FKs: account_id→accounts.id; voucher_id→vouchers.id; allocation_id→billing_expense_allocations.id
 - INDEX `ix_billing_expense_sources_allocation_id` (allocation_id)
 - INDEX `ix_billing_expense_sources_voucher_id` (voucher_id)
+
+### `bill_email_logs`  — 29 cols, PK(id)
+- FKs: society_id→societies.id; bill_id→maintenance_bills.id; resident_id→residents.id; resend_of_id→bill_email_logs.id; requested_by→users.id
+- UNIQUE constraint `uq_bill_email_logs_bill_send`: (bill_id, send_no)
+- CHECK `ck_bill_email_logs_status`: status IN ('queued', 'sending', 'sent', 'failed', 'unconfirmed', 'skipped')
+- CHECK `ck_bill_email_logs_send_no`: send_no IS NOT NULL OR status = 'skipped'
+- CHECK `ck_bill_email_logs_resend_reason`: send_no IS NULL OR send_no = 1 OR (send_no > 1 AND resend_reason IS NOT NULL)
+- UNIQUE INDEX `uq_bill_email_logs_in_flight` (bill_id) WHERE status IN ('queued', 'sending')
+- INDEX `ix_bill_email_logs_batch` (batch_id)
+- INDEX `ix_bill_email_logs_queue` (society_id, status, next_attempt_at)
 
 ### `due_trackers`  — 16 cols, PK(id)
 - FKs: flat_id→flats.id; last_updated_by→users.id; society_id→societies.id
@@ -316,6 +326,10 @@ Generated from SQLAlchemy model metadata (what Alembic autogenerate would create
 - FKs: society_id→societies.id
 - INDEX `ix_penalty_rules_society_id` (society_id)
 
+### `society_email_settings`  — 15 cols, PK(id)
+- FKs: society_id→societies.id; updated_by→users.id
+- UNIQUE constraint `uq_society_email_settings_society`: (society_id)
+- CHECK `ck_society_email_settings_daily_limit`: daily_limit > 0
 
 ## Module: certificates  (1 tables)
 
@@ -455,9 +469,11 @@ Generated from SQLAlchemy model metadata (what Alembic autogenerate would create
 - INDEX `ix_resident_edit_requests_society_id` (society_id)
 - INDEX `ix_resident_edit_requests_status` (status)
 
-### `residents`  — 23 cols, PK(id)
+### `residents`  — 26 cols, PK(id)
 - FKs: flat_id→flats.id; user_id→users.id
 - CHECK `ck_resident_primary_type`: is_primary IS NOT TRUE OR resident_type IN ('owner', 'co_owner')
+- CHECK `ck_resident_bill_email_opt_out_by`: bill_email_opt_out_by IN ('resident', 'office')
+- CHECK `ck_resident_billing_recipient_type`: is_billing_recipient IS NOT TRUE OR resident_type IN ('owner', 'co_owner')
 - INDEX `ix_residents_flat_id` (flat_id)
 - INDEX `ix_residents_user_id` (user_id)
 - UNIQUE INDEX `uq_resident_name_per_flat` (flat_id, lower, resident_type) WHERE is_active = true

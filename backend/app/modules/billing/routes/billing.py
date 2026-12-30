@@ -1,4 +1,5 @@
 import re
+from urllib.parse import quote
 from typing import List, Literal, Optional
 from uuid import UUID
 from datetime import date, timedelta
@@ -32,6 +33,7 @@ from app.modules.billing.services.cycle_bills_xlsx import render_cycle_bills_xls
 from app.modules.billing.services.budget_suggestions import suggest_budgets
 from app.modules.billing.services.period_expenses import cycle_readiness
 from app.modules.billing.services.flat_charges import FlatChargeService
+from app.modules.billing.services.noc_check import noc_check
 from app.modules.billing.services.credit_ledger import (
     ledger_kind, needs_choice, selectable_ledgers, still_open_to_choice,
 )
@@ -997,9 +999,10 @@ def regenerate_bills(cycle_id: UUID, request: Request, charge_interest: bool = T
             "cycle_id": str(cycle_id)}
 
 @router.post("/cycles/{cycle_id}/issue-all", dependencies=[Depends(manager_above)])
-def issue_all_bills(cycle_id: UUID, request: Request, db: Session = Depends(get_db),
+def issue_all_bills(cycle_id: UUID, request: Request, wing_id: Optional[UUID] = None, db: Session = Depends(get_db),
                     user: User = Depends(get_current_user)):
-    outcome = BillingService(db).issue_all_bills(cycle_id, user, request)
+    """`wing_id` issues only that wing's bills."""
+    outcome = BillingService(db).issue_all_bills(cycle_id, user, request, wing_id)
     return {"bills_issued": outcome["issued"], "cycle_id": str(cycle_id), **outcome}
 
 @router.get("/cycles/{cycle_id}/payment-check", dependencies=[Depends(manager_above)])
@@ -1023,7 +1026,8 @@ def cycle_bills(cycle_id: UUID, db: Session = Depends(get_db), user: User = Depe
         b.flat.wing.name if b.flat and b.flat.wing else "",
         b.flat.flat_number if b.flat else "",
     ))
-    return [_bill_out(b) for b in bills]
+    due = BillingService(db).total_due_by_bill(bills)
+    return [{**_bill_out(b), "total_due": str(due[b.id])} for b in bills]
 
 
 @router.get("/cycles/{cycle_id}/bills.pdf", dependencies=[Depends(manager_above)])
@@ -1046,7 +1050,7 @@ def cycle_bills_pdf(cycle_id: UUID, wing_id: Optional[UUID] = None, status: Opti
 @router.get("/cycles/{cycle_id}/bills.zip", dependencies=[Depends(manager_above)])
 def cycle_bills_zip(cycle_id: UUID, wing_id: Optional[UUID] = None, status: Optional[str] = None,
                     with_receipts: bool = True, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """Every bill of the cycle as its own PDF in one ZIP, each named Wing_Flat_Month_Year.pdf. Same options as
+    """Every bill of the cycle as its own PDF in one ZIP, each named Wing_Flat_Cycle.pdf. Same options as
     bills.pdf: one wing, one status, with or without the previous bill's receipts."""
     svc = BillingService(db)
     cycle = svc.get_cycle(cycle_id)
@@ -1143,6 +1147,7 @@ def _bill_detail_out(b, db: Session) -> dict:
     # Settled (wholly or partly) from an advance paid to the developer: no receipt, shown as its own settlement method
     from app.modules.developer_advance.services.adjustment import AdjustmentEngine
     out["developer_advance"] = AdjustmentEngine(db).bill_settlement(b)
+    out["total_due"] = str(BillingService(db).total_due_by_bill([b])[b.id])
     # The bill as its printed table gives it (heads largest first, totals), for the bill screen
     ctx = BillingService(db)._bill_print_context(b, with_receipts=False)
     out["summary"] = bill_summary(b, ctx["element_codes"], ctx["accumulated_interest"], ctx["advance"])
@@ -1250,9 +1255,12 @@ def get_bill_pdf(bill_id: UUID, with_receipts: bool = True, db: Session = Depend
                  user: User = Depends(get_current_user)):
     bill = _get_viewable_bill(db, user, bill_id)
     pdf_bytes = BillingService(db).generate_bill_pdf(bill.id, with_receipts)
+    name = BillingService.bill_file_name(bill, bill.cycle)
     return Response(
         content=pdf_bytes, media_type="application/pdf",
-        headers={"Content-Disposition": f"inline; filename={bill.invoice_number}.pdf"},
+        # filename* carries a cycle named in Hindi or Marathi; a header itself can only hold ASCII
+        headers={"Content-Disposition":
+                 f"inline; filename={bill.invoice_number}.pdf; filename*=UTF-8''{quote(name)}"},
     )
 
 @router.post("/bills/{bill_id}/issue", dependencies=[Depends(manager_above)])
@@ -1785,6 +1793,28 @@ class FlatChargeCreate(OrmBase):
         return self
 
 
+class FlatChargeUpdate(OrmBase):
+    """The whole charge as it should now read; its flat and kind can't be changed."""
+    title: str = Field(max_length=150)
+    reason: Optional[str] = None
+    amount: Decimal = Field(gt=0, lt=Decimal(100_000_000), max_digits=12, decimal_places=2)
+    gst_applicable: bool = False
+    effective_date: date
+    recurring: bool = False
+    end_date: Optional[date] = None
+    credit_ledger_id: Optional[UUID] = None
+
+    _title = field_validator("title", mode="before")(val.line_max(150, required=True))
+    _reason = field_validator("reason", mode="before")(val.note_max(1000))
+    _dates = field_validator("effective_date", "end_date")(val.sane_date)
+
+    @model_validator(mode="after")
+    def _period(self):
+        if self.end_date and self.end_date < self.effective_date:
+            raise ValueError("The end date can't be before the effective date")
+        return self
+
+
 class FlatChargeCancel(OrmBase):
     reason: str
 
@@ -1865,6 +1895,13 @@ def list_flat_charges(society_id: UUID, status: Optional[FlatChargeStatus] = Non
     return [_flat_charge_out(c) for c in FlatChargeService(db).list_for_society(society_id, status, flat_id, skip, limit)]
 
 
+@router.get("/noc-check/society/{society_id}")
+def non_occupancy_check(society_id: UUID, db: Session = Depends(get_db), user: User = Depends(manager_above)):
+    """Each let-out flat and why its latest bill has, or has no, non-occupancy charge. Changes nothing."""
+    assert_society_access(user, society_id)
+    return noc_check(db, society_id)
+
+
 @router.get("/flat-charges/flat/{flat_id}")
 def flat_flat_charges(flat_id: UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """A flat's fines and additional charges (not the cancelled ones): managers
@@ -1874,6 +1911,13 @@ def flat_flat_charges(flat_id: UUID, db: Session = Depends(get_db), user: User =
         raise HTTPException(404, "Flat not found")
     _ensure_can_view_flat(db, user, flat_id)
     return [_flat_charge_out(c) for c in FlatChargeService(db).list_for_flat(flat_id)]
+
+
+@router.put("/flat-charges/{charge_id}")
+def update_flat_charge(charge_id: UUID, data: FlatChargeUpdate, request: Request, db: Session = Depends(get_db),
+                       user: User = Depends(manager_above)):
+    """Edit a fine or additional charge that is waiting for a bill."""
+    return _flat_charge_out(FlatChargeService(db).update(charge_id, data.model_dump(), user, request))
 
 
 class FlatChargeLedger(OrmBase):

@@ -2,6 +2,120 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-29 (Bulk bill email, screens)
+
+### feat: email a wing's or a whole cycle's bills
+- Billing cycle: "Email all bills" / "Email {wing} bills" with a count-before-sending confirmation, a progress card, "Retry failed" and a list of who was missed.
+- A waiting single send now shows "Waiting to be sent" and refreshes by itself.
+
+## 2026-12-29 (Bulk bill email, server)
+
+### feat: queue and bulk send for bill email
+- New: `GET /billing/cycles/{cycle_id}/email-preview`, `POST /billing/cycles/{cycle_id}/email` (optional `wing_id`), `POST .../email/retry-failed`.
+- A background sender delivers queued mail a few seconds apart, within the society's daily limit, retrying temporary failures three times. A single send is now queued too. No migration.
+
+## 2026-12-29 (Wing filter and email button)
+
+### feat: bill one wing at a time
+- The cycle's bill list and the bill preview have a wing filter. Bills can be generated and issued for one wing (`issue-all` takes an optional `wing_id`).
+- On the bill screen the email button sits with View, Download and Share. Emailing a whole wing is not built yet.
+
+## 2026-12-28 (Bill email screens)
+
+### feat: set up and use bill email from the app
+- Society Settings > Bill email (Society Admin; committee views), an Email card on the office's bill screen, and bill email switches on the resident page and My Home. "Email all bills" is not built yet.
+
+## 2026-12-28 (Self-registration notice without passwords)
+
+### security: the self-registration email no longer carries temporary passwords
+- The notice to `ADMIN_NOTIFICATION_EMAIL` lists each default login's role and email only. The temporary passwords are still returned once, in the register response.
+
+## 2026-12-28 (A society's Gmail for bills: sending one bill)
+
+### feat: email one bill to the flat's owner (API only; no screen or bulk send yet)
+- `POST /billing/bills/{id}/email`, retry of a failed send, and the cycle's send history. Durable protection against sending twice.
+- Residents' bill email opt-out and the authorised billing recipient flag now have their own endpoints.
+
+## 2026-12-28 (Total due fix)
+
+### fix: total due missed a past period billed late
+- "Earlier" is now the earlier billing period, not the earlier bill date. The bill screen shows "Total due" too.
+
+## 2026-12-28 (Total due on a billing cycle)
+
+### feat: a cycle's bills show what each flat owes in all
+- `GET /billing/cycles/{id}/bills` adds `total_due`: the bill's balance plus the flat's unpaid earlier issued bills, as of today.
+- The cycle screen shows it as a "Total due" column (phone: a line on the bill), and the Outstanding card adds "With arrears".
+
+## 2026-12-28 (Long requests on the website)
+
+### fix: "Print all bills", "Download ZIP" and other slow requests failed after 15 seconds in the browser
+- A request given a longer time to answer now waits that long for the reply to start (`LongRequestInterceptor`).
+
+## 2026-12-28 (Printing all bills)
+
+### fix: "Print all bills" and "Download ZIP" for a large society
+- Each bill is laid out once again instead of twice, and the app no longer repeats the request by itself when it fails.
+
+## 2026-12-28 (Common password reset, password copy)
+
+### feat: the common resident password can also reset residents who have signed in
+- Residents without a login > starting password: a tick box, `include_signed_in` on `POST /users/starting-password`. They are signed out and must change it. Admins, committee and staff are never changed.
+
+### fix: copying a temporary password
+- Tapping the password did nothing. There is now a Copy button on the temporary password and staff login dialogs.
+
+## 2026-12-28 (A society's Gmail for bills: settings)
+
+### feat: save, test and remove the society's Gmail account (API only; no screen yet, no bill is emailed yet)
+- The App Password is stored encrypted and is never returned. The test sends one message to the person asking.
+
+## 2026-12-28 (Bill PDF file names)
+
+### feat: bill PDFs are named Wing_Flat_Cycle
+- For example `B-Wing_2305_Sept-2026-To-Nov-2026.pdf`: view, download and share of one bill, and every bill in the ZIP.
+
+## 2026-12-28 (DuxOS line on bills)
+
+### feat: every printed bill ends with "Powered by DuxOS Society · society.duxos.in"
+
+## 2026-12-28 (Bill on one page)
+
+### fix: printed maintenance bill with an advance adjustment stays on one page
+- A bill that runs over is scaled to fit one A4 sheet, in every layout and in the all-bills PDF.
+- The adjustment table shows each bill's cycle name and bill amount beside the adjusted amount.
+
+## 2026-12-28 (Flat on parking slots)
+
+### feat: Parking Management > Slots shows the flat of each allotted slot
+- Wing and flat number (for example B-2305) in place of "Occupied". Screen only.
+
+## 2026-12-27 (NOC check)
+
+### feat: Maintenance Billing > NOC check
+- Read only: each let-out flat with the reason its latest bill has, or has no, non-occupancy charge (`GET /billing/noc-check/society/{id}`, manager and above).
+
+## 2026-12-27 (Removed tenants' agreements)
+
+### fix: a removed tenant's agreement no longer blocks the flat
+- Adding, importing and renewing ignore the agreements of removed tenants; so do the expiring-agreement lists and reminders.
+
+## 2026-12-27 (Fines & Charges cards)
+
+### feat: view, edit and open the bill of a fine or additional charge
+- A card opens its details. A waiting charge can be edited (`PUT /billing/flat-charges/{id}`); one on a bill opens that bill. Cancelled charges can be shown.
+- A repeating charge's edit applies to later bills; once billed it can't be turned into a one-off.
+
+## 2026-12-27 (Rental Register)
+
+### feat: a Rental Register row opens its details
+- A flat row opens the tenant's details; a shop row opens the Shops page. PDF and CSV are unchanged.
+
+## 2026-12-26 (Parking: no bike charge for let-out flats)
+
+### change: a tenant-occupied flat is not charged for two-wheelers
+- Billing and the parking bill check skip the bike charge when the flat is marked tenant occupied. Car slots are still charged.
+
 ## 2026-12-21 (Accounts Agent assistant: local-first answers and token controls)
 
 ### feat: plain questions are answered from the app's own records, and AI use is bounded

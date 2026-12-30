@@ -204,3 +204,36 @@ issued; the printed bill and the bill screen now take it off the payable amount.
 minus figure, or on its own "Less: Advance adjusted" line when there are arrears too, with a table per receipt of the
 bills it was adjusted in up to this one, their total and the balance. A bill not yet issued shows what issuing it will set off. A payment made against the bill, or
 received after it, is not an advance.
+
+## Emailing bills from the society's Gmail (`services/bill_email.py`, `routes/bill_email.py`)
+A background sender (`services/bill_email_queue.py`) delivers queued mail; there is no bulk screen yet.
+
+| Call, under `/api/v1/billing/email-settings/{society_id}` | Who |
+|---|---|
+| `GET` (never returns the password) | manager and above of the society, platform admin |
+| `PUT` (leave `app_password` out to keep it; a new address needs a new one) | Society Admin, platform admin |
+| `POST /test` (one a minute; the message goes to the caller's own email) | Society Admin, platform admin |
+| `DELETE` (removes the password, cancels queued mail) | Society Admin only |
+
+- Access is checked by role name and the platform-admin flag, so granting `admin` in the Permission Matrix gives nothing here.
+- The server is always `smtp.gmail.com:587` with a verified STARTTLS connection. `EMAIL_CREDENTIALS_KEY` must be set.
+- Saving, testing and removing write an audit entry (module `billing_email`), or do not happen.
+
+### Sending one bill (`services/bill_email_send.py`)
+| Call, under `/api/v1` | Who |
+|---|---|
+| `POST /billing/bills/{bill_id}/email` (empty body; a resend sends `resend_of`, `reason`, `confirm: true`) | manager and above, platform admin |
+| `POST /billing/email-logs/{log_id}/retry` (failed sends only) | manager and above, platform admin |
+| `GET /billing/cycles/{cycle_id}/email-log` | manager and above, platform admin |
+| `GET /billing/cycles/{cycle_id}/email-preview` (optional `wing_id`; counts only) | manager and above, platform admin |
+| `POST /billing/cycles/{cycle_id}/email` (optional `wing_id`, `bill_ids`) | manager and above, platform admin |
+| `POST /billing/cycles/{cycle_id}/email/retry-failed` (failed first sends only) | manager and above, platform admin |
+| `PUT /residents/{id}/bill-email-preference` | the resident; office, with a reason, for a resident with no login |
+| `PUT /residents/{id}/billing-recipient` | Society Admin or committee, never on their own record |
+
+- Sends `ISSUED`, `PARTIALLY_PAID`, `OVERDUE` or `PAID` bills, with the PDF attached, when the account is turned on.
+- Goes to the flat's primary owner; if that owner opted out or has no usable email, to one authorised co-owner. Never to tenants or family. Otherwise the send is `skipped` with the reason.
+- Bulk takes issued, part paid and overdue bills (paid ones are sent singly) and leaves alone any sent, waiting, failed or `unconfirmed`.
+- Mails of one society go a few seconds apart, up to its daily limit in any 24 hours. A network or temporary 4xx failure is retried three times; a used-up Gmail quota defers the queue a day; a wrong App Password pauses it until someone asks again or a test passes.
+- A bill is not sent twice by accident: a repeat request returns the existing send. `unconfirmed` (connection lost while sending) is repeated only by a confirmed resend.
+- The flag is cleared, and audited, when the resident moves out, is removed, or stops being an owner or co-owner.

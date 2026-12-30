@@ -1,3 +1,4 @@
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -5,7 +6,10 @@ import 'package:ar_society_app/core/api/api_client.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:ar_society_app/core/router/app_router.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
+import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/resident_master/presentation/providers/resident_master_providers.dart';
+import 'package:ar_society_app/features/resident_master/presentation/widgets/create_logins_dialog.dart';
+import 'package:ar_society_app/features/resident_master/presentation/widgets/check_passwords_dialog.dart';
 import 'package:ar_society_app/shared/utils/csv_file.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart' show StatusPill;
 import 'package:ar_society_app/shared/widgets/app_form.dart';
@@ -104,15 +108,28 @@ class _ResidentLoginStatusScreenState extends ConsumerState<ResidentLoginStatusS
   /// would be set before doing anything, and leaves admins, committee, staff and anyone who has signed in alone.
   Future<void> _startingPassword() async {
     final ctrl = TextEditingController();
+    var everyone = false;           // also the residents who have already signed in
     final password = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setState) => AlertDialog(
         title: const Text('Set a starting password'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text(
-            'Residents who have never signed in get this password and must change it the first time they sign in. '
-            'Admins, committee, staff and anyone who has already signed in are not changed.',
-            style: TextStyle(fontSize: 13, height: 1.4),
+          Text(
+            context.tr(everyone
+                ? 'Every resident gets this password and must change it at the next sign-in. Residents who are signed '
+                    'in are signed out. Admins, committee and staff are not changed.'
+                : 'Residents who have never signed in get this password and must change it the first time they sign in. '
+                    'Admins, committee, staff and anyone who has already signed in are not changed.'),
+            style: const TextStyle(fontSize: 13, height: 1.4),
+          ),
+          CheckboxListTile(
+            key: const ValueKey('starting-password-everyone'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(context.tr('Also reset residents who have already signed in'),
+                style: const TextStyle(fontSize: 13)),
+            value: everyone,
+            onChanged: (v) => setState(() => everyone = v ?? false),
           ),
           const SizedBox(height: 8),
           Text(
@@ -131,7 +148,7 @@ class _ResidentLoginStatusScreenState extends ConsumerState<ResidentLoginStatusS
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text), child: const Text('Preview')),
         ],
-      ),
+      )),
     );
     ctrl.dispose();
     if (password == null) return;
@@ -141,7 +158,7 @@ class _ResidentLoginStatusScreenState extends ConsumerState<ResidentLoginStatusS
     }
     try {
       final plan = Map<String, dynamic>.from((await ApiClient.instance
-              .post('/users/starting-password', data: {'password': password, 'dry_run': true})).data as Map);
+              .post('/users/starting-password', data: {'password': password, 'dry_run': true, 'include_signed_in': everyone})).data as Map);
       final n = plan['set'] as int;
       if (!mounted) return;
       if (n == 0) {
@@ -152,10 +169,13 @@ class _ResidentLoginStatusScreenState extends ConsumerState<ResidentLoginStatusS
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Set it for these residents?'),
-          content: Text(
-              'The starting password will be set for $n resident${n == 1 ? '' : 's'} who have never signed in. '
-              '${plan['skipped_signed_in']} who have already signed in and ${plan['skipped_other_roles']} admin, '
-              'committee or staff logins are left as they are.'),
+          content: Text(everyone
+              ? context.trf('The password will be set for {n} residents, including those who have signed in. '
+                  '{roles} admin, committee or staff logins are left as they are.',
+                  {'n': '$n', 'roles': '${plan['skipped_other_roles']}'})
+              : 'The starting password will be set for $n resident${n == 1 ? '' : 's'} who have never signed in. '
+                  '${plan['skipped_signed_in']} who have already signed in and ${plan['skipped_other_roles']} admin, '
+                  'committee or staff logins are left as they are.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Back')),
             FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Set for $n')),
@@ -164,7 +184,7 @@ class _ResidentLoginStatusScreenState extends ConsumerState<ResidentLoginStatusS
       );
       if (ok != true) return;
       final done = Map<String, dynamic>.from((await ApiClient.instance
-              .post('/users/starting-password', data: {'password': password})).data as Map);
+              .post('/users/starting-password', data: {'password': password, 'dry_run': false, 'include_signed_in': everyone})).data as Map);
       if (!mounted) return;
       AppToast.success(context, 'Starting password set for ${done['set']} residents');
       // The list to hand the password out with: who, which flat, which mobile number (never the password itself).
@@ -214,9 +234,27 @@ class _ResidentLoginStatusScreenState extends ConsumerState<ResidentLoginStatusS
                   }
                 },
         ),
+        // Admins only; the server refuses anyone else.
+        if (ref.watch(currentUserProvider)?.isAdmin == true)
+          IconButton(
+            key: const ValueKey('create-logins'),
+            tooltip: 'Create missing logins',
+            icon: const Icon(Icons.group_add_rounded),
+            onPressed: () async {
+              await createMissingLogins(context);
+              ref.invalidate(residentLoginReportProvider);
+            },
+          ),
+        if (ref.watch(currentUserProvider)?.isAdmin == true)
+          IconButton(
+            key: const ValueKey('check-passwords'),
+            tooltip: 'Check passwords',
+            icon: const Icon(Icons.password_rounded),
+            onPressed: () => checkPasswords(context),
+          ),
         IconButton(
           key: const ValueKey('starting-password'),
-          tooltip: 'Set a starting password',
+          tooltip: context.tr('Set or reset one password for residents'),
           icon: const Icon(Icons.key_rounded),
           onPressed: _startingPassword,
         ),

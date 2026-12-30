@@ -205,6 +205,7 @@ class AutomationService:
         office = self._office(society_id)
         rows = (self.db.query(AgreementTracker)
                 .filter(AgreementTracker.society_id == society_id,
+                        AgreementTracker.is_active == True,  # noqa: E712 (a removed tenant's agreement doesn't count)
                         AgreementTracker.status == AgreementStatus.ACTIVE,
                         AgreementTracker.end_date >= today,
                         AgreementTracker.end_date <= today + timedelta(days=30)).all())

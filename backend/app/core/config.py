@@ -37,12 +37,20 @@ class Settings(BaseSettings):
 
     # Transactional email (SMTP). While SMTP_HOST is empty, email is off
     # and every EmailService call is a no-op.
+    # Authenticated SMTP needs SMTP_USE_TLS=true: STARTTLS (normally port 587)
+    # with the server's certificate and the SMTP_HOST name verified. With
+    # SMTP_USERNAME set and TLS off, nothing is sent. Username and password must
+    # be ASCII. TLS off without a username sends unencrypted.
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USERNAME: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_FROM_EMAIL: str = ""
     SMTP_USE_TLS: bool = True
+
+    # Encrypts the mail passwords societies save for emailing bills (app.core.secret_box): a Fernet key, separate from
+    # SECRET_KEY. While empty, no society password can be saved or read. Changing or losing it means re-entering them.
+    EMAIL_CREDENTIALS_KEY: str = ""
 
     # Notified when a society self-registers (registration details and the
     # default users + temporary passwords created for it).

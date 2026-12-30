@@ -22,7 +22,9 @@ from app.models.flat import Flat
 from app.models.notification import NotificationChannel, NotificationType
 from app.models.resident import Resident
 from app.models.user import User
-from app.modules.billing.models.billing import ChargeType, FlatCharge, FlatChargeKind, FlatChargeStatus
+from app.modules.billing.models.billing import (
+    ChargeType, FlatCharge, FlatChargeKind, FlatChargeStatus, InvoiceLineItem,
+)
 from app.modules.billing.services.credit_ledger import check_ledger, still_open_to_choice
 from app.services.audit_service import AuditService
 from app.services.notification_service import NotificationService
@@ -51,6 +53,40 @@ class FlatChargeService:
             raise HTTPException(422, "Flat not found in this society")
         data = self._classified(data, society_id)
         charge = self._add(data, flat, society_id, user, request)
+        self.db.commit()
+        self.db.refresh(charge)
+        return charge
+
+    def update(self, charge_id: UUID, data: dict, user: User, request=None) -> FlatCharge:
+        """Correct a charge that is still waiting (a repeating one: for the bills still to come). The flat and the
+        kind stay as they are. Bills already made keep what is on their lines."""
+        charge = self.db.get(FlatCharge, charge_id, with_for_update=True, populate_existing=True)
+        if charge is None or not charge.is_active:
+            raise HTTPException(404, "Charge not found")
+        self._scoped(user, charge)
+        if charge.source_type is not None:
+            raise HTTPException(409, "This charge was raised by another part of the app and can't be edited here")
+        if charge.status == FlatChargeStatus.BILLED:
+            raise HTTPException(409, "This charge is already on a bill — cancel that bill, then edit it")
+        if charge.status == FlatChargeStatus.CANCELLED:
+            raise HTTPException(409, "A cancelled charge can't be edited")
+        if data.get("end_date") and not data.get("recurring"):
+            raise HTTPException(422, "An end date is for a recurring charge")
+        if charge.recurring and not data.get("recurring") and self.db.query(InvoiceLineItem.id).filter(
+                InvoiceLineItem.flat_charge_id == charge.id).first():
+            # as a one-off it would be billed once more
+            raise HTTPException(409, "This repeating charge is already on a bill — set an end date to stop it")
+        data = self._classified({**data, "kind": charge.kind}, charge.society_id)
+        fields = ("title", "reason", "amount", "gst_applicable", "effective_date", "recurring", "end_date",
+                  "credit_ledger_id")
+        old = {f: str(getattr(charge, f)) for f in fields}
+        for f in fields:
+            setattr(charge, f, data.get(f))
+        charge.gst_applicable = bool(data.get("gst_applicable")) and charge.kind == FlatChargeKind.EXTRA
+        charge.recurring = bool(data.get("recurring"))
+        AuditService.log(db=self.db, action=AuditAction.UPDATE, module="billing", entity_id=str(charge.id),
+                         entity_type="FlatCharge", user=user, request=request,
+                         old_values=old, new_values={f: str(getattr(charge, f)) for f in fields})
         self.db.commit()
         self.db.refresh(charge)
         return charge

@@ -39,7 +39,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import (
-    HRFlowable, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+    HRFlowable, KeepInFrame, KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
 )
 from xml.sax.saxutils import escape
 
@@ -233,35 +233,38 @@ def advance_table(advance, width) -> Table:
     left."""
     title = ("Advance to be adjusted when this bill is issued" if advance.projected
              else "Advance adjusted in this bill")
-    rows, spans, bold = [[_p(title, "cell_cb"), "", ""]], [0], []
+    rows, spans, bold = [[_p(title, "cell_cb"), "", "", ""]], [0], []
 
     def full(text, style="rc_b"):
         spans.append(len(rows))
-        rows.append([_p(text, style), "", ""])
+        rows.append([_p(text, style), "", "", ""])
 
     def total(text, amount):
         bold.append(len(rows))
-        rows.append([_p(text, "rc_b"), "", _p(_inr(amount), "rc_r")])
+        rows.append([_p(text, "rc_b"), "", "", _p(_inr(amount), "rc_r")])
 
     for r in advance.rows:
         if r.received is None:                       # money paid to the developer: no receipt of the society's
             total(r.reference, r.adjusted)
             continue
         full(f"Advance {escape(r.reference)}, dated {r.paid_on.strftime('%d-%b-%y')}, received Rs. {_inr(r.received)}")
-        rows.append([_p("Bill No.", "rc_b"), _p("Bill Month", "rc_b"), _p("Adjusted", "rc_b")])
+        rows.append([_p("Bill No.", "rc_b"), _p("Bill Cycle", "rc_b"), _p("Bill Amount", "rc_b"),
+                     _p("Adjusted", "rc_b")])
         earlier, shown = r.bills[:-ADVANCE_BILLS_SHOWN], r.bills[-ADVANCE_BILLS_SHOWN:]
         if earlier:
-            rows.append([_p(f"Earlier {len(earlier)} bills", "rc"), "",
+            rows.append([_p(f"Earlier {len(earlier)} bills", "rc"), "", "",
                          _p(_inr(sum((b.amount for b in earlier), ZERO)), "rc_r")])
         rows += [[_p(escape(b.invoice_number) + (" (this bill)" if b.this_bill else ""), "rc"),
-                  _p(b.month, "rc"), _p(_inr(b.amount), "rc_r")] for b in shown]
+                  _p(escape(b.cycle or b.month), "rc"), _p("" if b.total is None else _inr(b.total), "rc_r"),
+                  _p(_inr(b.amount), "rc_r")] for b in shown]
         total(f"Total: {len(r.bills)} {'bill' if len(r.bills) == 1 else 'bills'}",
               sum((b.amount for b in r.bills), ZERO))
         total("Advance Balance", r.balance)
-    t = Table(rows, colWidths=[width * 0.5, width * 0.28, width * 0.22], repeatRows=1)
+    t = Table(rows, colWidths=[width * 0.34, width * 0.32, width * 0.17, width * 0.17], repeatRows=1)
     t.setStyle(TableStyle([
         ("BOX", (0, 0), (-1, -1), 0.8, RULE), ("INNERGRID", (0, 1), (-1, -1), 0.6, RULE),
         ("LINEBELOW", (0, 0), (-1, 0), 0.6, RULE), *[("SPAN", (0, i), (-1, i)) for i in spans],
+        *[("SPAN", (0, i), (2, i)) for i in bold],
         *[("BACKGROUND", (0, i), (-1, i), BAND) for i in bold], ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3),
         ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
@@ -545,7 +548,27 @@ def generate_bills_pdf(bills: List[dict], *, title: str, author: str, compress: 
     return buf.getvalue()
 
 
-def bill_story(
+BRAND_LINE = "Powered by DuxOS Society · society.duxos.in"
+
+
+def _one_page(story: List, width: float) -> List:
+    """A bill is one sheet: when it runs over (the advance adjustment, a receipt, many heads), the whole of it is
+    scaled down to fit. KeepInFrame measures as it places, so a bill is laid out once: measuring it here as well made
+    printing a whole cycle half as slow again."""
+    flat = [x for f in story for x in (f._content if isinstance(f, KeepTogether) else [f])]
+    room = A4[1] - PAGE_MARGINS["topMargin"] - PAGE_MARGINS["bottomMargin"] - 12      # less the frame's padding
+    return [KeepInFrame(width, room, flat, mode="shrink", hAlign="CENTER", vAlign="TOP")]
+
+
+def bill_story(bill: MaintenanceBill, settings: Optional[MaintenanceSettings], width: float, **context) -> List:
+    """One bill's flowables, fitted to one page, with the product's line at its foot."""
+    brand = Paragraph(BRAND_LINE, ParagraphStyle("brand", fontName="Helvetica", fontSize=7, leading=9,
+                                                 alignment=TA_CENTER, textColor=colors.HexColor("#6B7280"),
+                                                 spaceBefore=3))
+    return _one_page([*_layout_story(bill, settings, width, **context), brand], width)
+
+
+def _layout_story(
     bill: MaintenanceBill,
     settings: Optional[MaintenanceSettings],
     width: float,
@@ -725,10 +748,12 @@ def bill_story(
         ("LEFTPADDING", (0, 1), (-1, -1), 4), ("TOPPADDING", (0, 1), (-1, -1), 2),
         ("BOTTOMPADDING", (0, 1), (-1, -1), 2),
         ("TOPPADDING", (0, 0), (0, 0), 3), ("BOTTOMPADDING", (0, 0), (0, 0), 4),
-        ("TOPPADDING", (0, 1), (-1, 1), 10), ("BOTTOMPADDING", (0, -1), (-1, -1), 12),
+        # tighter when the adjustment table also has to go on the page
+        ("TOPPADDING", (0, 1), (-1, 1), 3 if advance else 10),
+        ("BOTTOMPADDING", (0, -1), (-1, -1), 4 if advance else 12),
     ]))
     story.append(nb)
-    story.append(Spacer(1, 10 * mm))
+    story.append(Spacer(1, (3 if advance else 10) * mm))
 
     # ── Footer rule, and the flat's last receipt ──
     rule = HRFlowable(width="100%", thickness=2, color=RED)

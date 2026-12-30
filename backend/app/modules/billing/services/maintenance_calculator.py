@@ -234,6 +234,7 @@ class MaintenanceCalculator:
         self.zone_slots = self._zone_slots()        # zone id -> {flat id: slots held} (zone-only heads)
         self.zone_capacity = self._zone_capacity()  # zone id -> every slot the zone has, allotted or not
         self.two_wheeler_flats = self._flats_with_two_wheeler()
+        self._skip_bikes_of_rented_flats()
         self.warnings: List[str] = []
         # Warnings the month-end checklist already shows (as rows with their own fix), so the preview can leave
         # them out of the plain warning list
@@ -520,6 +521,15 @@ class MaintenanceCalculator:
             Vehicle.society_id == self.society_id, Vehicle.is_active == True,       # noqa: E712
             Vehicle.flat_id.isnot(None)).all()
         return {fid for fid, vt in rows if getattr(vt, "value", vt) in TWO_WHEELER_TYPES}
+
+    def _skip_bikes_of_rented_flats(self) -> None:
+        """A let-out flat pays no two-wheeler charge, for a registered bike or an allotted bike slot. Its car slots are
+        charged as for any flat."""
+        for flat in self.flats:
+            if flat.occupancy_status == OccupancyStatus.TENANT_OCCUPIED:
+                self.two_wheeler_flats.discard(flat.id)
+                if flat.id in self.parking:
+                    self.parking[flat.id] = [x for x in self.parking[flat.id] if not x[1]]
 
     def _parking_by_flat(self) -> Dict[UUID, List[Tuple[Optional[int], bool]]]:
         """The slots each flat holds today, as (the slot's own monthly charge, held for a two-wheeler). A charge of

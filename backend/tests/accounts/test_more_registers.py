@@ -52,6 +52,7 @@ def test_rental_register_lists_tenancies_with_rent_deposit_and_days_left(client,
     assert totals["Tenancies"] == "3" and totals["Rent per month Rs."] == "35000.00"
     assert totals["Deposits held Rs."] == "105000.00" and totals["Expiring in 60 days"] == "1"
     assert all(not k.startswith("_") for row in reg["rows"] for k in row)                       # no private keys leak
+    assert r["tenant_id"] == str(running.id) and by_tenant["Cafe Tenant"]["shop_id"]          # what a tapped row opens
     # Filters and search
     assert [r["tenant"] for r in client.get(f"{A}/rental/{sid}", params={"status": "expiring"}, headers=h).json()["rows"]] \
         == ["Meena Tenant"]

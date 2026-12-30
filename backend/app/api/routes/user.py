@@ -12,6 +12,7 @@ from app.core.dependencies import require_admin
 from app.models.user import User
 from pydantic import BaseModel, Field
 from app.services.starting_password import set_starting_password
+from app.services.password_check import check_passwords
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
@@ -65,6 +66,7 @@ def create_user(
 class StartingPasswordIn(BaseModel):
     password: str = Field(min_length=8, max_length=128)
     dry_run: bool = False
+    include_signed_in: bool = False
 
 
 @router.post("/starting-password", response_model=dict)
@@ -79,7 +81,27 @@ def set_starting_password_for_residents(
     are not touched. `dry_run` says who would be set and changes nothing. The password is never returned."""
     if current_user.society_id is None:
         raise HTTPException(status_code=400, detail="Choose a society first")
-    return set_starting_password(db, current_user.society_id, data.password, data.dry_run, current_user, request)
+    return set_starting_password(db, current_user.society_id, data.password, data.dry_run, current_user, request,
+                                 include_signed_in=data.include_signed_in)
+
+
+class PasswordCheckIn(BaseModel):
+    password: Optional[str] = Field(default=None, max_length=128)
+    offset: int = Field(default=0, ge=0)
+
+
+@router.post("/password-check", response_model=dict)
+def check_login_passwords(
+    data: PasswordCheckIn,
+    request: Request,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
+):
+    """Admin only. Every active login of the society: has it signed in, must it still change its password, and (when
+    `password` is given) is that its password. Call again with `next_offset` until it is null."""
+    if current_user.society_id is None:
+        raise HTTPException(status_code=400, detail="Choose a society first")
+    return check_passwords(db, current_user.society_id, data.password, data.offset, current_user, request)
 
 
 # ── "Forgot password?" requests (declared before /{user_id}) ──────────────────

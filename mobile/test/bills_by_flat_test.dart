@@ -127,6 +127,7 @@ Future<void> _confirmGenerate(WidgetTester t) async {
 }
 
 void main() {
+  _wingTests();
   testWidgets('every flat starts ticked and generating all of them is the plain generation', (t) async {
     final api = _FakeBilling();
     await _pump(t, api, _preview);
@@ -255,5 +256,84 @@ void main() {
     }
     expect(find.text('बिले हटवा'), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+}
+
+/// Flats f1 and f2 are in A Wing, f3 in B Wing.
+class _TwoWings extends _FakeBilling {
+  _TwoWings({super.billed});
+  final issuedWings = <String?>[];
+  static const _wing = {'f1': 'A Wing', 'f2': 'A Wing', 'f3': 'B Wing'};
+
+  @override
+  Future<CyclePreview> previewCycle(String cycleId) async => CyclePreview.fromJson({
+        'cycle_start': '2025-06-01', 'due_date': '2099-01-01', 'months': 1, 'flats_count': 3, 'total': '6000.00',
+        'warnings': [], 'heads': [],
+        'flats': [
+          for (final e in _wing.entries)
+            {'flat_id': e.key, 'flat_label': '${e.value} / ${e.key}', 'lines': [], 'total': '2000.00', 'tax': '0',
+             'previous_dues': '0'},
+        ],
+      });
+
+  @override
+  Future<List<MaintenanceBill>> cycleBills(String cycleId) async => [
+        for (final id in billed)
+          MaintenanceBill.fromJson({
+            'id': 'b-$id', 'cycle_id': cycleId, 'flat_id': id, 'wing_id': 'w-${_wing[id]}', 'wing_name': _wing[id],
+            'flat_number': id, 'invoice_number': 'INV-$id', 'bill_status': 'generated', 'total_amount': '1000',
+            'outstanding': '1000', 'paid_amount': '0', 'due_date': '2030-06-10', 'bill_date': '2030-06-01',
+          }),
+      ];
+
+  @override
+  Future<int> issueAll(String cycleId, {String? wingId}) async {
+    issuedWings.add(wingId);
+    return 1;
+  }
+}
+
+Future<void> _pickWing(WidgetTester t, String wing) async {
+  await t.tap(find.byKey(const Key('wing-filter')));
+  await t.pumpAndSettle();
+  await t.tap(find.text(wing).last);
+  await t.pumpAndSettle();
+}
+
+void _wingTests() {
+  testWidgets('generating for one wing names only that wing\'s flats', (t) async {
+    final api = _TwoWings();
+    await _pump(t, api, _preview);
+    await _pickWing(t, 'B Wing');
+    expect(find.text('A Wing / f1'), findsNothing);
+    await t.tap(find.text('Generate 1 Bills'));
+    await t.pumpAndSettle();
+    expect(find.text('Generate 1 bills of B Wing?'), findsOneWidget);
+    await _confirmGenerate(t);
+    expect(api.selected, [['f3']]);
+    expect(api.all, 0);
+  });
+
+  for (final (name, width) in [('phone', 390.0), ('desktop', 1440.0)]) {
+    testWidgets('$name: the wing filter narrows the bills and issues that wing only', (t) async {
+      final api = _TwoWings(billed: ['f1', 'f2', 'f3']);
+      await _pump(t, api, _cycleScreen, width: width);
+      expect(find.text('Issue 3 Bills to Residents'), findsOneWidget);
+      await _pickWing(t, 'A Wing');
+      expect(find.textContaining('f3'), findsNothing);
+      await t.tap(find.text('Issue 2 bills of A Wing'));
+      await t.pumpAndSettle();
+      expect(find.text('Issue 2 bills of A Wing?'), findsOneWidget);
+      await t.tap(find.text('Issue All'));
+      await t.pumpAndSettle();
+      expect(api.issuedWings, ['w-A Wing']);
+      expect(t.takeException(), isNull);
+      await t.pump(const Duration(seconds: 5));
+    });
+  }
+
+  testWidgets('one wing only: no filter', (t) async {
+    await _pump(t, _FakeBilling(billed: ['f1']), _cycleScreen);
+    expect(find.byKey(const Key('wing-filter')), findsNothing);
   });
 }

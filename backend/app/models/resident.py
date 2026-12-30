@@ -47,6 +47,11 @@ class Resident(Base, TimestampMixin):
             "is_primary IS NOT TRUE OR resident_type IN ('owner', 'co_owner')",
             name="ck_resident_primary_type",
         ),
+        CheckConstraint("bill_email_opt_out_by IN ('resident', 'office')", name="ck_resident_bill_email_opt_out_by"),
+        CheckConstraint(
+            "is_billing_recipient IS NOT TRUE OR resident_type IN ('owner', 'co_owner')",
+            name="ck_resident_billing_recipient_type",
+        ),
     )
 
     full_name       = Column(String(255), nullable=False)
@@ -74,6 +79,12 @@ class Resident(Base, TimestampMixin):
     # Communication preference
     comm_preference = Column(Enum(CommunicationPreference, values_callable=lambda e: [x.value for x in e]),
                              default=CommunicationPreference.APP_ONLY, nullable=True)
+
+    # Bill email. comm_preference is not consulted: only this explicit opt-out stops a bill being emailed.
+    bill_email_opt_out    = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+    bill_email_opt_out_by = Column(String(8), nullable=True)       # resident | office: who recorded the opt-out
+    # May receive the flat's bill when the primary owner cannot (owners and co-owners only).
+    is_billing_recipient  = Column(Boolean, default=False, server_default=text("false"), nullable=False)
 
     # Photo
     photo_url = Column(String(500), nullable=True)

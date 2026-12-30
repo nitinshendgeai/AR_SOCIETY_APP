@@ -1,3 +1,4 @@
+import 'package:ar_society_app/core/api/retry_interceptor.dart';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
@@ -1151,6 +1152,8 @@ class MaintenanceBill {
   final String outstanding;
   final String? cancellationReason;
   final String previousDues;
+  /// This bill's balance plus the flat's unpaid earlier bills, as of today. The cycle's bill list and the bill detail send it.
+  final String? totalDue;
   /// The rounding to a whole rupee inside [totalAmount] (negative: rounded down).
   final String roundOff;
   final List<BillLineItem> lineItems;
@@ -1181,6 +1184,7 @@ class MaintenanceBill {
     required this.outstanding,
     this.cancellationReason,
     this.previousDues = '0',
+    this.totalDue,
     this.roundOff = '0',
     this.lineItems = const [],
     this.payments = const [],
@@ -1223,6 +1227,7 @@ class MaintenanceBill {
         outstanding: _str(j['outstanding']),
         cancellationReason: j['cancellation_reason'] as String?,
         previousDues: _str(j['previous_dues']),
+        totalDue: j['total_due'] == null ? null : _str(j['total_due']),
         roundOff: _str(j['round_off'] ?? '0'),
         lineItems: [
           for (final e in (j['line_items'] as List? ?? const []))
@@ -1370,6 +1375,10 @@ class FlatCharge {
   /// Nothing says whether it is a fund or income yet, so no bill can be made with it.
   final bool needsLedger;
   final String? creditLedgerName;
+  final String? creditLedgerId;
+  final String? billId;
+  /// What raised it (an amenity booking, a parking violation); null when entered by hand.
+  final String? sourceType;
 
   const FlatCharge({
     required this.id,
@@ -1389,8 +1398,12 @@ class FlatCharge {
     this.cancelReason,
     this.creditLedgerName,
     this.needsLedger = false,
+    this.creditLedgerId,
+    this.billId,
+    this.sourceType,
   });
 
+  bool get canEdit => status == 'active' && sourceType == null;
   bool get isFine => kind == 'fine';
   bool get canCancel => status == 'active';
   String get flatLabel => wingName == null || wingName!.isEmpty ? flatNumber : '$wingName / $flatNumber';
@@ -1419,6 +1432,9 @@ class FlatCharge {
         cancelReason: j['cancel_reason'] as String?,
         creditLedgerName: j['credit_ledger_name'] as String?,
         needsLedger: j['needs_ledger'] as bool? ?? false,
+        creditLedgerId: j['credit_ledger_id'] as String?,
+        billId: j['bill_id'] as String?,
+        sourceType: j['source_type'] as String?,
       );
 }
 
@@ -2182,8 +2198,9 @@ class MaintenanceBillingApi {
     return (r.data as Map<String, dynamic>)['bills_generated'] as int;
   }
 
-  Future<int> issueAll(String cycleId) async {
-    final r = await _dio.post('/billing/cycles/$cycleId/issue-all', options: _longRunning);
+  Future<int> issueAll(String cycleId, {String? wingId}) async {
+    final r = await _dio.post('/billing/cycles/$cycleId/issue-all',
+        queryParameters: {if (wingId != null) 'wing_id': wingId}, options: _longRunning);
     final data = r.data as Map<String, dynamic>;
     // A run that stopped part-way is reported, never shown as a success; the bills already issued stay issued.
     if (data['complete'] == false) {
@@ -2215,12 +2232,19 @@ class MaintenanceBillingApi {
   /// the app's usual time limit.
   static const _allBillsTimeout = Duration(minutes: 5);
 
+  /// Never tried again by itself: the server draws every bill afresh each time, so retries pile the same heavy work
+  /// on it while the first is still running.
+  static Options _allBills() => Options(
+      responseType: ResponseType.bytes,
+      receiveTimeout: _allBillsTimeout,
+      extra: {RetryInterceptor.skip: true});
+
   /// [withReceipts] false leaves out the each flat's last receipt.
   Future<Uint8List> cycleBillsPdf(String cycleId, {bool withReceipts = true}) async {
     final r = await _dio.get<List<int>>(
       '/billing/cycles/$cycleId/bills.pdf',
       queryParameters: {if (!withReceipts) 'with_receipts': false},
-      options: Options(responseType: ResponseType.bytes, receiveTimeout: _allBillsTimeout),
+      options: _allBills(),
     );
     return Uint8List.fromList(r.data!);
   }
@@ -2234,12 +2258,12 @@ class MaintenanceBillingApi {
     return Uint8List.fromList(r.data!);
   }
 
-  /// Every bill of a cycle as its own PDF in one ZIP, each named Wing_Flat_Month_Year.pdf (cancelled bills left out).
+  /// Every bill of a cycle as its own PDF in one ZIP, each named Wing_Flat_Cycle.pdf (cancelled bills left out).
   Future<Uint8List> cycleBillsZip(String cycleId, {bool withReceipts = true}) async {
     final r = await _dio.get<List<int>>(
       '/billing/cycles/$cycleId/bills.zip',
       queryParameters: {if (!withReceipts) 'with_receipts': false},
-      options: Options(responseType: ResponseType.bytes, receiveTimeout: _allBillsTimeout),
+      options: _allBills(),
     );
     return Uint8List.fromList(r.data!);
   }
@@ -2280,6 +2304,10 @@ class MaintenanceBillingApi {
             .data,
         FlatCharge.fromJson,
       );
+
+  /// Each let-out flat and why its latest bill has, or has no, non-occupancy charge.
+  Future<Map<String, dynamic>> nonOccupancyCheck(String societyId) async =>
+      Map<String, dynamic>.from((await _dio.get('/billing/noc-check/society/$societyId')).data as Map);
 
   Future<List<FlatCharge>> flatChargesOfFlat(String flatId) async =>
       _list((await _dio.get('/billing/flat-charges/flat/$flatId')).data, FlatCharge.fromJson);
@@ -2346,6 +2374,31 @@ class MaintenanceBillingApi {
       'dry_run': dryRun,
     });
     return Map<String, dynamic>.from(r.data as Map);
+  }
+
+  /// The whole charge as it should now read; the flat and the kind stay.
+  Future<FlatCharge> updateFlatCharge(
+    String id, {
+    required String title,
+    String? reason,
+    required String amount,
+    required bool gstApplicable,
+    required DateTime effectiveDate,
+    required bool recurring,
+    DateTime? endDate,
+    String? creditLedgerId,
+  }) async {
+    final r = await _dio.put('/billing/flat-charges/$id', data: {
+      'title': title,
+      'reason': reason,
+      'amount': amount,
+      'gst_applicable': gstApplicable,
+      'effective_date': DateFormat('yyyy-MM-dd').format(effectiveDate),
+      'recurring': recurring,
+      'end_date': recurring && endDate != null ? DateFormat('yyyy-MM-dd').format(endDate) : null,
+      'credit_ledger_id': creditLedgerId,
+    });
+    return FlatCharge.fromJson(r.data as Map<String, dynamic>);
   }
 
   Future<FlatCharge> setFlatChargeLedger(String id, String ledgerId) async {

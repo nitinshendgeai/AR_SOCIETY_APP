@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/bill_email_card.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
@@ -18,6 +19,16 @@ import 'package:ar_society_app/shared/widgets/app_form.dart';
 
 /// One maintenance bill. [canManage] (society side) adds Issue / Record
 /// Payment / Cancel; residents get the read-only view plus PDF sharing.
+/// Wing_Flat_Cycle.pdf, e.g. B-Wing_2305_Sept-2026-To-Nov-2026.pdf, as the server names the bills in the ZIP.
+String billPdfName(MaintenanceBill bill) {
+  String clean(String? text) => (text ?? '')
+      .replaceAll(RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true), '-')
+      .replaceAll(RegExp(r'^-+|-+$'), '');
+  final parts = [clean(bill.wingName), clean(bill.flatNumber), clean(bill.cycleName)];
+  // With a part unknown the name could repeat, so the invoice number (never repeated) is used instead.
+  return parts.any((p) => p.isEmpty) ? '${bill.invoiceNumber}.pdf' : '${parts.join('_')}.pdf';
+}
+
 class MaintenanceBillDetailScreen extends ConsumerStatefulWidget {
   final String billId;
   final String? societyId;
@@ -59,7 +70,7 @@ class _MaintenanceBillDetailScreenState extends ConsumerState<MaintenanceBillDet
   /// The bill's PDF: shown (to read or print), saved, or handed to the share sheet (WhatsApp, e-mail, ...).
   Future<void> _pdf(MaintenanceBill bill, PdfDelivery how) => _deliver(
         () => ref.read(maintenanceBillingApiProvider).billPdf(bill.id, withReceipts: _withReceipts),
-        fileName: '${bill.invoiceNumber}.pdf',
+        fileName: billPdfName(bill),
         subject: 'Maintenance Bill ${bill.invoiceNumber}',
         how: how,
       );
@@ -95,6 +106,7 @@ class _MaintenanceBillDetailScreenState extends ConsumerState<MaintenanceBillDet
       button('bill-view', Icons.print_rounded, 'View / Print', PdfDelivery.open),
       button('bill-download', Icons.download_rounded, 'Download', PdfDelivery.download),
       button('bill-share', Icons.share_rounded, 'WhatsApp / Share', PdfDelivery.share),
+      if (widget.canManage && BillEmailCard.appliesTo(bill)) BillEmailButton(bill: bill, societyId: widget.societyId),
     ]);
   }
 
@@ -174,6 +186,10 @@ class _MaintenanceBillDetailScreenState extends ConsumerState<MaintenanceBillDet
               const SizedBox(height: 12),
               _pdfButtons(bill),
               const SizedBox(height: 16),
+              if (widget.canManage && BillEmailCard.appliesTo(bill)) ...[
+                BillEmailCard(bill: bill, societyId: widget.societyId),
+                const SizedBox(height: 16),
+              ],
               BillSection(title: 'Charges', child: BillChargesList(bill: bill)),
               const SizedBox(height: 16),
               if (bill.advance != null) ...[
@@ -329,6 +345,9 @@ class BillSummaryCard extends StatelessWidget {
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
+        if (amountOf(bill.totalDue ?? '0') > amountOf(bill.outstanding))
+          Text(context.trf('Total due: {amount}', {'amount': formatRupees(bill.totalDue!)}),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
         const SizedBox(height: 12),
         Wrap(spacing: 20, runSpacing: 8, children: [
           _Meta(label: 'Period', value: bill.cycleName ?? '—'),

@@ -8,6 +8,7 @@ Workflow:
 import json
 import logging
 import re
+import unicodedata
 from datetime import datetime, date, timedelta
 from decimal import Decimal
 from typing import Dict, List, Optional
@@ -1288,8 +1289,9 @@ class BillingService:
         self.db.refresh(bill)
         return bill
 
-    def issue_all_bills(self, cycle_id: UUID, user: User, request=None) -> dict:
-        """Issue the cycle's generated bills, each in its own transaction under its own lock.
+    def issue_all_bills(self, cycle_id: UUID, user: User, request=None, wing_id: Optional[UUID] = None) -> dict:
+        """Issue the cycle's generated bills (of one wing when `wing_id` is given), each in its own transaction under
+        its own lock.
 
         Nothing is changed unless every bill passes `issue_blockers` (422 names each one that does not). Requests can
         still overlap after that, so each bill is locked and its status read again before it is touched: one already
@@ -1301,7 +1303,8 @@ class BillingService:
         cycle = self.cycle_repo.get(cycle_id)
         if not cycle: raise HTTPException(404, "Billing cycle not found")
         assert_society_access(user, cycle.society_id)
-        pending = sorted((b for b in self.bill_repo.get_by_cycle(cycle_id) if b.bill_status == BillStatus.GENERATED),
+        pending = sorted((b for b in self.bill_repo.get_by_cycle(cycle_id) if b.bill_status == BillStatus.GENERATED
+                          and (wing_id is None or (b.flat is not None and b.flat.wing_id == wing_id))),
                          key=lambda b: str(b.id))
         if not pending:
             raise HTTPException(409, "No generated bills left to issue in this cycle")
@@ -1355,6 +1358,32 @@ class BillingService:
         if not self.cycle_repo.get(cycle_id):
             raise HTTPException(404, "Billing cycle not found")
         return self.bill_repo.get_by_cycle(cycle_id)
+
+    def total_due_by_bill(self, bills: List[MaintenanceBill]) -> Dict[UUID, Decimal]:
+        """What each bill's flat owes today: the bill's own balance plus what is still unpaid on the flat's issued bills
+        of earlier periods (its arrears). Live, unlike `previous_dues`, so it falls as soon as money comes in. Earlier
+        means an earlier billing period, not an earlier bill date: a past quarter billed late carries a later date than
+        this month's bill. A bill not yet issued is never counted as an arrear of another; a cancelled one has nothing
+        due."""
+        from app.modules.billing.services.maintenance_calculator import INTEREST_BEARING
+        open_bills: dict = {}
+        for chunk in self._chunks(list({b.flat_id for b in bills})):
+            for e, start in (self.db.query(MaintenanceBill, BillingCycle.cycle_start)
+                             .join(BillingCycle, MaintenanceBill.cycle_id == BillingCycle.id)
+                             .filter(MaintenanceBill.flat_id.in_(chunk), MaintenanceBill.is_active == True,  # noqa: E712
+                                     MaintenanceBill.bill_status.in_(INTEREST_BEARING),
+                                     MaintenanceBill.outstanding > 0)):
+                open_bills.setdefault(e.flat_id, []).append((e, start))
+        due = {}
+        for b in bills:
+            if b.bill_status == BillStatus.CANCELLED:
+                due[b.id] = Decimal("0.00")
+                continue
+            mine = (b.cycle.cycle_start, b.created_at)
+            due[b.id] = Decimal(b.outstanding or 0) + sum(
+                (Decimal(e.outstanding) for e, start in open_bills.get(b.flat_id, [])
+                 if e.cycle_id != b.cycle_id and (start, e.created_at) < mine), Decimal(0))
+        return due
 
     def get_cycle(self, cycle_id: UUID) -> BillingCycle:
         cycle = self.cycle_repo.get(cycle_id)
@@ -1578,17 +1607,18 @@ class BillingService:
 
     @staticmethod
     def bill_file_name(bill: MaintenanceBill, cycle: BillingCycle) -> str:
-        """Wing_Flat_Month_Year.pdf for a bill (the month and year the cycle starts in), e.g. A-Wing_1001_October_2026.pdf.
-        Anything but letters, digits and dashes inside a part becomes a dash."""
+        """Wing_Flat_Cycle.pdf for a bill, e.g. B-Wing_2305_Sept-2026-To-Nov-2026.pdf. Inside each part, anything but
+        letters (with their vowel signs), digits and dashes becomes one dash."""
         def clean(text) -> str:
-            return "".join(c if c.isalnum() or c == "-" else "-" for c in str(text or "").strip()).strip("-") or "x"
+            kept = "".join(c if c == "-" or unicodedata.category(c)[0] in "LMN" else "-" for c in str(text or ""))
+            return re.sub("-+", "-", kept).strip("-") or "x"
         wing = bill.flat.wing.name if bill.flat and bill.flat.wing else "Wing"
         flat = bill.flat.flat_number if bill.flat else "Flat"
-        return f"{clean(wing)}_{clean(flat)}_{cycle.cycle_start:%B}_{cycle.cycle_start:%Y}.pdf"
+        return f"{clean(wing)}_{clean(flat)}_{clean(cycle.name if cycle else bill.invoice_number)}.pdf"
 
     def generate_cycle_bills_zip(self, cycle_id: UUID, wing_id: Optional[UUID] = None,
                                  status: Optional[str] = None, with_receipts: bool = True) -> tuple:
-        """Every bill of a cycle as its own PDF inside one ZIP, each named Wing_Flat_Month_Year.pdf. Same selection
+        """Every bill of a cycle as its own PDF inside one ZIP, each named Wing_Flat_Cycle.pdf. Same selection
         as the one-PDF print. Returns (zip bytes, number of bills)."""
         import zipfile
         from io import BytesIO

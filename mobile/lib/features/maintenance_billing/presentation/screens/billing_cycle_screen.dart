@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:ar_society_app/features/maintenance_billing/data/bill_email_api.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/bill_email_bulk.dart';
+import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/wing_filter.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/screens/payment_check_screen.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/charge_interest_question.dart';
 import 'package:ar_society_app/features/maintenance_billing/presentation/widgets/bill_date_row.dart';
@@ -39,7 +42,10 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
   bool _exporting = false; // the Excel sheet is being made
   bool _withReceipts = true; // print each bill with the receipts towards the previous one
 
-  void _refresh() => invalidateCycle(ref, widget.societyId, widget.cycleId);
+  void _refresh() {
+    invalidateCycle(ref, widget.societyId, widget.cycleId);
+    ref.invalidate(billEmailLogProvider(widget.cycleId));
+  }
 
   Future<bool> _confirm(String title, String body, String action) async =>
       await showDialog<bool>(
@@ -99,15 +105,15 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
 
   bool _canDeleteBills(BillingCycle c) => c.isFinalized && c.canDelete && c.generatedCount > 0;
 
-  Future<void> _issueAll(int count) async {
+  Future<void> _issueAll(int count, {String? wing, String? wingId}) async {
     final ok = await _confirm(
-      'Issue $count bills?',
+      wing == null ? 'Issue $count bills?' : context.trf('Issue {n} bills of {wing}?', {'n': count, 'wing': wing}),
       'Residents will be notified and can see their bill in the app.',
       'Issue All',
     );
     if (!ok) return;
     await _run(() async {
-      final n = await ref.read(maintenanceBillingApiProvider).issueAll(widget.cycleId);
+      final n = await ref.read(maintenanceBillingApiProvider).issueAll(widget.cycleId, wingId: wingId);
       if (mounted) AppToast.success(context, '$n bills issued to residents');
     });
   }
@@ -207,7 +213,7 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
     }
   }
 
-  /// Every bill as its own PDF in one ZIP, each named Wing_Flat_Month_Year.pdf.
+  /// Every bill as its own PDF in one ZIP, each named Wing_Flat_Cycle.pdf.
   Future<void> _downloadZip(BillingCycle cycle) async {
     setState(() => _zipping = true);
     try {
@@ -241,6 +247,53 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
     }
   }
 
+  String? _wingChosen; // null: all wings
+
+  List<MaintenanceBill> get _bills =>
+      ref.read(cycleBillsProvider(widget.cycleId)).valueOrNull ?? const <MaintenanceBill>[];
+
+  List<String> get _wings => {
+        for (final b in _bills)
+          if (b.wingName != null && b.wingName!.isNotEmpty) b.wingName!
+      }.toList()..sort();
+
+  /// The chosen wing, forgotten if its bills are gone.
+  String? get _wing => _wings.contains(_wingChosen) ? _wingChosen : null;
+
+  Widget _wingFilter() => WingFilter(wings: _wings, value: _wing, onChanged: (w) => setState(() => _wingChosen = w));
+
+  /// The bills the wing filter leaves; the email button and progress speak for these.
+  List<MaintenanceBill> get _inWing => [for (final b in _bills) if (_wing == null || b.wingName == _wing) b];
+
+  String? get _wingId => _wing == null ? null : _inWing.firstOrNull?.wingId;
+
+  /// Email the issued, unpaid bills of the cycle or chosen wing. Null when there are none, or this person may not.
+  ({String label, VoidCallback? onPressed, String? off})? _email() {
+    if (!_inWing.any(emailsInBulk)) return null;
+    final settings = ref.watch(billEmailSettingsProvider(widget.societyId));
+    if (settings.hasError) return null;
+    final enabled = settings.valueOrNull?.isEnabled;
+    final wing = _wing;
+    return (
+      label: wing == null ? context.tr('Email all bills') : context.trf('Email {wing} bills', {'wing': wing}),
+      onPressed: enabled == true && !_busy
+          ? () => emailCycleBills(context, ref, cycleId: widget.cycleId, wing: wing, wingId: _wingId)
+          : null,
+      off: enabled == false
+          ? context.tr('Bill email is turned off. The Society Admin turns it on in Society Settings.')
+          : null,
+    );
+  }
+
+  Widget _progress() => BulkEmailProgress(
+        cycleId: widget.cycleId,
+        societyId: widget.societyId,
+        bills: _inWing,
+        wing: _wing,
+        wingId: _wingId,
+        onOpen: _openBill,
+      );
+
   bool _matches(MaintenanceBill b) {
     final passes = switch (_filter) {
       _BillFilter.all => true,
@@ -249,7 +302,7 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
       _BillFilter.paid => b.isPaid,
       _BillFilter.notIssued => b.isGenerated,
     };
-    if (!passes) return false;
+    if (!passes || (_wing != null && b.wingName != _wing)) return false;
     if (_search.isEmpty) return true;
     final q = _search.toLowerCase();
     return b.flatLabel.toLowerCase().contains(q) ||
@@ -283,10 +336,10 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
               subject: 'Maintenance bills — ${cycle.name}',
               downloadLabel: 'Print all bills',
             ),
-            // One PDF per bill, named Wing_Flat_Month_Year.pdf, in a ZIP.
+            // One PDF per bill, named Wing_Flat_Cycle.pdf, in a ZIP.
             IconButton(
               key: const Key('bills-zip'),
-              tooltip: 'Download every bill as a ZIP (Wing_Flat_Month_Year.pdf)',
+              tooltip: 'Download every bill as a ZIP (Wing_Flat_Cycle.pdf)',
               icon: _zipping
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.folder_zip_rounded),
@@ -334,7 +387,12 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
           child: CustomScrollView(slivers: [
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              sliver: SliverToBoxAdapter(child: _Header(cycle: cycle)),
+              sliver: SliverToBoxAdapter(
+                child: _Header(
+                    cycle: cycle,
+                    totalDue: billsAsync.valueOrNull
+                        ?.fold<double>(0, (sum, b) => sum + amountOf(b.totalDue ?? b.outstanding))),
+              ),
             ),
             if (!cycle.isFinalized)
               const SliverFillRemaining(
@@ -348,6 +406,8 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
             else if (desktop) ...[
               // Under the summary, not in the header: the header is already full of the cycle's actions.
               SliverToBoxAdapter(child: _desktopBillActions(cycle)),
+              SliverToBoxAdapter(
+                  child: Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 0), child: _progress())),
               SliverToBoxAdapter(child: _billsTable(billsAsync)),
             ]
             else ...[
@@ -363,6 +423,11 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
                   ),
                 ),
               ),
+              SliverToBoxAdapter(
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: _wingFilter()),
+              ),
+              SliverToBoxAdapter(
+                  child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: _progress())),
               SliverToBoxAdapter(child: _filters()),
               ...billsAsync.when<List<Widget>>(
                 loading: () => [
@@ -391,6 +456,9 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
                         itemBuilder: (_, i) => BillTile(
                           bill: shown[i],
                           showFlat: true,
+                          note: amountOf(shown[i].totalDue ?? '0') > amountOf(shown[i].outstanding)
+                              ? context.trf('Total due: {amount}', {'amount': formatRupees(shown[i].totalDue!)})
+                              : null,
                           onTap: () async {
                             await Navigator.push(context, MaterialPageRoute(
                               builder: (_) => MaintenanceBillDetailScreen(
@@ -411,10 +479,17 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
     );
   }
 
-  /// Desktop: billing the other flats and deleting the unissued bills.
+  /// Desktop: emailing and billing the other flats, and deleting the unissued bills.
   Widget _desktopBillActions(BillingCycle cycle) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-        child: Wrap(spacing: 8, runSpacing: 8, children: [
+        child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          if (_email() case final email?)
+            FilledButton.tonalIcon(
+              key: const Key('email-bills'),
+              onPressed: email.onPressed,
+              icon: const Icon(Icons.mail_outline_rounded, size: 18),
+              label: Text(email.label),
+            ),
           OutlinedButton.icon(
             key: const Key('bill-other-flats'),
             onPressed: _busy ? null : () => _billOthers(cycle),
@@ -429,6 +504,7 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
               icon: const Icon(Icons.delete_sweep_rounded, size: 18),
               label: Text(context.tr('Delete bills')),
             ),
+          if (_email()?.off case final off?) Text(off, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
         ]),
       );
 
@@ -505,7 +581,14 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
     final regenerate = cycle.canRegenerate
         ? ('Regenerate Bills', Icons.restart_alt_rounded, () => _regenerate(cycle))
         : null;
-    final main = action ?? regenerate;          // every bill cancelled: nothing to issue, but they can be made again
+    // Every bill cancelled: nothing to issue, but they can be made again. Not promoted just because the chosen wing
+    // has nothing to issue: regenerating is for the whole cycle.
+    final email = _email();
+    final emailMain = action == null && email != null;
+    final main = action ??
+        (emailMain
+            ? (email.label, Icons.mail_outline_rounded, email.onPressed ?? () {})
+            : (cycle.awaitingIssue ? null : regenerate));
     final extras = <Widget>[
       if (cycle.isFinalized)
         Expanded(
@@ -529,14 +612,48 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
           ),
         ),
     ];
+    final below = <Widget>[
+      if (email != null && !emailMain)
+        OutlinedButton.icon(
+          key: const Key('email-bills'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, AppSpacing.minTouch)),
+          onPressed: email.onPressed,
+          icon: const Icon(Icons.mail_outline_rounded, size: 18),
+          label: Text(email.label),
+        ),
+      // Email is the main button, so regenerating moves below it.
+      if (emailMain && regenerate != null)
+        OutlinedButton.icon(
+          key: const Key('regenerate-bills'),
+          style: OutlinedButton.styleFrom(minimumSize: const Size(0, AppSpacing.minTouch)),
+          onPressed: _busy ? null : regenerate.$3,
+          icon: Icon(regenerate.$2),
+          label: Text(regenerate.$1),
+        ),
+      if (email?.off != null)
+        Text(email!.off!,
+            textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: AppTheme.textSecondary)),
+    ];
     if (main == null && extras.isEmpty) return null;
-    return _bar(main, secondary: action != null ? regenerate : null, extras: extras);
+    return _bar(main,
+        mainKey: emailMain ? const Key('email-bills') : null,
+        mainOff: emailMain && email.onPressed == null,
+        secondary: main != null && action == null ? null : regenerate,
+        below: below,
+        extras: extras);
   }
 
   /// The cycle's next step: a bottom bar on phones, a header button on desktop.
   (String, IconData, VoidCallback)? _action(BillingCycle cycle) {
     if (!cycle.isFinalized) {
       return ('Calculate & Preview Bills', Icons.calculate_rounded, _generate);
+    }
+    final wing = _wing;
+    if (cycle.awaitingIssue && wing != null) {
+      final waiting = [for (final b in _bills) if (b.isGenerated && b.wingName == wing) b];
+      if (waiting.isEmpty) return null;
+      return (context.trf('Issue {n} bills of {wing}', {'n': waiting.length, 'wing': wing}), Icons.send_rounded,
+          () => _issueAll(waiting.length, wing: wing, wingId: waiting.first.wingId));
     }
     if (cycle.awaitingIssue) {
       return ('Issue ${cycle.generatedCount} Bills to Residents', Icons.send_rounded,
@@ -562,6 +679,8 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
               onChanged: (v) => setState(() => _search = v.trim()),
             ),
             const SizedBox(width: 12),
+            _wingFilter(),
+            const SizedBox(width: 12),
             Expanded(child: Wrap(spacing: 8, children: _filterChips())),
           ]),
           rows: (billsAsync.valueOrNull ?? const []).where(_matches).toList(),
@@ -580,6 +699,8 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
                 flex: 2, numeric: true, sortKey: (b) => amountOf(b.paidAmount)),
             AppDataColumn.text('Outstanding', (b) => formatRupees(b.outstanding),
                 flex: 2, numeric: true, bold: true, sortKey: (b) => amountOf(b.outstanding)),
+            AppDataColumn.text(context.tr('Total due'), (b) => formatRupees(b.totalDue ?? b.outstanding),
+                flex: 2, numeric: true, bold: true, sortKey: (b) => amountOf(b.totalDue ?? b.outstanding)),
             AppDataColumn(
               label: 'Status',
               flex: 2,
@@ -606,14 +727,19 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
       ];
 
   Widget _bar((String, IconData, VoidCallback)? main,
-          {(String, IconData, VoidCallback)? secondary, List<Widget> extras = const []}) =>
+          {(String, IconData, VoidCallback)? secondary,
+          Key? mainKey,
+          bool mainOff = false,
+          List<Widget> below = const [],
+          List<Widget> extras = const []}) =>
       SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (main != null)
               ElevatedButton.icon(
-                onPressed: _busy ? null : main.$3,
+                key: mainKey,
+                onPressed: _busy || mainOff ? null : main.$3,
                 icon: _busy
                     ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : Icon(main.$2),
@@ -634,6 +760,7 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
                 label: Text(secondary.$1),
               ),
             ],
+            for (final w in below) ...[const SizedBox(height: 8), w],
             if (extras.isNotEmpty) ...[
               const SizedBox(height: 8),
               Row(children: [
@@ -688,7 +815,10 @@ class _BillingCycleScreenState extends ConsumerState<BillingCycleScreen> {
 
 class _Header extends StatelessWidget {
   final BillingCycle cycle;
-  const _Header({required this.cycle});
+
+  /// What the billed flats owe in all, arrears included; null until the bills have loaded.
+  final double? totalDue;
+  const _Header({required this.cycle, this.totalDue});
 
   @override
   Widget build(BuildContext context) {
@@ -707,7 +837,10 @@ class _Header extends StatelessWidget {
               value: formatRupees(cycle.totalCollected), color: AppTheme.success,
               note: '${cycle.paidCount} fully paid'),
           KpiCard(icon: Icons.pending_actions_rounded, label: 'Outstanding',
-              value: formatRupees(cycle.totalOutstanding), color: AppTheme.warning),
+              value: formatRupees(cycle.totalOutstanding), color: AppTheme.warning,
+              note: totalDue == null
+                  ? null
+                  : context.trf('With arrears: {amount}', {'amount': formatRupees(totalDue!.toStringAsFixed(2))})),
           KpiCard(icon: Icons.warning_amber_rounded, label: 'Overdue',
               value: '${cycle.overdueCount}', color: AppTheme.error, note: 'flats past due'),
         ]),

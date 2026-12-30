@@ -37,6 +37,15 @@ Dio _server(List<RequestOptions> seen) {
       seen.add(o);
       Object data = <dynamic>[];
       if (o.method == 'GET' && o.path.startsWith('/parking/allocations/')) data = [alloc];
+      if (o.path.startsWith('/parking/zones/')) {
+        data = [<String, dynamic>{'id': 'z', 'society_id': 's1', 'name': 'Tower Parking', 'total_slots': 1}];
+      }
+      if (o.path.startsWith('/parking/slots/society/')) {
+        data = [
+          <String, dynamic>{'id': 'p1', 'society_id': 's1', 'zone_id': 'z', 'slot_number': 'T-1',
+            'slot_type': 'resident', 'status': 'occupied'}
+        ];
+      }
       if (o.path.startsWith('/parking/slots/available/')) {
         data = [
           <String, dynamic>{'id': 'p2', 'society_id': 's1', 'zone_id': 'z', 'slot_number': 'T-2',
@@ -77,6 +86,17 @@ void main() {
     final list = seen.firstWhere((o) => o.method == 'GET' && o.path.startsWith('/parking/allocations/'));
     expect(list.queryParameters, {'active_only': true});
   });
+
+  for (final width in [390.0, 1440.0]) {
+    testWidgets('at $width: an allotted slot box shows its flat', (t) async {
+      await _open(t, width);
+      await t.tap(find.text('Slots'));
+      await t.pumpAndSettle();
+      final chip = find.byKey(const ValueKey('slot-chip-p1'));
+      expect(find.descendant(of: chip, matching: find.text('A-101')), findsOneWidget);
+      expect(find.descendant(of: chip, matching: find.text('Occupied')), findsNothing);
+    });
+  }
 
   testWidgets('release asks first', (t) async {
     final seen = await _open(t, 390);

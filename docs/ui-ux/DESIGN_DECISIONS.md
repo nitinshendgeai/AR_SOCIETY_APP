@@ -571,3 +571,63 @@ and 6 was added (an addition, not an assertion change).
   or monthly charge. Edit and Release are stacked on each card.
 - **Why:** the list stopped at 50 records, release happened on one tap, and a mistake needed release and re-allotting.
 - **Approver:** project owner ("Build all three").
+
+## DD-048 — Fines & Charges cards: view, edit, open bill (APPROVED 2026-12-27; implemented)
+
+- **What:** tap or View shows the details; Edit on a waiting charge; Open bill on a billed one; a chip shows cancelled ones.
+- **Why:** the cards could not be opened and a mistake needed cancel and re-add.
+- **Details:** flat and kind can't be edited; charges raised by other modules are view only.
+- **Approver:** project owner ("Build card changes").
+
+## DD-049 — NOC check (APPROVED 2026-12-27; implemented)
+
+- **What:** an icon on Maintenance Billing opens a read-only list of let-out flats with the reason for each, problems first.
+- **Why:** the owner could not tell why some rented flats had no non-occupancy charge.
+- **Approver:** project owner ("yes, build NOC check screen").
+
+## DD-050 — Flat on parking slots (APPROVED 2026-12-28; implemented)
+
+- **What:** an allotted slot box shows the wing and flat number in place of "Occupied"; the colour is unchanged.
+- **Why:** the owner could not tell from the Slots tab which flat holds a slot.
+- **Approver:** project owner ("Build flat on slots").
+
+## DD-051 — Printed bill on one page (APPROVED 2026-12-28; implemented)
+
+- **What:** the advance adjustment prints on the bill's own page, with Bill Cycle and Bill Amount columns; a bill too tall for A4 is scaled down.
+- **Why:** the adjustment was going to a second page.
+- **Approver:** project owner ("adjust that on single page ... make changes and commit it").
+
+## DD-052 — DuxOS line on printed bills (APPROVED 2026-12-28; implemented)
+
+- **What:** one small grey centred line at the foot of every bill layout: "Powered by DuxOS Society · society.duxos.in".
+- **Why:** product branding, kept small so the society's letterhead leads.
+- **Alternatives:** the line without the website. Receipts are not changed.
+- **Approver:** project owner ("Line with website").
+
+## DD-053 — One password for residents, and copy (APPROVED 2026-12-28; implemented)
+
+- **What:** the existing starting-password dialog gains "Also reset residents who have already signed in"; temporary password dialogs get a Copy button that says "Copied" inside the dialog.
+- **Why:** the society is in implementation and wants one password to hand out; tapping the password did not copy it.
+- **Alternatives:** a different temporary password per resident (proposed, not chosen).
+- **Approver:** project owner ("Build bulk reset, we will set common password").
+
+## DD-054 — Total due with arrears on the cycle screen (APPROVED 2026-12-28; implemented)
+
+- **What:** "Total due" column (a line on the phone tile) and "With arrears" under the Outstanding card.
+- **Why:** the card counted only this cycle's bills, so a flat's older unpaid balance was not visible there.
+- **Alternatives:** changing the Outstanding figure itself (would double count across cycles).
+- **Approver:** project owner ("Yes, add total outstanding").
+
+## DD-055 — Bill email screens (APPROVED 2026-12-28; implemented locally)
+
+- **What:** a "Bill email" tab in Society Settings, an "Email" card on the office's bill screen, bill email switches on the resident page and on My Home.
+- **Why:** the API had no screens.
+- **Alternatives:** the office switches on the resident form (they save on their own calls, so they are on the resident page). "Email all bills" waits for bulk sending.
+- **Approver:** project owner ("Approve and build").
+
+## DD-056 — Wing-wise billing (APPROVED 2026-12-29; implemented locally)
+
+- **What:** an "All wings" dropdown on the cycle's bill list and on the bill preview; generate and issue act on the chosen wing.
+- **Why:** societies bill and issue wing by wing.
+- **Alternatives:** issuing bills one request at a time from the app (rejected: stops if the screen is closed). Emailing a wing waits for bulk sending (Step 5).
+- **Approver:** project owner ("Yes" to stage 1).

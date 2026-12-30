@@ -26,6 +26,7 @@ from app.models.user import User
 from app.services.notification_service import NotificationService
 from app.models.notification import NotificationType, NotificationChannel
 from app.core.tenant_scope import assert_society_access
+from app.services.bill_email_preferences import clear_billing_recipient
 
 
 class OccupancyService:
@@ -169,6 +170,7 @@ class OccupancyService:
             raise HTTPException(status_code=422, detail="Move-out date cannot be before the move-in date")
         resident.move_out_date = move_out_date
         resident.is_active     = False
+        clear_billing_recipient(self.db, resident, user, "moved out")
         self._unassign_vehicles(resident_id=resident_id, user=user)
 
         # What is left once this resident is out: another who has moved in, a tenant, or nobody
@@ -224,6 +226,7 @@ class OccupancyService:
             raise HTTPException(status_code=422, detail="The transfer date cannot be in the future")
         for r in previous:
             r.move_out_date, r.is_active, r.is_primary = transfer_date, False, False
+            clear_billing_recipient(self.db, r, user, "ownership transferred")
             self._unassign_vehicles(resident_id=r.id, user=user)
             self._log_event(flat, OccupancyEventType.RESIDENT_MOVE_OUT, transfer_date, user, resident_id=r.id,
                             notes="Moved out on ownership transfer")
@@ -279,6 +282,7 @@ class OccupancyService:
         if agreement_start and agreement_end:
             overlap = self.db.query(AgreementTracker).filter(
                 AgreementTracker.flat_id == flat.id,
+                AgreementTracker.is_active == True,  # noqa: E712 (a removed tenant's agreement doesn't count)
                 AgreementTracker.status  == AgreementStatus.ACTIVE,
                 AgreementTracker.start_date <= agreement_end,
                 AgreementTracker.end_date   >= agreement_start,
@@ -417,6 +421,7 @@ class OccupancyService:
         # agreement being renewed (it's about to become RENEWED).
         overlap = self.db.query(AgreementTracker).filter(
             AgreementTracker.flat_id == tenant.flat_id,
+            AgreementTracker.is_active == True,  # noqa: E712 (a removed tenant's agreement doesn't count)
             AgreementTracker.status  == AgreementStatus.ACTIVE,
             AgreementTracker.id      != current.id,
             AgreementTracker.start_date <= new_end_date,
@@ -474,6 +479,7 @@ class OccupancyService:
         cutoff = dt.today() + timedelta(days=days)
         return self.db.query(AgreementTracker).filter(
             AgreementTracker.society_id == society_id,
+            AgreementTracker.is_active == True,  # noqa: E712 (a removed tenant's agreement doesn't count)
             AgreementTracker.status     == AgreementStatus.ACTIVE,
             AgreementTracker.end_date   <= cutoff,
         ).order_by(AgreementTracker.end_date).all()

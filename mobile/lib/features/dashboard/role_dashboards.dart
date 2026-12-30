@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ar_society_app/features/dashboard/latest_minutes_card.dart';
 import 'package:ar_society_app/core/layout/app_shell.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:intl/intl.dart';
@@ -892,6 +893,8 @@ class ResidentDashboardScreen extends ConsumerWidget {
         // What is owed comes first: it is the thing a resident opens the app for.
         if (canSeeBills) ...[const SizedBox(height: 14), const ResidentDuesCard()],
         if (_on(user, 'visitors')) const PendingVisitorsBanner(padding: EdgeInsets.only(top: 14)),
+        if (_on(user, 'governance') && granted('documents') && user?.societyId != null)
+          Padding(padding: const EdgeInsets.only(top: 14), child: LatestMinutesCard(societyId: user!.societyId!)),
         const SizedBox(height: 14),
         // The things a resident does most, one tap from the home screen (paying is the dues card above).
         Builder(builder: (context) {

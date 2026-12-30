@@ -59,11 +59,14 @@ class AuditService:
         user:        Optional[User] = None,
         request:     Optional[Any]  = None,   # FastAPI Request
         commit:      bool           = True,
+        strict:      bool           = False,
     ) -> Optional[AuditLog]:
         """Create an audit log entry. Never raises — logs errors silently.
 
         `commit=False` is for a caller inside its own transaction: the entry is added in a savepoint and nothing here
-        commits or rolls back the caller's work, so a row lock the caller holds is not released early."""
+        commits or rolls back the caller's work, so a row lock the caller holds is not released early.
+
+        `strict=True` raises instead of logging, for a change that must not happen without its audit entry."""
         if not commit:
             try:
                 with db.begin_nested():
@@ -76,6 +79,8 @@ class AuditService:
                 return entry
             except Exception as e:
                 logger.error(f"[audit] Failed to write audit log: {e}")
+                if strict:
+                    raise
                 return None
         try:
             entry = AuditLog(
@@ -97,6 +102,8 @@ class AuditService:
         except Exception as e:
             logger.error(f"[audit] Failed to write audit log: {e}")
             db.rollback()
+            if strict:
+                raise
             return None
 
     @staticmethod
