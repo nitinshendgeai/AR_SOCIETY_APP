@@ -101,9 +101,12 @@ jobs:
             --ignore=tests/billing/test_payment_locking_pg.py \
             --ignore=tests/billing/test_receipt_numbers_pg.py \
             --ignore=tests/billing/test_bill_email_pg.py \
+            --ignore=tests/rbac/test_security_definer_procedures.py \
             --junitxml=test-results/backend.xml
         # tests/accounts_agent/test_postgres_integration.py needs a real PostgreSQL server: it runs in the Migrations job
         # below (against its PostgreSQL 16 service) instead of being collected here only to be skipped.
+        # tests/rbac/test_security_definer_procedures.py likewise: it builds its schema by running the real Alembic
+        # migration chain, which SQLite cannot execute, and runs in the Migrations job too.
 
       # pytest's exit code is the primary gate. This second check refuses a "green" run that is empty, truncated, or
       # missing the security package (see scripts/ci/check_test_results.py).
@@ -212,3 +215,17 @@ jobs:
             --junitxml=test-results/agent-postgres.xml
           python scripts/ci/check_test_results.py test-results/agent-postgres.xml --min-tests 128 --max-skipped 0 \
             --title "Accounts Agent PostgreSQL tests"
+
+      # The R11 remediation's SECURITY DEFINER procedures (rbac_grant_permission, rbac_revoke_permission,
+      # rbac_grant_form, rbac_revoke_form) exist only as raw SQL inside an Alembic migration, not SQLAlchemy ORM
+      # metadata, so SQLite cannot run them — this test file builds its schema with the real migration chain and
+      # needs a real PostgreSQL server. 6 tests, none skipped.
+      - name: RBAC SECURITY DEFINER procedure tests
+        env:
+          RBAC_TEST_PG_URL: postgresql://ci:ci-throwaway-password@localhost:5432/rbac_proc_test
+        run: |
+          python -c "import sqlalchemy as sa; e = sa.create_engine('$ADMIN_DB_URL', isolation_level='AUTOCOMMIT'); c = e.connect(); c.execute(sa.text('DROP DATABASE IF EXISTS rbac_proc_test')); c.execute(sa.text('CREATE DATABASE rbac_proc_test'))"
+          python -m pytest tests/rbac/test_security_definer_procedures.py -ra -q -o log_cli=false -p no:cacheprovider \
+            --junitxml=test-results/rbac-procedures-postgres.xml
+          python scripts/ci/check_test_results.py test-results/rbac-procedures-postgres.xml --min-tests 6 --max-skipped 0 \
+            --title "RBAC SECURITY DEFINER procedure tests"
