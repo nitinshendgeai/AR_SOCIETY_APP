@@ -42,6 +42,7 @@ Create Date: 2026-12-30
 """
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.exc import DatabaseError
 
 revision = "9afca0a684aa"
 down_revision = "6fb9b7b8d7c2"
@@ -60,6 +61,20 @@ def _role_exists(bind, name: str) -> bool:
     return bind.execute(
         sa.text("SELECT 1 FROM pg_roles WHERE rolname = :name"), {"name": name}
     ).first() is not None
+
+
+def _try_drop_role(bind, role: str) -> None:
+    """Best-effort DROP ROLE. Postgres roles are cluster-wide, not per-database: a test harness (or any setup) that
+    runs this migration against several databases sharing one Postgres server can leave the role with live grants in
+    a sibling database even after every grant this migration made *in the current database* has been revoked above.
+    DROP ROLE then fails with a dependency error that has nothing to do with this database's own state, so it is
+    swallowed here via a savepoint rather than failing the migration."""
+    savepoint = bind.begin_nested()
+    try:
+        bind.execute(sa.text(f"DROP ROLE {role}"))
+        savepoint.commit()
+    except DatabaseError:
+        savepoint.rollback()
 
 
 def upgrade() -> None:
@@ -118,4 +133,4 @@ def downgrade() -> None:
 
     for role in _ROLES:
         if _role_exists(bind, role):
-            op.execute(sa.text(f"DROP ROLE {role}"))
+            _try_drop_role(bind, role)
