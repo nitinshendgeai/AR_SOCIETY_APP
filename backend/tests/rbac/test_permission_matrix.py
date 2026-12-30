@@ -87,10 +87,28 @@ def test_non_admin_cannot_edit_permissions(client, db):
     assert r.status_code == 403
 
 
+def test_a_society_admin_cannot_edit_a_shared_roles_permissions(client, db):
+    """A shared (standard) role's permission matrix is used by every society that has it. R11 remediation
+    (Revision 18): an ordinary Society Admin editing it would silently reach every other society too, so only a
+    platform admin may change it — not `require_admin` alone, which an ordinary Society Admin also satisfies."""
+    admin = make_user(db, "matrixadmin3b@rbac.com", role="Society Admin")
+    make_user(db, "matrixmgr3b@rbac.com", role="Manager")        # touch Manager so its Role row exists
+    manager_role = db.query(Role).filter(Role.name == "Manager").first()
+    r = client.put(
+        f"/api/v1/roles/{manager_role.id}/permissions",
+        headers=admin["headers"],
+        json={"permission_codes": []},
+    )
+    assert r.status_code == 403
+
+
 def test_admin_can_grant_new_permission_and_it_takes_effect_immediately(client, db):
     """Granting Manager the 'admin' tier should let a Manager user pass
-    require_admin — proving the matrix edit is live, not just cosmetic."""
+    require_admin — proving the matrix edit is live, not just cosmetic. Editing a shared role's matrix is a
+    platform-wide decision (R11 remediation), so the editor here is a platform admin, not a society admin."""
     admin   = make_user(db, "matrixadmin3@rbac.com", role="Society Admin")
+    admin["user"].is_superadmin = True
+    db.commit()
     manager = make_user(db, "matrixmgr1@rbac.com", role="Manager")
 
     # Before the grant: Manager does not satisfy require_admin.
@@ -115,8 +133,11 @@ def test_admin_can_grant_new_permission_and_it_takes_effect_immediately(client, 
 
 def test_admin_can_revoke_permission_and_it_takes_effect_immediately(client, db):
     """Revoking 'any_staff' from Security Staff should make it fail
-    require_any_staff-gated endpoints, and restoring it should undo that."""
+    require_any_staff-gated endpoints, and restoring it should undo that. Editing a shared role's matrix is a
+    platform-wide decision (R11 remediation), so the editor here is a platform admin, not a society admin."""
     admin   = make_user(db, "matrixadmin4@rbac.com", role="Society Admin")
+    admin["user"].is_superadmin = True
+    db.commit()
     guard   = make_user(db, "matrixguard1@rbac.com", role="Security Staff")
 
     security_role = db.query(Role).filter(Role.name == "Security Staff").first()
@@ -149,6 +170,8 @@ def test_admin_can_revoke_permission_and_it_takes_effect_immediately(client, db)
 
 def test_update_rejects_unknown_permission_code(client, db):
     admin = make_user(db, "matrixadmin5@rbac.com", role="Society Admin")
+    admin["user"].is_superadmin = True
+    db.commit()
     make_user(db, "matrixres4@rbac.com", role="Resident")
     role = db.query(Role).filter(Role.name == "Resident").first()
     r = client.put(

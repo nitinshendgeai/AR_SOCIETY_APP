@@ -328,14 +328,15 @@ def test_changing_the_permission_matrix_is_audited(client, db, world):
     from app.models.audit_log import AuditLog
     from app.models.role import Role
     role = db.query(Role).filter(Role.name == "Resident").one()
+    # Resident is a shared role: editing it is a platform-wide decision (R11 remediation), not world.admin_a's own.
     codes = sorted(rp.permission.code for rp in role.role_permissions)
-    r = client.put(f"{API}/roles/{role.id}/permissions", json={"permission_codes": codes}, headers=world.admin_a["headers"])
+    r = client.put(f"{API}/roles/{role.id}/permissions", json={"permission_codes": codes}, headers=world.platform["headers"])
     assert r.status_code == 200, r.text
     row = db.query(AuditLog).filter(AuditLog.module == "rbac", AuditLog.entity_id == str(role.id)).one()
-    assert row.user_email == "admin@a.sec"
+    assert row.user_email == "platform@duxos.test"
     assert row.new_values["permission_codes"] == codes
     forms = sorted(rf.form.code for rf in role.role_forms)
-    r = client.put(f"{API}/roles/{role.id}/forms", json={"form_codes": forms}, headers=world.admin_a["headers"])
+    r = client.put(f"{API}/roles/{role.id}/forms", json={"form_codes": forms}, headers=world.platform["headers"])
     assert r.status_code == 200, r.text
     assert db.query(AuditLog).filter(AuditLog.module == "rbac", AuditLog.entity_id == str(role.id)).count() == 2
     # a resident cannot touch the matrix at all

@@ -67,10 +67,15 @@ def test_another_society_neither_sees_nor_touches_it_and_may_use_the_same_name(c
 
 def test_a_new_role_can_start_from_another_roles_permissions_and_screens(client, rig, db):
     manager = db.query(Role).filter(Role.name == "Manager").one()
+    # Seed Manager's (a shared role) matrix first; only a platform admin may do that (R11 remediation) — the test
+    # itself is about copying from it as an ordinary society admin, below.
+    platform_editor = make_user(db, "custom.roles.platform@roles.test", role="Society Admin")
+    platform_editor["user"].is_superadmin = True
+    db.commit()
     assert client.put(f"{R}/{manager.id}/permissions", json={"permission_codes": ["manager_above"]},
-                      headers=rig["a1"]["headers"]).status_code == 200
+                      headers=platform_editor["headers"]).status_code == 200
     assert client.put(f"{R}/{manager.id}/forms", json={"form_codes": ["vendors", "assets"]},
-                      headers=rig["a1"]["headers"]).status_code == 200
+                      headers=platform_editor["headers"]).status_code == 200
     r = _create(client, rig["a1"], "Assistant Manager", copy_from_role_id=str(manager.id))
     assert r.status_code == 201, r.text
     perms = {x["role_name"]: x["permission_codes"] for x in client.get(f"{R}/permission-matrix", headers=rig["a1"]["headers"]).json()}

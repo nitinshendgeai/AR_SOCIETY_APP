@@ -106,6 +106,21 @@ def test_non_admin_cannot_edit_forms(client, db):
     assert r.status_code == 403
 
 
+def test_a_society_admin_cannot_edit_a_shared_roles_forms(client, db):
+    """A shared (standard) role's forms matrix is used by every society that has it. R11 remediation (Revision 18):
+    an ordinary Society Admin editing it would silently reach every other society too, so only a platform admin may
+    change it — not `require_admin` alone, which an ordinary Society Admin also satisfies."""
+    admin = make_user(db, "formsadmin3b@rbac.com", role="Society Admin")
+    make_user(db, "formsmgr3b@rbac.com", role="Manager")        # touch Manager so its Role row exists
+    manager_role = db.query(Role).filter(Role.name == "Manager").first()
+    r = client.put(
+        f"/api/v1/roles/{manager_role.id}/forms",
+        headers=admin["headers"],
+        json={"form_codes": []},
+    )
+    assert r.status_code == 403
+
+
 def test_my_forms_returns_default_grants_for_own_role(client, db):
     manager = make_user(db, "formsmgr1@rbac.com", role="Manager")
     r = client.get("/api/v1/roles/forms/mine", headers=manager["headers"])
@@ -130,8 +145,11 @@ def test_my_forms_returns_default_grants_for_own_role(client, db):
 
 def test_admin_can_grant_form_and_it_takes_effect_immediately(client, db):
     """Granting Manager the 'parking_management' form should show up in
-    Manager's own /roles/forms/mine — proving the matrix edit is live."""
+    Manager's own /roles/forms/mine — proving the matrix edit is live. Editing a shared role's matrix is a
+    platform-wide decision (R11 remediation), so the editor here is a platform admin, not a society admin."""
     admin   = make_user(db, "formsadmin3@rbac.com", role="Society Admin")
+    admin["user"].is_superadmin = True
+    db.commit()
     manager = make_user(db, "formsmgr2@rbac.com", role="Manager")
 
     pre = client.get("/api/v1/roles/forms/mine", headers=manager["headers"])
@@ -155,6 +173,8 @@ def test_admin_can_grant_form_and_it_takes_effect_immediately(client, db):
 
 def test_admin_can_revoke_form(client, db):
     admin = make_user(db, "formsadmin4@rbac.com", role="Society Admin")
+    admin["user"].is_superadmin = True
+    db.commit()
     make_user(db, "formscomm1@rbac.com", role="Committee Chairman")
 
     committee_role = db.query(Role).filter(Role.name == "Committee Chairman").first()
@@ -180,6 +200,8 @@ def test_admin_can_revoke_form(client, db):
 
 def test_update_rejects_unknown_form_code(client, db):
     admin = make_user(db, "formsadmin5@rbac.com", role="Society Admin")
+    admin["user"].is_superadmin = True
+    db.commit()
     make_user(db, "formsres5@rbac.com", role="Resident")
     role = db.query(Role).filter(Role.name == "Resident").first()
     r = client.put(
@@ -209,13 +231,28 @@ def test_custom_role_name_gets_zero_default_forms(db):
 
 def test_a_society_admin_cannot_see_or_grant_the_platform_console(client, db):
     admin = make_user(db, "adm.pc@rbac.com", role="Society Admin")
+    place_in(db, admin, make_society(db, "Platform Console Test Society"))
     forms = client.get("/api/v1/roles/forms", headers=admin["headers"]).json()
     assert "platform_admin" not in [f["code"] for f in forms]
     matrix = client.get("/api/v1/roles/form-matrix", headers=admin["headers"]).json()
     assert all("platform_admin" not in row["form_codes"] for row in matrix)
-    resident = db.query(Role).filter(Role.name == "Resident").first() or make_user(db, "r.pc@rbac.com", role="Resident") and db.query(Role).filter(Role.name == "Resident").first()
-    r = client.put(f"/api/v1/roles/{resident.id}/forms", headers=admin["headers"], json={"form_codes": ["visitors", "platform_admin"]})
-    assert r.status_code == 422
+
+    # A shared role isn't theirs to touch at all (R11 remediation) — reached before any code is even validated.
+    resident = db.query(Role).filter(Role.name == "Resident").first() or (make_user(db, "r.pc@rbac.com", role="Resident") and db.query(Role).filter(Role.name == "Resident").first())
+    r2 = client.put(f"/api/v1/roles/{resident.id}/forms", headers=admin["headers"], json={"form_codes": ["visitors", "platform_admin"]})
+    assert r2.status_code == 403
+
+    # On their own society's custom role, "platform_admin" is still rejected as an unknown code for a non-superadmin.
+    own_role = client.post("/api/v1/roles/", headers=admin["headers"], json={"name": "Custom PC Role"}).json()
+    r3 = client.put(f"/api/v1/roles/{own_role['id']}/forms", headers=admin["headers"], json={"form_codes": ["visitors", "platform_admin"]})
+    assert r3.status_code == 422
+
+    # A platform admin, who can see and grant it, succeeds — including on the shared Resident role.
+    platform_editor = make_user(db, "pc.editor@rbac.com", role="Society Admin")
+    platform_editor["user"].is_superadmin = True
+    db.commit()
+    r4 = client.put(f"/api/v1/roles/{resident.id}/forms", headers=platform_editor["headers"], json={"form_codes": ["visitors", "platform_admin"]})
+    assert r4.status_code == 200
 
 
 def test_only_a_platform_admin_can_change_the_platform_admin_role(client, db):

@@ -5,9 +5,16 @@ from app.db.base import Base, TimestampMixin
 
 
 class GrantEventType(str, enum.Enum):
-    """Why a role_permissions/role_forms row exists. Every such row's `originating_grant_event_id` points to exactly
-    one of these, so 'why does this grant exist' is always answerable without guessing. Revision 18 §8."""
+    """Why a role_permissions/role_forms row exists or stopped existing. A grant-type value (every value except
+    ORDINARY_REVOKE) is what such a row's `originating_grant_event_id` points to, so 'why does this grant exist' is
+    always answerable without guessing. ORDINARY_REVOKE has no row to be pointed at by — the row it undid is gone —
+    and exists only as an audit record of the action. Revision 18 §8."""
     ORDINARY_GRANT       = "ordinary_grant"        # an Admin granted it through the Permission/Forms matrix
+    ORDINARY_REVOKE      = "ordinary_revoke"        # an Admin revoked it through the Permission/Forms matrix. The
+                                                     # row it revoked no longer exists, so unlike the other types this
+                                                     # one is never pointed to by a role_permissions/role_forms
+                                                     # row's originating_grant_event_id — it exists purely for the
+                                                     # audit trail.
     TEMPLATE_COPY        = "template_copy"          # copied from a role template when a society's role was created
     MIGRATION_PRESERVED  = "migration_preserved"    # carried over by the R11 legacy->hybrid cutover migration
     EMERGENCY_OVERRIDE   = "emergency_override"     # granted by an emergency activation, pending restoration

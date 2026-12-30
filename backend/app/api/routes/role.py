@@ -105,6 +105,16 @@ def _guard_platform_role(role: Role, user: User) -> None:
         raise HTTPException(status_code=403, detail="Only a platform admin can change the Platform Admin role")
 
 
+def _guard_shared_role_matrix(role: Role, user: User) -> None:
+    """A standard (shared) role's permission/forms matrix is used by every society that has it, so changing it is a
+    platform-wide decision, not one society's. R11 remediation (Revision 18): `require_admin` alone is satisfied by
+    an ordinary society admin, so without this guard a society admin editing e.g. the shared "Manager" role's matrix
+    would reach every other society's Managers too."""
+    if role.society_id is None and not user.is_superadmin:
+        raise HTTPException(status_code=403, detail="A standard role's matrix is shared by every society; only a "
+                                                      "platform admin can change it")
+
+
 def _clean_role_name(db: Session, name: str, society_id, exclude_id=None) -> str:
     """A name a society's own role may take: trimmed, 3 to 60 characters with a letter in it, and not a standard role's
     name nor another role of the society's (compared without regard to case)."""
@@ -311,6 +321,7 @@ def update_role_forms(
     role = _role_or_404(db, role_id, current_user)
 
     _guard_platform_role(role, current_user)
+    _guard_shared_role_matrix(role, current_user)
     valid_codes = {f.code for f in db.query(Form).all()
                    if current_user.is_superadmin or f.code != PLATFORM_FORM}
     unknown = set(payload.form_codes) - valid_codes
@@ -387,6 +398,7 @@ def update_role_permissions(
     role = _role_or_404(db, role_id, current_user)
 
     _guard_platform_role(role, current_user)
+    _guard_shared_role_matrix(role, current_user)
 
     valid_codes = {p.code for p in db.query(Permission).all()}
     unknown = set(payload.permission_codes) - valid_codes
