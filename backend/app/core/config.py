@@ -12,6 +12,11 @@ class Settings(BaseSettings):
 
     # Database
     DATABASE_URL: str = "postgresql://user:password@localhost:5432/ar_society_db"
+    # R11 remediation (Revision 18, Increment 2): when set, ordinary request/worker traffic connects as this lower-
+    # privilege role (rbac_app_runtime / rbac_worker_runtime) instead of DATABASE_URL's identity. Unset by default,
+    # so today's behaviour (everything connects as DATABASE_URL's user) is unchanged until this is deliberately
+    # configured per Railway service. See docs/RAILWAY_SETUP.md for the cutover steps.
+    APP_DATABASE_URL: Optional[str] = None
 
     # JWT
     SECRET_KEY: str = "change-me-in-production-use-strong-random-key"
