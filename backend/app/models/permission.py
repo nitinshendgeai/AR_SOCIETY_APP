@@ -37,10 +37,9 @@ class Permission(Base, TimestampMixin):
 class RolePermission(Base, TimestampMixin):
     """Join table granting a Permission to a Role (many-to-many).
 
-    `originating_grant_event_id` is nullable for now: the R11 remediation's provenance ledger (Revision 18 §8) is
-    being introduced additively. Every row written through the new machinery sets it; the large number of existing
-    rows predating this column are backfilled with a MIGRATION_PRESERVED event in a later, separate increment before
-    this column is tightened to NOT NULL. Until that backfill, do not assume every row has one.
+    `originating_grant_event_id` is NOT NULL: every row has an event to point to, back to the rows that predate the
+    provenance ledger (Revision 18 §8) — those were given a MIGRATION_PRESERVED event by the Increment 5 backfill
+    migration (d1f6a8b3e725), which also tightened this column from its original nullable state.
     """
     __tablename__ = "role_permissions"
     __table_args__ = (
@@ -49,7 +48,7 @@ class RolePermission(Base, TimestampMixin):
 
     role_id       = Column(UUID(as_uuid=True), ForeignKey("roles.id", ondelete="CASCADE"), nullable=False, index=True)
     permission_id = Column(UUID(as_uuid=True), ForeignKey("permissions.id", ondelete="CASCADE"), nullable=False, index=True)
-    originating_grant_event_id = Column(UUID(as_uuid=True), ForeignKey("grant_events.id"), nullable=True, index=True)
+    originating_grant_event_id = Column(UUID(as_uuid=True), ForeignKey("grant_events.id"), nullable=False, index=True)
 
     role       = relationship("Role", back_populates="role_permissions")
     permission = relationship("Permission", back_populates="role_permissions")

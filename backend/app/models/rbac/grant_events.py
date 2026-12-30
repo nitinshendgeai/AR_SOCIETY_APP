@@ -24,6 +24,10 @@ class GrantEventType(str, enum.Enum):
                                                      # this one; kept distinct from ORDINARY_REVOKE so the audit trail
                                                      # never implies a human admin acted here
     MANDATORY_ENFORCED   = "mandatory_enforced"      # added because a platform_mandatory rule requires it
+    ROLE_DEFAULT         = "role_default"            # app.core.rbac_seed's after_insert listener granted it
+                                                     # automatically because of the role's name (a canonical role
+                                                     # name like "Manager" has always implicitly had these) — no
+                                                     # admin, copy, migration or emergency action involved
 
 
 class GrantEvent(Base, TimestampMixin):

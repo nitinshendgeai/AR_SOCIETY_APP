@@ -13,6 +13,7 @@ from app.core.dependencies import get_current_user, require_admin
 from app.models.audit_log import AuditAction
 from app.services.audit_service import AuditService
 from app.core.rbac_seed import PERMISSION_DEFINITIONS, FORM_DEFINITIONS
+from app.models.rbac.grant_events import GrantEvent, GrantEventType
 
 PLATFORM_FORM = "platform_admin"
 from pydantic import BaseModel
@@ -184,11 +185,17 @@ def create_role(
     db.add(role)
     db.flush()
     if source is not None:
+        # One event per role for the whole copy, not per row: every copied permission/form row exists for the same
+        # single reason (this role was started from `source`), so one event is the honest amount of provenance.
+        copy_event = GrantEvent(event_type=GrantEventType.TEMPLATE_COPY, role_id=role.id,
+                                actor_user_id=current_user.id, context={"copied_from_role_id": str(source.id)})
+        db.add(copy_event)
+        db.flush()
         for rp in source.role_permissions:
-            db.add(RolePermission(role_id=role.id, permission_id=rp.permission_id))
+            db.add(RolePermission(role_id=role.id, permission_id=rp.permission_id, originating_grant_event_id=copy_event.id))
         for rf in source.role_forms:
             if rf.form and rf.form.code != PLATFORM_FORM:
-                db.add(RoleForm(role_id=role.id, form_id=rf.form_id))
+                db.add(RoleForm(role_id=role.id, form_id=rf.form_id, originating_grant_event_id=copy_event.id))
     db.commit()
     AuditService.log(db=db, action=AuditAction.CREATE, module="rbac", entity_id=str(role.id), entity_type="Role",
                      new_values={"name": name, "copied_from": source.name if source else None},
@@ -337,8 +344,15 @@ def update_role_forms(
 
     forms_by_code = {f.code: f for f in db.query(Form)
                       .filter(Form.code.in_(payload.form_codes)).all()}
-    for code in payload.form_codes:
-        db.add(RoleForm(role_id=role.id, form_id=forms_by_code[code].id))
+    if payload.form_codes:
+        # One event per call, not per row: this whole replace is one admin action, at one moment, and is "why"
+        # every resulting row exists — including a code that was already granted before (its row is new too, since
+        # the matrix is replaced wholesale rather than diffed).
+        grant_event = GrantEvent(event_type=GrantEventType.ORDINARY_GRANT, role_id=role.id, actor_user_id=current_user.id)
+        db.add(grant_event)
+        db.flush()
+        for code in payload.form_codes:
+            db.add(RoleForm(role_id=role.id, form_id=forms_by_code[code].id, originating_grant_event_id=grant_event.id))
 
     db.commit()
 
@@ -414,8 +428,14 @@ def update_role_permissions(
 
     permissions_by_code = {p.code: p for p in db.query(Permission)
                             .filter(Permission.code.in_(payload.permission_codes)).all()}
-    for code in payload.permission_codes:
-        db.add(RolePermission(role_id=role.id, permission_id=permissions_by_code[code].id))
+    if payload.permission_codes:
+        # One event per call, not per row: see the matching note in update_role_forms above.
+        grant_event = GrantEvent(event_type=GrantEventType.ORDINARY_GRANT, role_id=role.id, actor_user_id=current_user.id)
+        db.add(grant_event)
+        db.flush()
+        for code in payload.permission_codes:
+            db.add(RolePermission(role_id=role.id, permission_id=permissions_by_code[code].id,
+                                  originating_grant_event_id=grant_event.id))
 
     db.commit()
 

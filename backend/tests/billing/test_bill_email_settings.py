@@ -162,9 +162,14 @@ def test_access_by_role(client, db, society, admin, sent, role):
 
 def test_the_admin_permission_given_to_another_role_grants_nothing(client, db, society, sent):
     from app.models.permission import Permission, RolePermission
+    from app.models.rbac.grant_events import GrantEvent, GrantEventType
     manager = _login(db, society, "Manager")
     admin_permission = db.query(Permission).filter_by(code="admin").one()
-    db.add(RolePermission(role_id=manager["user"].user_roles[0].role_id, permission_id=admin_permission.id))
+    role_id = manager["user"].user_roles[0].role_id
+    event = GrantEvent(event_type=GrantEventType.ORDINARY_GRANT, role_id=role_id)
+    db.add(event)
+    db.flush()
+    db.add(RolePermission(role_id=role_id, permission_id=admin_permission.id, originating_grant_event_id=event.id))
     db.commit()
 
     assert _save(client, society, manager).status_code == 403
