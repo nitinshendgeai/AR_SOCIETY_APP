@@ -33,9 +33,10 @@ class GrantEventType(str, enum.Enum):
 class GrantEvent(Base, TimestampMixin):
     """Append-only provenance ledger: one row per reason a grant was ever made. Never updated or deleted once
     written. `role_permissions.originating_grant_event_id` and the forms equivalent are typed FKs into this table.
-    D18 (where this ledger physically lives, and how its backups are decoupled from the rest of the database) is an
-    explicitly OPEN owner decision — this table exists in the application's primary database for now, as the
-    conservative default, and that placement is not final. See Revision 18 §8 and D18."""
+    D18 (where this ledger physically lives, and how its backups are decoupled from the rest of the database) was
+    an explicitly open owner decision throughout Revision 18's design and the Increment 1-6 implementation; the
+    owner closed it on 2026-12-30, choosing the conservative default this table was already built with: it stays
+    in the application's primary database, with no separate backup-lifecycle decoupling. See Revision 18 §8."""
     __tablename__ = "grant_events"
 
     event_type       = Column(Enum(GrantEventType, name="grant_event_type", values_callable=lambda e: [x.value for x in e]),
