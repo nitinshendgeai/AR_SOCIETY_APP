@@ -13,6 +13,11 @@ class Role(Base, TimestampMixin):
     name        = Column(String(100), nullable=False, index=True)
     description = Column(Text, nullable=True)
     society_id  = Column(UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=True, index=True)
+    # Which platform role template this society's own copy started from, if it is a copy of a standard role rather
+    # than a role the society invented from scratch. NULL for every standard role itself and for a society's
+    # from-scratch roles. Set by the R11 remediation (Revision 18); not yet read by any code path.
+    source_template_id = Column(UUID(as_uuid=True), ForeignKey("role_templates.id", ondelete="SET NULL"),
+                                nullable=True, index=True)
 
     # A standard role's name is unique across the platform; a society's own roles are unique within the society.
     __table_args__ = (

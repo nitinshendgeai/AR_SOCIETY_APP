@@ -2,6 +2,16 @@ from app.models.society      import Society, AccountStatus, ACCOUNT_STATUS_TRANS
 from app.models.wing         import Wing
 from app.models.floor        import Floor
 from app.models.flat         import Flat, FlatType, OccupancyStatus, MaintenanceStatus
+# R11 remediation (Revision 18): role templates, provenance ledger and emergency-override tables. Imported before
+# role/permission/form because those now carry FKs into this package (source_template_id, originating_grant_event_id).
+from app.models.rbac import (
+    RoleTemplate, RoleTemplatePermission, RoleTemplateForm,
+    PermissionTier, MandatoryApplicabilityRule, UserMandatoryException,
+    RoleTemplatePermissionSlot, RolePermissionObligationSlot,
+    GrantEvent, GrantEventType,
+    EmergencyOverrideActivation, ClearanceState,
+    RestorationObligation, RestorationObligationActivation,
+)
 from app.models.role         import Role
 from app.models.permission   import Permission, RolePermission
 from app.models.form         import Form, RoleForm
