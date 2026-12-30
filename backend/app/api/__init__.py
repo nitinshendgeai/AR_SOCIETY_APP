@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from app.api.routes import auth, society, wing, flat, user, notifications
 from app.api.routes.role  import router as role_router
+from app.api.routes.emergency_override import router as emergency_override_router
 from app.api.routes.floor import router as floor_router
 from app.api.routes.resident import router as resident_router
 from app.api.routes.tenant import router as tenant_router
@@ -59,6 +60,7 @@ api_router.include_router(wing.router)
 api_router.include_router(flat.router)
 api_router.include_router(user.router)
 api_router.include_router(role_router)
+api_router.include_router(emergency_override_router)
 api_router.include_router(floor_router)
 api_router.include_router(resident_router)
 api_router.include_router(tenant_router)

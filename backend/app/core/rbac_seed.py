@@ -20,6 +20,7 @@ from sqlalchemy import event, select
 from app.models.role import Role
 from app.models.permission import Permission, RolePermission
 from app.models.form import Form, RoleForm
+from app.models.rbac.grant_events import GrantEvent, GrantEventType
 
 PERMISSION_DEFINITIONS = [
     ("admin",            "Admin",                "Full society/platform administration"),
@@ -120,10 +121,18 @@ def _autogrant_default_permissions(mapper, connection, target: Role) -> None:
     if not perm_ids:
         return  # permissions table not seeded yet
 
+    # One event per role, not per permission: see the matching note on the Increment 5 backfill migration.
+    event_table = GrantEvent.__table__
+    event_result = connection.execute(
+        event_table.insert(),
+        {"event_type": GrantEventType.ROLE_DEFAULT.value, "role_id": target.id},
+    )
+    event_id = event_result.inserted_primary_key[0]
+
     rp_table = RolePermission.__table__
     connection.execute(
         rp_table.insert(),
-        [{"role_id": target.id, "permission_id": pid} for pid in perm_ids],
+        [{"role_id": target.id, "permission_id": pid, "originating_grant_event_id": event_id} for pid in perm_ids],
     )
 
 
@@ -307,8 +316,16 @@ def _autogrant_default_forms(mapper, connection, target: Role) -> None:
     if not form_ids:
         return  # forms table not seeded yet
 
+    # One event per role, not per form: see the matching note on the Increment 5 backfill migration.
+    event_table = GrantEvent.__table__
+    event_result = connection.execute(
+        event_table.insert(),
+        {"event_type": GrantEventType.ROLE_DEFAULT.value, "role_id": target.id},
+    )
+    event_id = event_result.inserted_primary_key[0]
+
     rf_table = RoleForm.__table__
     connection.execute(
         rf_table.insert(),
-        [{"role_id": target.id, "form_id": fid} for fid in form_ids],
+        [{"role_id": target.id, "form_id": fid, "originating_grant_event_id": event_id} for fid in form_ids],
     )

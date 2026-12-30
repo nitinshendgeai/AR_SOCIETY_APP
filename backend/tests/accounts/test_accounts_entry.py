@@ -8,6 +8,7 @@ from io import BytesIO
 import pytest
 
 from app.models.permission import Permission, RolePermission
+from app.models.rbac.grant_events import GrantEvent, GrantEventType
 from app.models.role import Role
 from tests.accounts.test_reports import _ledgers
 from tests.conftest import make_society, make_user, place_in
@@ -24,7 +25,10 @@ def _grant_entry(db, role_name="Accounts Entry"):
     role = db.query(Role).filter(Role.name == role_name).one()
     perm = db.query(Permission).filter(Permission.code == "accounts_entry").one()
     if not db.query(RolePermission).filter_by(role_id=role.id, permission_id=perm.id).first():
-        db.add(RolePermission(role_id=role.id, permission_id=perm.id))
+        event = GrantEvent(event_type=GrantEventType.ORDINARY_GRANT, role_id=role.id)
+        db.add(event)
+        db.flush()
+        db.add(RolePermission(role_id=role.id, permission_id=perm.id, originating_grant_event_id=event.id))
         db.commit()
 
 

@@ -6,6 +6,7 @@ from fastapi import HTTPException
 
 from app.models.notification import Notification, NotificationType
 from app.models.permission import Permission, RolePermission
+from app.models.rbac.grant_events import GrantEvent, GrantEventType
 from app.models.role import Role
 from app.models.society import AccountStatus
 from app.models.user import UserRole, UserStatus
@@ -127,7 +128,11 @@ def _acting(db, rig, with_permission):
     db.add(role)
     db.flush()
     if with_permission:
-        db.add(RolePermission(role_id=role.id, permission_id=db.query(Permission).filter_by(code="admin_committee").one().id))
+        event = GrantEvent(event_type=GrantEventType.ORDINARY_GRANT, role_id=role.id)
+        db.add(event)
+        db.flush()
+        db.add(RolePermission(role_id=role.id, permission_id=db.query(Permission).filter_by(code="admin_committee").one().id,
+                               originating_grant_event_id=event.id))
     u = place_in(db, make_user(db, "act@tre.com", role="Resident"), rig.society)["user"]
     db.add(UserRole(user_id=u.id, role_id=role.id))
     db.commit()

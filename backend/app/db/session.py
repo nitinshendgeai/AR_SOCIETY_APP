@@ -15,7 +15,7 @@ def get_engine():
     global _engine
     if _engine is None:
         _engine = create_engine(
-            settings.DATABASE_URL,
+            settings.APP_DATABASE_URL or settings.DATABASE_URL,
             pool_pre_ping=True,
             pool_size=5,
             max_overflow=10,

@@ -1,2 +1,3 @@
 web: bash start.sh
 accounts_agent_worker: python -m app.modules.accounts_agent.worker
+rbac_worker: python -m app.modules.rbac.worker

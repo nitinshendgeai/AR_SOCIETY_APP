@@ -34,6 +34,8 @@ class RoleForm(Base, TimestampMixin):
 
     role_id = Column(UUID(as_uuid=True), ForeignKey("roles.id", ondelete="CASCADE"), nullable=False, index=True)
     form_id = Column(UUID(as_uuid=True), ForeignKey("forms.id", ondelete="CASCADE"), nullable=False, index=True)
+    # NOT NULL; see the matching note on RolePermission.originating_grant_event_id in app/models/permission.py.
+    originating_grant_event_id = Column(UUID(as_uuid=True), ForeignKey("grant_events.id"), nullable=False, index=True)
 
     role = relationship("Role", back_populates="role_forms")
     form = relationship("Form", back_populates="role_forms")
