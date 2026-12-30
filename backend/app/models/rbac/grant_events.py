@@ -18,6 +18,11 @@ class GrantEventType(str, enum.Enum):
     TEMPLATE_COPY        = "template_copy"          # copied from a role template when a society's role was created
     MIGRATION_PRESERVED  = "migration_preserved"    # carried over by the R11 legacy->hybrid cutover migration
     EMERGENCY_OVERRIDE   = "emergency_override"     # granted by an emergency activation, pending restoration
+    EMERGENCY_OVERRIDE_PURGED = "emergency_override_purged"  # the restoration-obligation sweep purged an
+                                                     # emergency-only grant once its activation cleared — like
+                                                     # ORDINARY_REVOKE, the row it undid is gone, so nothing points to
+                                                     # this one; kept distinct from ORDINARY_REVOKE so the audit trail
+                                                     # never implies a human admin acted here
     MANDATORY_ENFORCED   = "mandatory_enforced"      # added because a platform_mandatory rule requires it
 
 

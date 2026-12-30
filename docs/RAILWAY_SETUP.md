@@ -59,6 +59,31 @@ The Accounts Agent analyses vouchers in a **separate process**. The web service 
 5. Optional, off by default: `ACCOUNTS_AGENT_AUTO_CORRECTION=true` **on the worker service** allows the agent's controlled automatic correction, and only for
    societies the platform administrator has switched on. See `docs/ACCOUNTS_AGENT_AUTO_CORRECTION.md`.
 
+## RBAC restoration worker (third service) and its database role
+
+R11 remediation (Revision 18). Resolves cleared emergency-override grants back out of the Permission Matrix — see
+`app/modules/rbac/worker.py`. Until the emergency-override activation feature itself ships (a later increment),
+this worker finds nothing to do on every pass; it is safe, and intended, to run it from day one anyway.
+
+1. The Increment 2 migration (`9afca0a684aa`) created a `rbac_worker_runtime` database role with no password, so it
+   cannot log in yet. Set one once, directly on Postgres (not in version control), using `psql` against the public
+   proxy URL from Railway → Postgres service → Connect tab:
+   ```
+   psql "<public_proxy_url_from_railway>" -c "ALTER ROLE rbac_worker_runtime PASSWORD 'generate-a-strong-password-here'"
+   ```
+   Build that role's own connection string the same shape as `DATABASE_URL`, but with `rbac_worker_runtime` and that
+   password in place of the superuser's.
+2. In the same Railway project add a third service from the same repository and image.
+3. Set its start command to `python -m app.modules.rbac.worker` (root directory `backend/`). It loops forever and handles SIGTERM.
+4. Set `APP_DATABASE_URL` **on this service only** to the `rbac_worker_runtime` connection string from step 1. Leave
+   `DATABASE_URL` itself as the superuser URL (some read-only code paths and Alembic still need it) — `APP_DATABASE_URL`
+   is what `app/db/session.py` actually connects with when it is set, and nothing else on this service depends on the
+   superuser identity. Do **not** set `APP_DATABASE_URL` on the web or `accounts_agent_worker` services yet — switching
+   those off the superuser is a separate, not-yet-made change.
+5. Useful one-off: `python -m app.modules.rbac.worker --once` (sweep everything due now, then exit).
+6. There is no dashboard indicator for this worker yet (unlike the Accounts Agent's heartbeat row) — check its Railway
+   logs for `[rbac-worker] started` and, when it finds obligations to resolve, `[rbac-worker] pass: {...}`.
+
 ## Accounts Agent AI assistant (optional, API service only)
 
 Off unless **both** are set on the **web/API service** (not needed on the worker, never in Flutter or any public build config):
