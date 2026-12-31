@@ -112,7 +112,8 @@ class BankReconciliationReports:
                 sign = "+ " if r["direction"] == "credit" else "- "
                 listed += Decimal(r["amount"]) * (1 if r["direction"] == "credit" else -1)
                 rows.append({"date": _d(r["txn_date"]), "number": r.get("reference") or "",
-                             "particulars": r["description"], "amount": f"{sign}{_rs(r['amount'])}", "total": ""})
+                             "particulars": r["description"] + (" (ignored)" if r["match_status"] == "ignored" else ""),
+                             "amount": f"{sign}{_rs(r['amount'])}", "total": ""})
             rest = credits - debits - listed
             if rest:
                 line(f"Bank entries recorded in the books after {as_on:%d-%m-%Y}", "", amount=_rs(rest))
@@ -185,8 +186,9 @@ class BankReconciliationReports:
             cr, dr = (cr + amount, dr) if credit else (cr, dr + amount)
             rows.append({"date": _d(r["txn_date"]), "description": r["description"], "reference": r.get("reference") or "",
                          "credit": _rs(amount) if credit else "", "debit": "" if credit else _rs(amount),
-                         "action": "Record as a receipt (interest / direct credit)" if credit
-                         else "Record as a payment (bank charges / direct debit)"})
+                         "action": ("Ignored: bring it back, then record it" if r["match_status"] == "ignored"
+                                    else "Record as a receipt (interest / direct credit)" if credit
+                                    else "Record as a payment (bank charges / direct debit)")})
         return {
             "title": "Bank Entries Not in Books", "subtitle": self._sub(account, as_on),
             "columns": [_col("date", "Date", 22, phone=True), _col("description", "Description", 0, phone=True),

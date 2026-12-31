@@ -631,3 +631,10 @@ and 6 was added (an addition, not an assertion change).
 - **Why:** societies bill and issue wing by wing.
 - **Alternatives:** issuing bills one request at a time from the app (rejected: stops if the screen is closed). Emailing a wing waits for bulk sending (Step 5).
 - **Approver:** project owner ("Yes" to stage 1).
+
+## DD-057 — Bank Reconciliation: ignored lines and "As on" (APPROVED 2026-12-31; implemented)
+
+- **What:** ignored bank lines are listed (marked Ignored) while the balances differ, with a hint to bring them back; "As on" starts on the last statement's date until the user picks another.
+- **Why:** an ignored line left the month untallied with nothing listed, and the check looked lost on reopening.
+- **Alternatives considered:** removing "ignore" altogether (needed for wrong or repeated lines).
+- **Approved by:** user, 2026-12-31 ("Fix both problems"). No access, route or schema change.
