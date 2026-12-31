@@ -29,7 +29,7 @@ def test_signed_out_device_gets_no_more_alerts(client, db, monkeypatch):
     PushService.send_to_user(db, user.id, "Visitor", "At the gate")
     assert sorted(sent) == ["lost-phone-token", "my-own-phone-token"]
 
-    assert client.post(f"{API}/auth/sessions/revoke-others", headers=mine).status_code == 200
+    assert client.post(f"{API}/auth/sessions/revoke-others", headers=mine).status_code == 204
     sent.clear()
     PushService.send_to_user(db, user.id, "Visitor", "At the gate")
     assert sent == ["my-own-phone-token"]
