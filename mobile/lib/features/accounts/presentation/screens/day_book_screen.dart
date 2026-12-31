@@ -1,3 +1,4 @@
+import 'package:ar_society_app/core/config/edition.dart';
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -76,10 +77,10 @@ class _DayBookScreenState extends ConsumerState<DayBookScreen> {
           fileName: 'Day-Book${_scope == null ? '' : '-$_scope'}-${_allDates ? 'FY-${period.isCustom ? 'dates' : period.fyLabel}' : apiDate(month).substring(0, 7)}.pdf',
           subject: 'Day Book — ${_allDates ? (period.isCustom ? 'selected dates' : 'FY ${period.fyLabel}') : _monthLabel(month)}',
         ),
-        if (desktop)
+        if (desktop && !AppEdition.isField)
           HeaderActionButton(icon: Icons.add_rounded, label: 'New Voucher', onPressed: () => chooseNewVoucher(context)),
       ],
-      floatingActionButton: desktop
+      floatingActionButton: desktop || AppEdition.isField
           ? null
           : FloatingActionButton.extended(
               onPressed: () => chooseNewVoucher(context),

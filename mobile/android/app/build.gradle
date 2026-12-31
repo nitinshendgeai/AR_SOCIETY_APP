@@ -104,5 +104,6 @@ flutter {
 }
 
 dependencies {
+    implementation "androidx.appcompat:appcompat:1.6.1"   // LaunchTheme / NormalTheme parent
     implementation "org.jetbrains.kotlin:kotlin-stdlib-jdk7:$kotlin_version"
 }

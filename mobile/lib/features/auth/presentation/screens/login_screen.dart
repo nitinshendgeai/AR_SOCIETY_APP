@@ -1,3 +1,4 @@
+import 'package:ar_society_app/core/utils/open_link.dart';
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:flutter/services.dart' show AutofillHints;
@@ -115,7 +116,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   label: 'Email or Mobile Number',
                   child: AppTextField(
                     label: '',
-                    hint: 'admin@arsociety.com or 9876543210',
+                    hint: 'Email or 10-digit mobile',
                     controller: _emailCtrl,
                     keyboardType: TextInputType.text,
                     textInputAction: TextInputAction.next,
@@ -184,6 +185,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   isLoading: isLoading,
                   onPressed: _submit,
                   icon: Icons.login_rounded,
+                ),
+                const SizedBox(height: 4),
+                Center(
+                  child: TextButton(
+                    onPressed: () => openLink(context, privacyPolicyUrl),
+                    child: Text(context.tr('Privacy Policy')),
+                  ),
                 ),
               ],
             ),

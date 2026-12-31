@@ -304,6 +304,18 @@ const Map<String, Map<String, String>> kTranslations = {
   'Clear': {'hi': 'हटाएँ', 'mr': 'काढा'},
   'Fields marked * are required': {'hi': '* वाले फ़ील्ड ज़रूरी हैं', 'mr': '* असलेली रकाने आवश्यक आहेत'},
   'How to use the app': {'hi': 'ऐप कैसे इस्तेमाल करें', 'mr': 'अ‍ॅप कसे वापरावे'},
+  'Privacy Policy': {
+    'hi': 'गोपनीयता नीति',
+    'mr': 'गोपनीयता धोरण',
+  },
+  'Delete my account': {
+    'hi': 'मेरा खाता हटाएँ',
+    'mr': 'माझे खाते हटवा',
+  },
+  'Cannot reach the server': {
+    'hi': 'सर्वर से संपर्क नहीं हो पा रहा है',
+    'mr': 'सर्व्हरशी संपर्क होत नाही',
+  },
   'Signed-in devices': {
     'hi': 'साइन-इन किए गए डिवाइस',
     'mr': 'साइन-इन केलेली उपकरणे'

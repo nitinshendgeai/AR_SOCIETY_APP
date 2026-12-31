@@ -1,3 +1,4 @@
+import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/shared/widgets/dux_logo.dart';
@@ -63,6 +64,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final auth = ref.watch(authProvider);
     return AnimatedBuilder(
       animation: _fadeAnim,
       builder: (context, body) => Scaffold(
@@ -101,15 +103,26 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
                     ),
                   ),
                   const SizedBox(height: 80),
-                  // Loading indicator
-                  SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Colors.white.withOpacity(0.6),
+                  if (auth is AuthUnreachable) ...[
+                    Text(context.tr('Cannot reach the server'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 16),
+                    FilledButton.icon(
+                      onPressed: () => ref.read(authProvider.notifier).checkSession(),
+                      icon: const Icon(Icons.refresh_rounded),
+                      label: Text(context.tr('Try again')),
                     ),
-                  ),
+                  ] else
+                    // Loading indicator
+                    SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white.withOpacity(0.6),
+                      ),
+                    ),
                 ],
               ),
             ),

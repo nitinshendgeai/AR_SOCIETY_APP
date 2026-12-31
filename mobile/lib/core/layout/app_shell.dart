@@ -1,3 +1,4 @@
+import 'package:ar_society_app/core/utils/open_link.dart';
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/theme/app_look.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
@@ -573,6 +574,8 @@ class _UserMenu extends ConsumerWidget {
       onSelected: (v) {
         if (v == 'logout') confirmSignOut(context, ref);
         if (v == 'devices') context.go(AppRoutes.activeDevices);
+        if (v == 'privacy') openLink(context, privacyPolicyUrl);
+        if (v == 'delete') openLink(context, deleteAccountUrl);
         if (v == 'society') showSocietySwitcher(context, ref);
         if (v == 'language') showLanguagePicker(context, ref);
         if (v == 'look') showLookPicker(context, ref);
@@ -627,6 +630,22 @@ class _UserMenu extends ConsumerWidget {
             Icon(Icons.devices_rounded, size: 18, color: AppTheme.textSecondary),
             const SizedBox(width: 10),
             Flexible(child: Text(context.tr('Signed-in devices'))),
+          ]),
+        ),
+        PopupMenuItem<String>(
+          value: 'privacy',
+          child: Row(children: [
+            Icon(Icons.privacy_tip_outlined, size: 18, color: AppTheme.textSecondary),
+            const SizedBox(width: 10),
+            Flexible(child: Text(context.tr('Privacy Policy'))),
+          ]),
+        ),
+        PopupMenuItem<String>(
+          value: 'delete',
+          child: Row(children: [
+            Icon(Icons.person_remove_outlined, size: 18, color: AppTheme.textSecondary),
+            const SizedBox(width: 10),
+            Flexible(child: Text(context.tr('Delete my account'))),
           ]),
         ),
         PopupMenuItem<String>(

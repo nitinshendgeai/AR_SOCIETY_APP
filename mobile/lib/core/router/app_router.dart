@@ -488,6 +488,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return null;
       }
 
+      // A saved login that could not be checked: wait on the splash screen, which offers to try again.
+      if (authState is AuthUnreachable) return isOnSplash ? null : AppRoutes.splash;
+
       // Not authenticated and not on a public page → login
       if (!isAuthenticated && !isOnLogin && !isPublicRoute) {
         debugPrint('[ROUTE_REDIRECT] → unauthenticated, → login');

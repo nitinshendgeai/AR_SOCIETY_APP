@@ -1,3 +1,4 @@
+import 'package:ar_society_app/core/api/api_client.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/features/resident_master/data/models/resident_master_models.dart';
 import 'package:ar_society_app/features/resident_master/data/repositories/resident_master_repository.dart';
@@ -177,6 +178,12 @@ final myFlatsProvider = FutureProvider<List<ResidentModel>>((ref) async {
     RmSuccess(:final data) => data,
     RmFailure() => const <ResidentModel>[],
   };
+});
+
+/// Whether the logged-in user is recorded as a tenant of a flat (a tenant has no resident record).
+final isLinkedTenantProvider = FutureProvider<bool>((ref) async {
+  final response = await ApiClient.instance.get('/tenants/mine');
+  return ((response.data as Map)['flat_ids'] as List).isNotEmpty;
 });
 
 /// The logged-in user's own resident profile — null if this account has no

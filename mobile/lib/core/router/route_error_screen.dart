@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -27,7 +28,7 @@ class RouteErrorScreen extends StatelessWidget {
               const Text('This page could not be opened', textAlign: TextAlign.center, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               Text('Route not found: $location', key: const Key('route-error-location'), textAlign: TextAlign.center),
-              if (reason.isNotEmpty) ...[
+              if (reason.isNotEmpty && !kReleaseMode) ...[
                 const SizedBox(height: 8),
                 Text(reason, key: const Key('route-error-reason'), textAlign: TextAlign.center, maxLines: 6, overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontSize: 12)),

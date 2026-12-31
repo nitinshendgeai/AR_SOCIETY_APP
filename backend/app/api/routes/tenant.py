@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from typing import List, Literal, Optional
 from uuid import UUID
 
+from app.models.tenant import Tenant
 from app.db.session import get_db
 from app.schemas.tenant import (
     TenantCreate, TenantUpdate, TenantOut, TenantCreateOut, AgreementRenewalRequest,
@@ -136,6 +137,13 @@ def tenants_report_pdf(
     society = db.query(Society).filter(Society.id == current_user.society_id).first()
     return Response(content=render_tenants_pdf(rows, filters, society), media_type="application/pdf",
                     headers={"Content-Disposition": "inline; filename=Tenants-Report.pdf"})
+
+
+@router.get("/mine", response_model=dict)
+def my_tenancies(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """The flats the signed-in person is recorded as a tenant of (their own only)."""
+    rows = db.query(Tenant.flat_id).filter(Tenant.user_id == current_user.id, Tenant.is_active == True)  # noqa: E712
+    return {"flat_ids": [str(flat_id) for (flat_id,) in rows]}
 
 
 @router.get("/{tenant_id}", response_model=TenantOut)

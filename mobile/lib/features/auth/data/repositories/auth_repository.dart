@@ -26,6 +26,11 @@ class AuthNeedsChoice<T> extends AuthFailure<T> {
   AuthNeedsChoice(this.choices) : super('Choose a society');
 }
 
+/// There is a saved login, but the server could not be asked about it (no network, server down).
+class AuthServerUnreachable<T> extends AuthFailure<T> {
+  AuthServerUnreachable(super.message);
+}
+
 /// Auth repository: coordinates remote API + local token storage.
 class AuthRepository {
   final AuthRemoteDataSource _remote;
@@ -88,6 +93,8 @@ class AuthRepository {
         await TokenStorage.clearTokens();
         return AuthFailure('Session expired');
       }
+      final code = e.response?.statusCode;
+      if (code == null || code >= 500) return AuthServerUnreachable(parseApiError(e));
       return AuthFailure(parseApiError(e));
     } catch (e) {
       return AuthFailure('Session validation failed');

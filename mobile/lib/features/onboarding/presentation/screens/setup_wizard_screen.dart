@@ -1,3 +1,5 @@
+import 'package:ar_society_app/core/l10n/app_locale.dart';
+import 'package:ar_society_app/core/utils/open_link.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -226,15 +228,13 @@ class _TermsStep extends StatelessWidget {
                           TextSpan(
                             text: 'Terms & Conditions',
                             style: TextStyle(
-                              color: AppTheme.primary,
-                              fontWeight: FontWeight.w600,
+                                                            fontWeight: FontWeight.w600,
                             ),
                           ),
                           TextSpan(text: ' and '),
                           TextSpan(
                             text: 'Privacy Policy',
                             style: TextStyle(
-                              color: AppTheme.primary,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
@@ -245,6 +245,14 @@ class _TermsStep extends StatelessWidget {
                   ),
                 ),
               ],
+            ),
+          ),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => openLink(context, privacyPolicyUrl),
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              label: Text(context.tr('Privacy Policy')),
             ),
           ),
           if (error != null) ...[

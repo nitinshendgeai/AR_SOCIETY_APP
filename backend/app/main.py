@@ -49,9 +49,9 @@ app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
     description="Production-grade Society ERP API — FastAPI + PostgreSQL",
-    docs_url="/docs",
+    docs_url=None if settings.APP_ENV == "production" else "/docs",
     redoc_url="/redoc",
-    openapi_url="/openapi.json",
+    openapi_url=None if settings.APP_ENV == "production" else "/openapi.json",
     default_response_class=UtcJSONResponse,
 )
 

@@ -1,3 +1,4 @@
+import 'package:ar_society_app/core/config/edition.dart';
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:ar_society_app/shared/widgets/app_data_table.dart';
@@ -116,7 +117,7 @@ class _ExpensesByElementScreenState extends ConsumerState<ExpensesByElementScree
           icon: Icons.table_chart_rounded,
           label: 'Monthly table',
         ),
-        AppBarTextAction(
+        if (!AppEdition.isField) AppBarTextAction(
           onPressed: () => context.push(AppRoutes.accountsExpenseNew),
           icon: Icons.add_rounded,
           label: 'Add expense',

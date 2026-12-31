@@ -21,10 +21,12 @@ from uuid import UUID
 
 import httpx
 from jose import jwt
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.models.device_token import DeviceToken
+from app.models.user_session import UserSession
 
 logger = logging.getLogger(__name__)
 
@@ -86,8 +88,10 @@ class PushService:
         try:
             if not cls.enabled():
                 return 0
+            signed_out = db.query(UserSession.id).filter(UserSession.revoked_at.isnot(None))
             tokens = [t for (t,) in db.query(DeviceToken.token).filter(
-                DeviceToken.user_id == user_id, DeviceToken.is_active == True).all()]
+                DeviceToken.user_id == user_id, DeviceToken.is_active == True,
+                or_(DeviceToken.session_id.is_(None), DeviceToken.session_id.notin_(signed_out))).all()]
             if not tokens:
                 return 0
             payload = {k: str(v) for k, v in (data or {}).items() if v is not None}
@@ -216,15 +220,18 @@ class PushService:
     # ── Devices ───────────────────────────────────────────────────────────────
 
     @staticmethod
-    def register_device(db: Session, user_id: UUID, token: str, platform: str) -> DeviceToken:
+    def register_device(db: Session, user_id: UUID, token: str, platform: str,
+                        session_id: Optional[UUID] = None) -> DeviceToken:
         """Remember `token` for `user_id`. A token already known (the same
         browser/phone) moves to this user — whoever signed in on it last."""
         now = datetime.utcnow()
         device = db.query(DeviceToken).filter(DeviceToken.token == token).first()
         if device:
             device.user_id, device.platform, device.is_active, device.last_seen_at = user_id, platform, True, now
+            device.session_id = session_id
         else:
-            device = DeviceToken(user_id=user_id, token=token, platform=platform, last_seen_at=now)
+            device = DeviceToken(user_id=user_id, token=token, platform=platform, last_seen_at=now,
+                                 session_id=session_id)
             db.add(device)
         db.commit()
         db.refresh(device)

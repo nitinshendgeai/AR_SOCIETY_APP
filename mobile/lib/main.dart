@@ -22,6 +22,9 @@ import 'package:ar_society_app/features/visitor/presentation/providers/visitor_p
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  // debugPrint also writes to the device log in release builds, and some lines carry names, emails and numbers.
+  if (kReleaseMode) debugPrint = (String? message, {int? wrapWidth}) {};
+
   await dotenv.load(fileName: '.env').catchError((_) {});
 
   try {

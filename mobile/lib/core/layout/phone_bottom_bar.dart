@@ -1,3 +1,4 @@
+import 'package:ar_society_app/core/utils/open_link.dart';
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/theme/app_look.dart';
 import 'package:ar_society_app/shared/widgets/premium.dart';
@@ -264,6 +265,22 @@ void _showMore(BuildContext context, WidgetRef ref, List<AppMenuCategory> menu, 
               onTap: () {
                 Navigator.of(ctx).pop();
                 context.go(AppRoutes.activeDevices);
+              },
+            ),
+            ListTile(
+              leading: AccentBadge(icon: Icons.privacy_tip_outlined, accent: kAccents[1], size: 38),
+              title: Text(ctx.tr('Privacy Policy')),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                openLink(context, privacyPolicyUrl);
+              },
+            ),
+            ListTile(
+              leading: AccentBadge(icon: Icons.person_remove_outlined, accent: kAccents[2], size: 38),
+              title: Text(ctx.tr('Delete my account')),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                openLink(context, deleteAccountUrl);
               },
             ),
             ListTile(
