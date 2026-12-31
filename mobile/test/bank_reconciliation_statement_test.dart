@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:ar_society_app/features/accounts/data/accounts_api.dart' show formatAccountsDate;
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/accounts/data/accounts_api.dart' show LedgerAccount;
 import 'package:ar_society_app/features/accounts/data/bank_reconciliation_api.dart';
@@ -535,6 +536,29 @@ void main() {
     await t.tap(find.byKey(const ValueKey('book-row')));
     await t.pumpAndSettle();
     expect(api.booked, [('b1', 'bc')]);
+  });
+
+  testWidgets('opens on the day of the last bank statement, and says how to bring an ignored line back', (t) async {
+    _phone(t);
+    final api = _FakeApi(
+        brs: BankReconciliation.fromJson({
+      ..._brsJson(cleared: true),
+      'statement_balance': '102975.00',
+      'difference': '25.00',
+      'unexplained': '0.00',
+      'status': 'bank_items_to_book',
+      'latest_statement': {'as_on': '2026-10-31', 'balance': '102975.00'},
+      'bank_only_rows': [
+        {'id': 'b1', 'txn_date': '2026-10-20', 'description': 'SMS CHARGES', 'amount': '25.00', 'direction': 'debit',
+         'match_status': 'ignored'}
+      ],
+    }));
+    await t.pumpWidget(_screen(api));
+    await t.pumpAndSettle();
+    await _tab(t, 'summary');
+    expect(find.text(formatAccountsDate(DateTime(2026, 10, 31))), findsOneWidget);
+    expect(find.textContaining('bring it back first'), findsOneWidget);
+    expect(find.text('Ignored'), findsOneWidget);
   });
 
   testWidgets('equal balances with bank items still to record say so, not Reconciled', (t) async {

@@ -295,3 +295,30 @@ def test_the_bank_book_shows_each_line_cleared_on_the_banks_date_once_reconciled
 def _cleared_entry(client, h, sid, bank, voucher_number):
     cleared = client.get(f"{API}/bank-reconciliation/{sid}/cleared", params={"account_id": bank}, headers=h).json()
     return next(c["entry_id"] for c in cleared if c["voucher_number"] == voucher_number)
+
+
+def test_an_ignored_bank_line_is_listed_by_name_while_the_balances_differ(client, db):
+    society, _f, admin, _m, L = _books(client, db, "bpig")
+    h, sid, bank = admin["headers"], str(society.id), L["bank"]["id"]
+    _deposit(client, h, sid, L, 5000, "2026-10-01")
+    _cheque(client, h, sid, L, 2000, "2026-10-05", ref="123")
+    _pdf_import(client, h, sid, bank, _statement_rows())
+    client.post(f"{API}/bank-reconciliation/{sid}/auto-match", params={"account_id": bank}, headers=h)
+    for r in _brs(client, h, sid, "2026-10-31", bank)["bank_only_rows"]:
+        x = client.post(f"{BILLING}/bank-reconciliation/{r['id']}/ignore", json={"reason": "not ours"}, headers=h)
+        assert x.status_code == 200, x.text
+
+    brs = _brs(client, h, sid, "2026-10-31", bank)
+    assert brs["status"] == "bank_items_to_book"
+    assert {(r["description"], r["match_status"]) for r in brs["bank_only_rows"]} == {
+        ("SMS CHARGES", "ignored"), ("INT PAID TILL 30-09-2026", "ignored")}
+    report = client.get(f"{API}/bank-reconciliation/{sid}/report/brs",
+                        params={"as_on": "2026-10-31", "account_id": bank}, headers=h).json()
+    particulars = [r["particulars"] for r in report["rows"]]
+    assert "SMS CHARGES (ignored)" in particulars
+    assert not any("recorded in the books after" in p for p in particulars)
+
+    # balances that agree without the ignored lines (wrong or repeated ones) still tally
+    brs = client.get(f"{API}/bank-reconciliation/{sid}", headers=h,
+                     params={"as_on": "2026-10-31", "account_id": bank, "bank_balance": "103000"}).json()
+    assert (brs["status"], brs["unexplained"], brs["bank_only_rows"]) == ("reconciled", "0.00", [])

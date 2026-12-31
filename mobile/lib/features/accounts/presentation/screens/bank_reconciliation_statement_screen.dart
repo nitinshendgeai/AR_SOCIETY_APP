@@ -61,6 +61,8 @@ class BankReconciliationStatementScreen extends ConsumerStatefulWidget {
 class _BankReconciliationStatementScreenState extends ConsumerState<BankReconciliationStatementScreen> {
   String? _accountId;
   DateTime _asOn = DateTime.now();
+  // until a date is picked, the screen follows the last statement's date
+  bool _asOnChosen = false;
   // lines of the books and rows of the bank statement ticked by hand
   final _pickedEntries = <String>{};
   final _pickedRows = <String>{};
@@ -104,10 +106,21 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
     if (d != null) {
       setState(() {
         _asOn = d;
+        _asOnChosen = true;
         _pickedEntries.clear();
         _pickedRows.clear();
       });
     }
+  }
+
+  /// Opens the screen on the day the bank's last statement closed, where its balance is checked.
+  void _followLastStatement(String societyId) {
+    final key = _brsKey(societyId);
+    final on = ref.watch(bankReconciliationProvider(key)).valueOrNull?.latestStatementAsOn;
+    if (on == null || DateUtils.isSameDay(on, _asOn) || on.isAfter(DateTime.now())) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_asOnChosen) setState(() => _asOn = on);
+    });
   }
 
   /// Marks the ticked entries as cleared on the day the bank cleared them (not before the latest voucher date).
@@ -144,7 +157,10 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
       final on = imported.statementDate;
       if (on != null && mounted) {
         final today = DateTime.now();
-        setState(() => _asOn = on.isAfter(today) ? today : DateTime(on.year, on.month, on.day));
+        setState(() {
+          _asOn = on.isAfter(today) ? today : DateTime(on.year, on.month, on.day);
+          _asOnChosen = true;
+        });
       }
       if (imported.imported > 0) {
         final r = await api.autoMatch(societyId, accountId: _accountId);
@@ -256,6 +272,7 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
     if (_accountId == null && banks.isNotEmpty) {
       _accountId = (banks.where((l) => l.isDefaultBank).firstOrNull ?? banks.first).id;
     }
+    if (!_asOnChosen && _accountId != null) _followLastStatement(societyId);
 
     return DefaultTabController(
       length: 3,
@@ -314,6 +331,8 @@ class _BankReconciliationStatementScreenState extends ConsumerState<BankReconcil
                 ],
                 onChanged: (v) => setState(() {
                   _accountId = v;
+                  _asOn = DateTime.now();
+                  _asOnChosen = false;
                   _pickedEntries.clear();
                   _pickedRows.clear();
                 }),
@@ -1022,6 +1041,9 @@ class _SummaryCard extends StatelessWidget {
           '${formatInr((b.unexplained ?? 0).abs())} is still unexplained after the bank\'s own items. Check that the whole statement is uploaded and that "As on" is the statement\'s last day.'
         ),
     };
+    final hint = b.bankOnlyRows.any((r) => r.matchStatus == 'ignored')
+        ? ' Tap a line marked Ignored to bring it back first.'
+        : '';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SizedBox(height: 6),
       _row('Balance as per the bank statement', b.statementBalance!),
@@ -1033,7 +1055,7 @@ class _SummaryCard extends StatelessWidget {
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(icon, color: color, size: 20),
           const SizedBox(width: 8),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 13, height: 1.35))),
+          Expanded(child: Text('$text$hint', style: const TextStyle(fontSize: 13, height: 1.35))),
         ]),
       ),
       Align(

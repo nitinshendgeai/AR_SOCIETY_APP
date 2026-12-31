@@ -358,6 +358,12 @@ class BankReconciliationService:
         return [r for r in rows if r.match_status != BankStatementMatchStatus.MATCHED
                 or (r.matched_entry_id in dated and dated[r.matched_entry_id] > as_on)]
 
+    @staticmethod
+    def _bank_only_out(r: BankStatementEntry) -> dict:
+        return {"id": str(r.id), "txn_date": r.txn_date.isoformat(), "description": r.description,
+                "reference": r.reference, "amount": str(r.amount), "direction": r.direction,
+                "match_status": r.match_status.value, "ignore_reason": r.ignore_reason}
+
     def _proof(self, society_id: UUID, account: Account, as_on: date, per_bank: Decimal,
                typed: Optional[Decimal]) -> dict:
         """Balance per the bank's statement, the difference from the computed balance, and what explains it."""
@@ -366,25 +372,34 @@ class BankReconciliationService:
         latest = (self.db.query(BankStatementBalance).filter(BankStatementBalance.bank_account_id == account.id)
                   .order_by(BankStatementBalance.as_on.desc()).first())
         bank_only = self._bank_only_rows(society_id, account, as_on)
+        listed = [r for r in bank_only if r.match_status == BankStatementMatchStatus.UNMATCHED]
+        ignored = [r for r in bank_only if r.match_status == BankStatementMatchStatus.IGNORED]
         credits = sum((r.amount for r in bank_only if r.direction == "credit"), ZERO)
         debits = sum((r.amount for r in bank_only if r.direction != "credit"), ZERO)
-        todo = [r for r in bank_only if r.match_status == BankStatementMatchStatus.UNMATCHED]
+        todo = list(listed)
         proof = {
             "statement_balance": None, "statement_balance_source": None, "difference": None, "unexplained": None,
             "status": "no_statement_balance",
             "latest_statement": {"as_on": latest.as_on.isoformat(), "balance": str(money(latest.balance))}
             if latest else None,
-            "bank_only_rows": [{
-                "id": str(r.id), "txn_date": r.txn_date.isoformat(), "description": r.description,
-                "reference": r.reference, "amount": str(r.amount), "direction": r.direction,
-                "match_status": r.match_status.value} for r in todo],
+            "bank_only_rows": [],
             "bank_only_credits": str(credits), "bank_only_debits": str(debits),
         }
         balance, source = (money(typed), "typed") if typed is not None else (
             (money(stored.balance), stored.source) if stored else (None, None))
         if balance is None:
+            proof["bank_only_rows"] = [self._bank_only_out(r) for r in listed]
             return proof
         difference = per_bank - balance
+        # An ignored row is still the bank's money. While the balances differ it is listed by name, so it can be
+        # brought back and recorded; once they agree without it (a wrong or repeated line) it is left out.
+        if difference != ZERO:
+            listed = [r for r in bank_only if r in listed or r in ignored]
+        else:
+            credits -= sum((r.amount for r in ignored if r.direction == "credit"), ZERO)
+            debits -= sum((r.amount for r in ignored if r.direction != "credit"), ZERO)
+            proof.update(bank_only_credits=str(credits), bank_only_debits=str(debits))
+        proof["bank_only_rows"] = [self._bank_only_out(r) for r in listed]
         # the bank holds credits the books lack (the books are short by them) and has paid debits the books lack
         unexplained = difference + credits - debits
         # Reconciled only when the balances agree AND nothing the bank did is still waiting to be recorded in the books:

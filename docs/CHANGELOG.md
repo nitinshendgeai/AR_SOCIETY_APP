@@ -2,6 +2,12 @@
 
 Format: `[YYYY-MM-DD] type: description`
 
+## 2026-12-31 (Bank reconciliation: ignored lines and "As on")
+
+### fix: an ignored bank line can no longer hide behind the totals
+- While the balances differ, ignored lines are listed by name (screen, statement report, bank-only report). The report no longer calls them "recorded in the books after" the date.
+- The screen opens on the last bank statement's date, so its balance check shows without picking the date.
+
 ## 2026-12-29 (Bulk bill email, screens)
 
 ### feat: email a wing's or a whole cycle's bills
