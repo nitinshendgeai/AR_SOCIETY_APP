@@ -17,9 +17,16 @@ branch_labels = None
 depends_on = None
 
 
+def _has_column():
+    return "session_id" in {c["name"] for c in sa.inspect(op.get_bind()).get_columns("device_tokens")}
+
+
 def upgrade():
-    op.add_column("device_tokens", sa.Column("session_id", UUID(as_uuid=True), nullable=True))
+    # An earlier migration builds tables from the current models, so the column may already be there.
+    if not _has_column():
+        op.add_column("device_tokens", sa.Column("session_id", UUID(as_uuid=True), nullable=True))
 
 
 def downgrade():
-    op.drop_column("device_tokens", "session_id")
+    if _has_column():
+        op.drop_column("device_tokens", "session_id")
