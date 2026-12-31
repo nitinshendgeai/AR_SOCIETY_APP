@@ -10,7 +10,7 @@ final _logger = Logger();
 
 /// Dio HTTP client with:
 /// - JWT Bearer auth injection
-/// - 401 → token refresh → retry
+/// - 401 → token refresh → retry (the login is cleared only when the server refuses it)
 /// - Consistent error parsing
 class ApiClient {
   static late Dio _dio;
@@ -70,43 +70,59 @@ class _AuthInterceptor extends QueuedInterceptor {
     DioException err,
     ErrorInterceptorHandler handler,
   ) async {
-    if (err.response?.statusCode == 401) {
-      // Attempt token refresh
-      final refreshed = await _tryRefreshToken();
-      if (refreshed) {
-        // Retry original request with new token
+    if (err.response?.statusCode != 401) return handler.next(err);
+
+    final hadLogin = err.requestOptions.headers['Authorization'] != null;
+    final (outcome, refreshError) = await _tryRefreshToken();
+    switch (outcome) {
+      case _Refresh.renewed:
+        // Retry the original request with the new token, outside this queue (see [_plainClient]).
         final opts = err.requestOptions;
         final token = await TokenStorage.getAccessToken();
         opts.headers['Authorization'] = 'Bearer $token';
+        // An upload's form can be sent only once, so the retry needs a fresh copy.
+        final data = opts.data;
+        if (data is FormData) opts.data = data.clone();
         try {
-          final response = await ApiClient.instance.fetch(opts);
-          return handler.resolve(response);
-        } catch (_) {}
-      }
-      // Refresh failed — clear tokens (session expired)
-      final hadLogin = err.requestOptions.headers['Authorization'] != null;
-      await TokenStorage.clearTokens();
-      if (hadLogin) ApiClient.onSessionEnded?.call();
+          return handler.resolve(await _plainClient().fetch<dynamic>(opts));
+        } on DioException catch (e) {
+          // Refused even with a new token: the session is over. Any other answer is the request's own result.
+          if (e.response?.statusCode == 401) await _endSession(hadLogin);
+          return handler.next(e);
+        }
+      case _Refresh.refused:
+        await _endSession(hadLogin);
+        return handler.next(err);
+      case _Refresh.unavailable:
+        // The login could not be renewed right now (no network, server restarting). Keep it, and report what
+        // stopped the renewal rather than "session expired".
+        return handler.next(refreshError!.copyWith(requestOptions: err.requestOptions));
     }
-    handler.next(err);
   }
 
-  Future<bool> _tryRefreshToken() async {
-    try {
-      final refreshToken = await TokenStorage.getRefreshToken();
-      if (refreshToken == null) return false;
+  Future<void> _endSession(bool hadLogin) async {
+    await TokenStorage.clearTokens();
+    if (hadLogin) ApiClient.onSessionEnded?.call();
+  }
 
-      // A separate, interceptor-free client. This interceptor is a QueuedInterceptor: it handles
-      // one error at a time, so sending the refresh through ApiClient.instance made a failing
-      // refresh (expired or invalidated login) wait in the same queue for the very error handler
-      // that was waiting on it. The request then never finished and the app sat on its logo.
-      final plain = Dio(BaseOptions(
+  /// A separate, interceptor-free client for the refresh and the retried request. This interceptor is a
+  /// QueuedInterceptor: it handles one error at a time, so a request sent through ApiClient.instance from here
+  /// would, on failing, wait in the same queue for the very error handler that was waiting on it. The request then
+  /// never finished, and neither did any later failing one.
+  Dio _plainClient() => Dio(BaseOptions(
         baseUrl: Env.apiBaseUrl,
         connectTimeout: const Duration(milliseconds: AppConstants.connectTimeoutMs),
         receiveTimeout: const Duration(milliseconds: AppConstants.receiveTimeoutMs),
         headers: {'Content-Type': 'application/json', 'Accept': 'application/json'},
-      ));
-      final response = await plain.post(
+      ))
+        ..httpClientAdapter = ApiClient.instance.httpClientAdapter;
+
+  Future<(_Refresh, DioException?)> _tryRefreshToken() async {
+    try {
+      final refreshToken = await TokenStorage.getRefreshToken();
+      if (refreshToken == null) return (_Refresh.refused, null);
+
+      final response = await _plainClient().post(
         '/auth/refresh',
         data: {'refresh_token': refreshToken},
       );
@@ -116,12 +132,20 @@ class _AuthInterceptor extends QueuedInterceptor {
         accessToken: data['access_token'] as String,
         refreshToken: data['refresh_token'] as String,
       );
-      return true;
-    } catch (_) {
-      return false;
+      return (_Refresh.renewed, null);
+    } on DioException catch (e) {
+      // Only the server saying no ends the login.
+      final code = e.response?.statusCode;
+      if (code == 401 || code == 403) return (_Refresh.refused, null);
+      return (_Refresh.unavailable, e);
+    } catch (e) {
+      return (_Refresh.unavailable, DioException(requestOptions: RequestOptions(path: '/auth/refresh'), error: e));
     }
   }
 }
+
+/// What came of trying to renew the login.
+enum _Refresh { renewed, refused, unavailable }
 
 /// Development request/response logger
 class _LogInterceptor extends Interceptor {
