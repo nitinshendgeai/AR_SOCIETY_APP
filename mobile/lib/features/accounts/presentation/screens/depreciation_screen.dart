@@ -1,3 +1,4 @@
+import 'package:ar_society_app/core/config/edition.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -72,9 +73,9 @@ class _DepreciationScreenState extends ConsumerState<DepreciationScreen> {
           children: [
             SegmentedButton<bool>(
               key: const Key('dep-mode'),
-              segments: const [
-                ButtonSegment(value: false, label: Text('Schedule'), icon: Icon(Icons.table_chart_outlined)),
-                ButtonSegment(value: true, label: Text('Setup'), icon: Icon(Icons.tune_rounded)),
+              segments: [
+                const ButtonSegment(value: false, label: Text('Schedule'), icon: Icon(Icons.table_chart_outlined)),
+                if (!AppEdition.isField) const ButtonSegment(value: true, label: Text('Setup'), icon: Icon(Icons.tune_rounded)),
               ],
               selected: {_setup},
               onSelectionChanged: (s) => setState(() => _setup = s.first),

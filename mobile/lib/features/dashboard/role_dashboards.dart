@@ -32,7 +32,7 @@ import 'package:ar_society_app/features/visitor/presentation/providers/visitor_p
 import 'package:ar_society_app/features/visitor/presentation/widgets/pending_visitors_banner.dart';
 import 'package:ar_society_app/features/society_structure/presentation/providers/structure_providers.dart' show flatByIdProvider;
 import 'package:ar_society_app/features/resident_master/data/models/resident_master_models.dart' show ResidentModel;
-import 'package:ar_society_app/features/resident_master/presentation/providers/resident_master_providers.dart' show myResidentProvider, myFlatsProvider, selectedFlatIdProvider;
+import 'package:ar_society_app/features/resident_master/presentation/providers/resident_master_providers.dart' show myResidentProvider, myFlatsProvider, selectedFlatIdProvider, isLinkedTenantProvider;
 import 'package:ar_society_app/core/layout/app_sheet.dart';
 import 'package:ar_society_app/features/notices/data/notices_api.dart' show NoticeItem;
 import 'package:ar_society_app/features/notices/presentation/widgets/sos_sheet.dart';
@@ -857,6 +857,9 @@ class ResidentDashboardScreen extends ConsumerWidget {
     final myFlat = myFlatId == null ? null : ref.watch(flatByIdProvider(myFlatId)).valueOrNull;
     final residentLoaded = ref.watch(myResidentProvider).hasValue;
     final myFlats = ref.watch(myFlatsProvider).valueOrNull ?? const <ResidentModel>[];
+    // A tenant is linked through the tenant register, not a resident record: don't call them unlinked.
+    final unlinked = residentLoaded && myFlatId == null &&
+        !((user?.roles.contains('Tenant') ?? false) && (ref.watch(isLinkedTenantProvider).valueOrNull ?? true));
     // My Bills and Edit My Info work from a resident record (a Tenant has none, so those screens would be empty or
     // fail), and the Forms Matrix says who gets them. Show them to the people granted them; while the grants are
     // still loading nothing is hidden.
@@ -868,7 +871,7 @@ class ResidentDashboardScreen extends ConsumerWidget {
       title: 'Resident Dashboard',
       children: [
         _GreetingCard(user: user, subtitle: 'Resident'),
-        if (residentLoaded && myFlatId == null) ...[
+        if (unlinked) ...[
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.all(14),

@@ -26,6 +26,12 @@ class AuthAuthenticated extends AuthState {
 
 class AuthUnauthenticated extends AuthState {}
 
+/// A saved login that could not be checked at start-up: the splash screen offers to try again.
+class AuthUnreachable extends AuthState {
+  final String message;
+  AuthUnreachable(this.message);
+}
+
 /// Signing in found logins in several societies: the person picks one (the credentials are kept to send again).
 class AuthChoosingSociety extends AuthState {
   final String email;
@@ -76,6 +82,8 @@ class AuthNotifier extends StateNotifier<AuthState> {
         if (!data.mustChangePassword && await BiometricPreference.isEnabled()) {
           _ref.read(biometricLockProvider.notifier).lock();
         }
+      case AuthServerUnreachable(:final message):
+        state = AuthUnreachable(message);
       case AuthFailure(:final message):
         debugPrint('[AUTH_STATE] checkSession → AuthUnauthenticated ($message)');
         state = AuthUnauthenticated();

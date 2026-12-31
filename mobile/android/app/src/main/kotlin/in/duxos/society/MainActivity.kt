@@ -2,10 +2,13 @@ package `in`.duxos.society
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -34,6 +37,21 @@ class MainActivity: FlutterFragmentActivity() {
                     "play" -> { playRing(); result.success(null) }
                     "stop" -> { stopRing(); result.success(null) }
                     else -> result.notImplemented()
+                }
+            }
+        // Privacy policy and account deletion pages, opened in the phone's browser. Web addresses only.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ar_society/links")
+            .setMethodCallHandler { call, result ->
+                val url = call.arguments as? String
+                if (call.method != "open" || url == null || !url.startsWith("https://")) {
+                    result.success(false)
+                } else {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        result.success(true)
+                    } catch (e: ActivityNotFoundException) {
+                        result.success(false)
+                    }
                 }
             }
     }

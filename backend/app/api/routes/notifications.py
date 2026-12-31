@@ -67,7 +67,8 @@ def register_device(
 ):
     """The app registers this browser/phone's Firebase token after sign-in so
     the user's alerts (a visitor at the gate…) reach it as push notifications."""
-    PushService.register_device(db, current_user.id, data.token, data.platform)
+    PushService.register_device(db, current_user.id, data.token, data.platform,
+                                session_id=getattr(current_user, "current_session_id", None))
     return {"registered": True, "push_enabled": PushService.enabled()}
 
 

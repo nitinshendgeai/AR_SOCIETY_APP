@@ -21,7 +21,7 @@ env:
   # so a new Flutter release cannot turn a green PR red. NOTE: mobile/Dockerfile (the production web image) uses the
   # unpinned `cirruslabs/flutter:stable`, and build-apk.yml uses `channel: stable`, so production can still move
   # ahead of this pin; bump FLUTTER_VERSION deliberately when you upgrade.
-  FLUTTER_VERSION: "3.47.5"
+  FLUTTER_VERSION: "3.47.9"
 
 jobs:
   analyze-and-test:
@@ -52,9 +52,7 @@ jobs:
       - name: Create .env from the example
         run: cp .env.example .env
 
-      # NOTE: mobile/.gitignore ignores *.lock, so pubspec.lock is NOT committed and dependencies are resolved fresh
-      # on every run (within the version ranges in pubspec.yaml). `--enforce-lockfile` cannot be used until the lock
-      # file is committed; doing so is recommended (see docs/audit/PHASE_2_CI_AUDIT.md).
+      # mobile/pubspec.lock is committed, so CI resolves the same versions that the app is built with.
       - name: Resolve dependencies
         run: flutter pub get
 

@@ -7,6 +7,8 @@
 build/
 *.iml
 *.lock
+# committed, so every build uses the versions that were tested
+!pubspec.lock
 *.g.dart
 *.freezed.dart
 .env.local
