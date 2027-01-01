@@ -638,3 +638,14 @@ and 6 was added (an addition, not an assertion change).
 - **Why:** an ignored line left the month untallied with nothing listed, and the check looked lost on reopening.
 - **Alternatives considered:** removing "ignore" altogether (needed for wrong or repeated lines).
 - **Approved by:** user, 2026-12-31 ("Fix both problems"). No access, route or schema change.
+
+## DD-058 — Approvals in the phone app (2027-01-01, approved by the product owner)
+
+- **What:** the phone build now lets the admin, manager and every committee member sign in. They get one **Approvals**
+  page (resident changes, certificates, amenity bookings, domestic help, staff attendance, staff leave), each row
+  opening the screen that decides it. A committee member who also holds the **Resident** role keeps the resident's
+  home and screens, with an Approvals tab. Staff leave got its first approval screen.
+- **Why:** approvers asked to decide daily requests from their phones; data entry stays on the web.
+- **Not included:** money approvals (vouchers, work sanction, transfers, levy, developer advance, resident payment
+  screenshots) and alerts to approvers.
+- **Server:** unchanged; it still decides who may approve what.

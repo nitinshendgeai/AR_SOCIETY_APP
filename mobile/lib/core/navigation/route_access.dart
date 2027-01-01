@@ -106,17 +106,21 @@ RouteDenial? routeDenial({
   required Set<String>? granted,
   bool? fieldEdition,
   bool officerReports = false,
+  bool approver = false,
 }) {
   final p = _normalize(path);
   if (platformAdmin) return null;                          // the platform console has its own guards
   if (dashboardPaths.contains(p)) {
     return p == home ? null : RouteDenial(home, notify: false);
   }
+  final field = fieldEdition ?? AppEdition.isField;
+  // The Approvals pages belong to the phone build's approvers only.
+  if (field && !approver && (p == '/approvals' || p == '/staff/leave-approvals')) return RouteDenial(home, notify: true);
   final code = formCodeForPath(p);
   // The field (APK) build leaves management screens to the web app, whatever the person is granted.
   // A committee officer ([officerReports]) also keeps the report screens.
-  if (code != null && (fieldEdition ?? AppEdition.isField) && !AppEdition.fieldFormCodes.contains(code) &&
-      !(officerReports && AppEdition.isOfficerReportPath(p))) {
+  if (code != null && field && !AppEdition.fieldFormCodes.contains(code) &&
+      !(officerReports && AppEdition.isOfficerReportPath(p)) && !(approver && AppEdition.isApproverPath(p))) {
     if (_normalize(home) == p || formCodeForPath(home) != null) return null;
     return RouteDenial(home, notify: true);
   }
