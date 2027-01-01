@@ -459,11 +459,11 @@ def society_header(society, width, compact: bool = False) -> List:
     return [band, HRFlowable(width="100%", thickness=2.5, color=RED, spaceBefore=0, spaceAfter=0)]
 
 
-def sign_off(society_name: str, width, note: str) -> Table:
-    """'For <SOCIETY>', the signature line, Hon. Secretary / Treasurer / Chairman."""
+def sign_off(society_name: str, width, note: str, stamp="") -> Table:
+    """'For <SOCIETY>', the signature line, Hon. Secretary / Treasurer / Chairman. `stamp` sits beside the signature."""
     sign = Table([
         [_p(note, "small"), _p(f"For {society_name.upper()}", "sign")],
-        ["", Spacer(1, 8 * mm)],
+        [stamp, Spacer(1, 8 * mm)],
         ["", _p("HON. SECRETARY / TREASURER / CHAIRMAN", "sign")],
     ], colWidths=[width * 0.45, width * 0.55])
     sign.setStyle(TableStyle([
