@@ -58,6 +58,28 @@ class BilledPanel extends ConsumerWidget {
     if (note != null && context.mounted) await _do(context, ref, 'close', {'charge_paid': covered, 'note': note});
   }
 
+  /// Why it cannot be collected yet, in the app's language. The server decides and gives the reason in English; the
+  /// same order of reasons is followed here, and its own words are shown for anything not known.
+  String _blocker(BuildContext context, Json? link, List<Json> candidates, List<Json> waiting) {
+    if (link != null && link['state'] != 'bill_cancelled') {
+      return context.trf(
+          'This charge is on maintenance bill {bill}, so it is not collected here. Close the request once that bill is '
+          'paid and verified',
+          {'bill': '${link['invoice_number']}'});
+    }
+    if (candidates.isNotEmpty) {
+      return context.trf(
+          "Maintenance bill {bill} has a line '{line}'. Link it to this request or dismiss it before collecting",
+          {'bill': '${candidates.first['invoice_number']}', 'line': '${candidates.first['description']}'});
+    }
+    if (waiting.isNotEmpty) {
+      return context.trf(
+          "A charge '{title}' is waiting for this flat's next bill. Cancel it in Billing or dismiss it before collecting",
+          {'title': '${waiting.first['title']}'});
+    }
+    return '${billed['blocks_collection']}';
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final link = billed['linked'] == null ? null : Map<String, dynamic>.from(billed['linked'] as Map);
@@ -89,7 +111,7 @@ class BilledPanel extends ConsumerWidget {
           Text(context.tr('On maintenance bills'), style: Theme.of(context).textTheme.titleMedium),
           if (billed['blocks_collection'] != null && request['status'] == 'approved') ...[
             const SizedBox(height: 8),
-            ShiftingNotice('${billed['blocks_collection']}'),
+            ShiftingNotice(_blocker(context, link, candidates, waiting)),
           ],
           if (link != null)
             entry(words(link), [

@@ -20,7 +20,7 @@ const _statuses = <(String, String)>[
   ('awaiting_approval', 'Awaiting approval'),
   ('awaiting_collection', 'Not collected'),
   ('on_bill', 'On maintenance bill'),
-  ('collected', 'Collected'),
+  ('collected', 'Payment received'),
   ('pending_verification', 'Collected, pending verification'),
   ('posting_rejected', 'Collected, posting rejected'),
   ('not_posted', 'Collected, pending posting'),
@@ -244,7 +244,7 @@ class _ShiftingRegisterScreenState extends ConsumerState<ShiftingRegisterScreen>
     final all = [for (final t in (report['totals'] as List?) ?? const []) Map<String, dynamic>.from(t as Map)];
     bool ledger(Json t) => '${t['label']}'.endsWith('ledger Rs.');
     final tiles = [for (final t in all) if (!ledger(t)) t];
-    final balances = [for (final t in all) if (ledger(t)) '${t['label']}: ${t['value']}'];
+    final balances = [for (final t in all) if (ledger(t)) '${_totalLabel(context, '${t['label']}')}: ${t['value']}'];
     final checks = [for (final c in (report['checks'] as List?) ?? const []) Map<String, dynamic>.from(c as Map)];
     final empty = AppEmptyState(icon: Icons.summarize_outlined, title: context.tr('Nothing to show'));
 
@@ -254,7 +254,7 @@ class _ShiftingRegisterScreenState extends ConsumerState<ShiftingRegisterScreen>
           for (final t in tiles)
             KpiCard(
                 icon: '${t['label']}'.contains('receipts') ? Icons.receipt_long_outlined : Icons.payments_outlined,
-                label: '${t['label']}',
+                label: _totalLabel(context, '${t['label']}'),
                 value: '${t['value']}',
                 color: AppTheme.primary),
         ]),
@@ -290,12 +290,12 @@ class _ShiftingRegisterScreenState extends ConsumerState<ShiftingRegisterScreen>
           child: rows.isEmpty
               ? empty
               : DataTable(
-                  columns: [for (final c in columns) DataColumn(label: Text('${c['label']}'), numeric: c['right'] == true)],
+                  columns: [for (final c in columns) DataColumn(label: Text(context.tr('${c['label']}')), numeric: c['right'] == true)],
                   rows: [
                     for (final r in rows)
                       DataRow(cells: [
                         for (final c in columns)
-                          DataCell(Text('${r[c['key']] ?? ''}',
+                          DataCell(Text(_cell(context, c, r),
                               style: r['is_total'] == true ? const TextStyle(fontWeight: FontWeight.w700) : null)),
                       ]),
                   ],
@@ -308,7 +308,7 @@ class _ShiftingRegisterScreenState extends ConsumerState<ShiftingRegisterScreen>
           r['is_total'] == true
               ? Padding(
                   padding: const EdgeInsets.fromLTRB(4, 2, 4, 14),
-                  child: Text('${r['request_no']}: ₹${r['amount']}', style: Theme.of(context).textTheme.titleSmall),
+                  child: Text('${_cell(context, const {'key': 'request_no'}, r)}: ₹${r['amount']}', style: Theme.of(context).textTheme.titleSmall),
                 )
               : Card(
                   margin: const EdgeInsets.only(bottom: 8),
@@ -317,10 +317,34 @@ class _ShiftingRegisterScreenState extends ConsumerState<ShiftingRegisterScreen>
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       for (final c in columns)
                         if ('${r[c['key']] ?? ''}'.isNotEmpty)
-                          Text('${c['label']}: ${r[c['key']]}'),
+                          Text('${context.tr('${c['label']}')}: ${_cell(context, c, r)}'),
                     ]),
                   ),
                 ),
     ];
   }
+}
+
+/// The server words the register in English; the screen shows its fixed words in the app's language.
+String _totalLabel(BuildContext context, String label) {
+  for (final (suffix, template) in const [
+    (': register less ledger Rs.', '{ledger}: register less ledger Rs.'),
+    (': other entries in the ledger Rs.', '{ledger}: other entries in the ledger Rs.'),
+    (' ledger Rs.', '{ledger} ledger Rs.'),
+  ]) {
+    if (label.endsWith(suffix)) {
+      return context.trf(template, {'ledger': label.substring(0, label.length - suffix.length)});
+    }
+  }
+  return context.tr(label);
+}
+
+/// A row's value as shown: types, statuses and modes are words to translate, everything else is the society's own.
+String _cell(BuildContext context, Map<dynamic, dynamic> column, Map<String, dynamic> row) {
+  final value = '${row[column['key']] ?? ''}';
+  const subtotal = 'Collected: ';
+  if (row['is_total'] == true && value.startsWith(subtotal)) {
+    return context.trf('Collected: {name}', {'name': value.substring(subtotal.length)});
+  }
+  return const {'type', 'status', 'mode', 'bill_state'}.contains(column['key']) ? context.tr(value) : value;
 }
