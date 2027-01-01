@@ -37,9 +37,13 @@ class _ResidentListScreenState extends ConsumerState<ResidentListScreen> {
   String? _wingId;
   String? _flatId; // chosen in the filter; a list opened from one flat (filterFlat) is already that flat's
   bool? _movedIn;
+  // The society-wide list opens on one person per flat; a single flat's list opens on everyone in it.
+  late bool _primaryOnly = widget.filterFlat == null;
   String _appliedSearch = ''; // the search the list was last loaded with (the box itself is debounced)
 
+  static const _primary = 'primary'; // the pill for primary contacts; every other value is a resident type
   static const _typeOptions = [
+    (_primary, 'Primary owner'),
     (null, 'All'),
     ('owner', 'Owner'),
     ('co_owner', 'Co-Owner'),
@@ -67,6 +71,7 @@ class _ResidentListScreenState extends ConsumerState<ResidentListScreen> {
         flatId: widget.filterFlat?.id ?? _flatId,
         isActive: _activeFilter,
         movedIn: _movedIn,
+        isPrimary: withType && _primaryOnly ? true : null,
         search: _appliedSearch.isEmpty ? null : _appliedSearch,
         residentType: withType ? _typeFilter : null,
         agreement: null,
@@ -84,6 +89,7 @@ class _ResidentListScreenState extends ConsumerState<ResidentListScreen> {
           flatId: widget.filterFlat?.id ?? _flatId,
           wingId: widget.filterFlat == null ? _wingId : null,
           movedIn: _movedIn,
+          isPrimary: _primaryOnly ? true : null,
         );
   }
 
@@ -210,12 +216,15 @@ class _ResidentListScreenState extends ConsumerState<ResidentListScreen> {
               separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (_, i) {
                 final (value, label) = _typeOptions[i];
-                final selected = value == _typeFilter;
+                final selected = value == (_primaryOnly ? _primary : _typeFilter);
                 return AppFilterPill(
                   label: label,
                   selected: selected,
                   onTap: () {
-                    setState(() => _typeFilter = value);
+                    setState(() {
+                      _primaryOnly = value == _primary;
+                      _typeFilter = _primaryOnly ? null : value;
+                    });
                     _load();
                   },
                 );
@@ -267,6 +276,7 @@ class _ResidentListScreenState extends ConsumerState<ResidentListScreen> {
                 flatId: widget.filterFlat?.id ?? _flatId,
                 wingId: widget.filterFlat == null ? _wingId : null,
                 movedIn: _movedIn,
+                isPrimary: _primaryOnly ? true : null,
               ),
         ),
       );

@@ -36,6 +36,7 @@ class ResidentReportApi {
     String? flatId,
     String? wingId,
     bool? movedIn,
+    bool? isPrimary,
   }) async {
     final r = await _dio.get<List<int>>(
       '/residents/report',
@@ -47,6 +48,7 @@ class ResidentReportApi {
         if (flatId != null) 'flat_id': flatId,
         if (wingId != null) 'wing_id': wingId,
         if (movedIn != null) 'moved_in': movedIn,
+        if (isPrimary != null) 'is_primary': isPrimary,
       },
       options: Options(responseType: ResponseType.bytes, receiveTimeout: const Duration(minutes: 2)),
     );

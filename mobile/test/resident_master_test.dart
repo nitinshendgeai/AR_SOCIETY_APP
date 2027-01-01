@@ -186,13 +186,13 @@ class _FakeDataSource extends ResidentMasterRemoteDataSource {
 
   @override
   Future<List<ResidentModel>> listResidents({
-    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, String? search,
+    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, bool? isPrimary, String? search,
     int skip = 0, int limit = 50,
   }) async => residents;
 
   @override
   Future<int> countResidents({
-    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, String? search,
+    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, bool? isPrimary, String? search,
   }) async => residents.length;
 
   @override
@@ -1258,7 +1258,7 @@ class _ThrowingResidentListDataSource extends ResidentMasterRemoteDataSource {
 
   @override
   Future<List<ResidentModel>> listResidents({
-    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, String? search,
+    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, bool? isPrimary, String? search,
     int skip = 0, int limit = 50,
   }) async {
     throw DioException(

@@ -41,7 +41,7 @@ class ResidentRepository(BaseRepository[Resident]):
         return q.first()
 
     @staticmethod
-    def _apply_filters(q, society_id, flat_id, resident_type, is_active, search, search_contacts, wing_id, moved_in):
+    def _apply_filters(q, society_id, flat_id, resident_type, is_active, search, search_contacts, wing_id, moved_in, is_primary=None):
         """The filters of the resident list, on a query already joined to Flat and Wing. Shared by the list and its
         count so the two can never disagree."""
         if society_id is not None:
@@ -56,6 +56,8 @@ class ResidentRepository(BaseRepository[Resident]):
             q = q.filter(Resident.move_in_date.is_(None))
         if resident_type is not None:
             q = q.filter(Resident.resident_type == resident_type)
+        if is_primary is not None:
+            q = q.filter(Resident.is_primary == is_primary)
         if is_active is not None:
             q = q.filter(Resident.is_active == is_active)
         if search:
@@ -80,11 +82,12 @@ class ResidentRepository(BaseRepository[Resident]):
         search_contacts: bool = True,
         wing_id: Optional[UUID] = None,
         moved_in: Optional[bool] = None,
+        is_primary: Optional[bool] = None,
     ) -> int:
         """How many residents list_scoped would return with no paging."""
         q = self.db.query(Resident).join(Flat, Resident.flat_id == Flat.id).join(Wing, Flat.wing_id == Wing.id)
         return self._apply_filters(q, society_id, flat_id, resident_type, is_active, search, search_contacts,
-                                   wing_id, moved_in).count()
+                                   wing_id, moved_in, is_primary).count()
 
     def list_scoped(
         self,
@@ -98,6 +101,7 @@ class ResidentRepository(BaseRepository[Resident]):
         search_contacts: bool = True,
         wing_id: Optional[UUID] = None,
         moved_in: Optional[bool] = None,
+        is_primary: Optional[bool] = None,
     ) -> List[Resident]:
         # Always joined (not just when scoping by society_id) — flat_id/wing_id
         # are both non-nullable on Resident/Flat, and the ordering below needs
@@ -106,7 +110,7 @@ class ResidentRepository(BaseRepository[Resident]):
              .join(Wing, Flat.wing_id == Wing.id) \
              .options(contains_eager(Resident.flat).contains_eager(Flat.wing))
         q = self._apply_filters(q, society_id, flat_id, resident_type, is_active, search, search_contacts,
-                                wing_id, moved_in)
+                                wing_id, moved_in, is_primary)
         # Flat number, not name, is the canonical resident-list order (mirrors
         # FlatRepository.get_by_society's ordering). flat_number is free text
         # ("A-101", "1101", "A-1702", ...), so plain SQL string ordering would

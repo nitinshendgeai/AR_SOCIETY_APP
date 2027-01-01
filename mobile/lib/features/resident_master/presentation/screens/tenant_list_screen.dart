@@ -116,6 +116,7 @@ class _TenantListScreenState extends ConsumerState<TenantListScreen> {
         flatId: widget.filterFlat?.id ?? _flatId,
         isActive: _activeFilter,
         movedIn: _movedIn,
+        isPrimary: null,
         search: _appliedSearch.isEmpty ? null : _appliedSearch,
         residentType: null,
         agreement: all ? _agreement : null,

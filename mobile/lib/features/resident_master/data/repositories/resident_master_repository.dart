@@ -53,13 +53,14 @@ class ResidentMasterRepository {
     String? residentType,
     bool? isActive,
     bool? movedIn,
+    bool? isPrimary,
     String? search,
     int skip = 0,
     int limit = 50,
   }) async {
     try {
       return RmSuccess(await _ds.listResidents(
-        flatId: flatId, wingId: wingId, residentType: residentType, isActive: isActive, movedIn: movedIn,
+        flatId: flatId, wingId: wingId, residentType: residentType, isActive: isActive, movedIn: movedIn, isPrimary: isPrimary,
         search: search, skip: skip, limit: limit,
       ));
     } catch (e) {
@@ -73,11 +74,12 @@ class ResidentMasterRepository {
     String? residentType,
     bool? isActive,
     bool? movedIn,
+    bool? isPrimary,
     String? search,
   }) async {
     try {
       return RmSuccess(await _ds.countResidents(
-        flatId: flatId, wingId: wingId, residentType: residentType, isActive: isActive, movedIn: movedIn,
+        flatId: flatId, wingId: wingId, residentType: residentType, isActive: isActive, movedIn: movedIn, isPrimary: isPrimary,
         search: search,
       ));
     } catch (e) {

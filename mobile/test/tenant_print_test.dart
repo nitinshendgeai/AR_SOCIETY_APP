@@ -27,7 +27,7 @@ class _Ds extends ResidentMasterRemoteDataSource {
   }) async => 0;
   @override
   Future<int> countResidents({
-    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, String? search,
+    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, bool? isPrimary, String? search,
   }) async => 0;
   @override
   Future<List<TenantModel>> listTenants({

@@ -601,3 +601,19 @@ class TestResidentDatabaseConstraints:
                     :flat_id, 'Legit Family Member', 'family', 0, 0, 0)
         """), {"flat_id": society_a["flat"].id.hex})
         db.commit()  # must not raise
+
+
+def test_list_and_count_primary_only(client, db, society_a):
+    """`is_primary=true` gives one contact per flat; without it everyone on the flat is listed."""
+    headers = society_a["admin"]["headers"]
+    for name, kind, primary in (("Prime Owner", "owner", True), ("Home Family", "family", False)):
+        r = client.post("/api/v1/residents/", json={
+            "flat_id": str(society_a["flat"].id), "full_name": name, "resident_type": kind, "is_primary": primary,
+        }, headers=headers)
+        assert r.status_code == 201, r.text
+    only = client.get("/api/v1/residents/?is_primary=true", headers=headers).json()
+    assert [x["full_name"] for x in only] == ["Prime Owner"]
+    assert client.get("/api/v1/residents/count?is_primary=true", headers=headers).json() == {"count": 1}
+    assert len(client.get("/api/v1/residents/", headers=headers).json()) == 2
+    report = client.get("/api/v1/residents/report?format=xlsx&is_primary=true", headers=headers)
+    assert report.status_code == 200
