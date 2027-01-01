@@ -87,7 +87,12 @@ class FamilyRequestsApi {
         for (final e in (await _dio.get('/residents/family-requests/pending')).data as List) FamilyRequest.fromJson(e as Map<String, dynamic>)
       ];
 
-  Future<void> approve(String id) => _dio.post('/residents/family-requests/$id/approve');
+  /// Returns what happened with the new member's app login, including a temporary password that is shown only once.
+  Future<String?> approve(String id) async {
+    final r = await _dio.post('/residents/family-requests/$id/approve');
+    final data = r.data;
+    return data is Map ? data['login_message'] as String? : null;
+  }
 
   Future<void> reject(String id, String reason) => _dio.post('/residents/family-requests/$id/reject', data: {'reason': reason});
 }

@@ -51,9 +51,10 @@ class FakeFamilyApi extends FamilyRequestsApi {
   Future<List<FamilyRequest>> pending() async => pendingList;
 
   @override
-  Future<void> approve(String id) async {
+  Future<String?> approve(String id) async {
     approved.add(id);
     pendingList = pendingList.where((r) => r.id != id).toList();
+    return 'Login created — Mobile Number: 9876500011, Password: Temp-Pass-1';
   }
 
   @override
@@ -212,6 +213,9 @@ void main() {
       await t.tap(find.byKey(const Key('family-approve-a')));
       await t.pumpAndSettle();
       expect(api.approved, ['a']);
+      expect(find.textContaining('Temp-Pass-1'), findsOneWidget);     // the new login, shown once
+      await t.tap(find.text('Done'));
+      await t.pumpAndSettle();
       expect(find.text('Tia Rao'), findsNothing);                     // gone from the queue
       expect(find.text('Neel Rao'), findsOneWidget);
     });

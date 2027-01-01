@@ -208,6 +208,23 @@ class _PendingResidentChangesScreenState extends ConsumerState<PendingResidentCh
     );
   }
 
+  /// Approve, then show what happened with the new member's app login: a temporary password is shown only here.
+  Future<void> _approveFamily(FamilyRequest req) async {
+    String? login;
+    await _familyAct(req, () async => login = await ref.read(familyRequestsApiProvider).approve(req.id),
+        'Added to the family list');
+    if (login == null || !mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text('${ctx.tr('App login')} — ${req.fullName}'),
+        content: SelectableText(login!, key: const Key('family-login-message')),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ctx.tr('Done')))],
+      ),
+    );
+  }
+
   Widget _familyCard(FamilyRequest req) {
     final busy = _actingOn == req.id;
     return Container(
@@ -241,7 +258,7 @@ class _PendingResidentChangesScreenState extends ConsumerState<PendingResidentCh
           Expanded(
             child: ElevatedButton(
               key: Key('family-approve-${req.id}'),
-              onPressed: busy ? null : () => _familyAct(req, () => ref.read(familyRequestsApiProvider).approve(req.id), 'Added to the family list'),
+              onPressed: busy ? null : () => _approveFamily(req),
               child: busy
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
                   : Text(context.tr('Approve')),

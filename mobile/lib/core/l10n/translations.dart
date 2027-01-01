@@ -192,6 +192,7 @@ const Map<String, Map<String, String>> kTranslations = {
   '{state} in {month}': {'hi': '{month} में {state}', 'mr': '{month} मध्ये {state}'},
   'Partly': {'hi': 'आंशिक', 'mr': 'अंशतः'},
   'Done': {'hi': 'पूर्ण', 'mr': 'पूर्ण'},
+  'App login': {'hi': 'ऐप लॉगिन', 'mr': 'ॲप लॉगिन'},
   'Not checked': {'hi': 'जाँचा नहीं गया', 'mr': 'तपासले नाही'},
   'Working': {'hi': 'चालू', 'mr': 'चालू'},
   'Not working': {'hi': 'बंद', 'mr': 'बंद'},
