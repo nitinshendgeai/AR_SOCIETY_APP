@@ -359,7 +359,7 @@ class _FlatChargeSheetState extends ConsumerState<_FlatChargeSheet> {
         }
         return;
       }
-      await ref.read(maintenanceBillingApiProvider).createFlatCharge(
+      final added = await ref.read(maintenanceBillingApiProvider).createFlatCharge(
             societyId: widget.societyId,
             flatId: _flat!.id,
             kind: _kind,
@@ -374,7 +374,11 @@ class _FlatChargeSheetState extends ConsumerState<_FlatChargeSheet> {
           );
       ref.invalidate(flatChargesProvider(widget.societyId));
       if (mounted) {
-        AppToast.success(context, _kind == 'fine' ? 'Fine added' : 'Charge added');
+        if (added.warning != null) {
+          AppToast.warning(context, added.warning!);
+        } else {
+          AppToast.success(context, _kind == 'fine' ? 'Fine added' : 'Charge added');
+        }
         Navigator.pop(context);
       }
     } catch (e) {
@@ -631,7 +635,11 @@ class _BulkFlatChargeSheetState extends ConsumerState<_BulkFlatChargeSheet> {
       final done = await _send(dryRun: false);
       ref.invalidate(flatChargesProvider(widget.societyId));
       if (mounted) {
-        AppToast.success(context, 'Added to ${done['created']} flat${done['created'] == 1 ? '' : 's'}');
+        if (done['warning'] != null) {
+          AppToast.warning(context, '${done['warning']}');
+        } else {
+          AppToast.success(context, 'Added to ${done['created']} flat${done['created'] == 1 ? '' : 's'}');
+        }
         Navigator.pop(context);
       }
     } catch (e) {

@@ -58,6 +58,10 @@ const _prefixToForm = <(String, String?)>[
   ('/assets', 'assets'),
   ('/stores', 'inventory'),
   ('/lights-check', 'lights_check'),
+  ('/shifting/mine', 'my_shifting'),                        // an owner's own requests
+  ('/shifting/new', null),                                  // owners and the office both raise and open requests;
+  ('/shifting/requests', null),                             // the server says whose they may see
+  ('/shifting', 'shifting'),
   ('/gym', 'gym_desk'),
 ];
 

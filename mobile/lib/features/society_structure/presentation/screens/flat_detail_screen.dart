@@ -1,3 +1,4 @@
+import 'package:ar_society_app/features/shifting/presentation/widgets/shifting_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/features/maintenance_billing/data/maintenance_billing_api.dart' show formatBillDate;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -54,6 +55,7 @@ class FlatDetailScreen extends ConsumerWidget {
           const SizedBox(height: 16),
           _DetailsCard(flat: current),
           const SizedBox(height: 16),
+          ShiftingUnpaidNotice(flatId: current.id),
           _PeopleCard(flat: current),
         ],
       )),

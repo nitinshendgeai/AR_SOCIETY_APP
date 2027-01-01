@@ -1,7 +1,11 @@
 """A society with two owned flats and the office logins the shifting tests need."""
 from datetime import date
+from decimal import Decimal
 
 from app.models.resident import Resident, ResidentType
+from app.modules.billing.models.billing import (
+    BillingCycle, BillStatus, ChargeType, InvoiceLineItem, MaintenanceBill,
+)
 from tests.conftest import make_flat, make_society, make_user, make_wing, place_in
 
 API = "/api/v1/shifting"
@@ -65,3 +69,26 @@ def pay(client, r, req, who="manager", expect=201, **extra):
     res = client.post(f"{API}/requests/{req['id']}/payment", headers=r[who]["headers"], json=body)
     assert res.status_code == expect, res.text
     return res.json()
+
+
+def billed(db, r, description="In & Out Charges", amount="5000", paid="0", status=None, flat="flat1"):
+    """A maintenance bill of the flat carrying one line, as the society billed shifting before there were requests."""
+    amount, paid = Decimal(amount), Decimal(paid)
+    n = db.query(MaintenanceBill).filter_by(society_id=r["society"].id).count() + 1
+    cycle = BillingCycle(society_id=r["society"].id, name=f"Cycle {n}", cycle_start=date(2026, 4, 1),
+                         cycle_end=date(2026, 4, 30), due_date=date(2026, 5, 10))
+    db.add(cycle)
+    db.flush()
+    status = status or (BillStatus.PAID if paid >= amount else
+                        BillStatus.PARTIALLY_PAID if paid else BillStatus.ISSUED)
+    bill = MaintenanceBill(society_id=r["society"].id, cycle_id=cycle.id, flat_id=r[flat].id,
+                           invoice_number=f"INV-{r['society'].id.hex[:6]}-{n}", bill_status=status,
+                           bill_date=date(2026, 4, 1), due_date=date(2026, 5, 10), subtotal=amount,
+                           total_amount=amount, paid_amount=paid, outstanding=amount - paid)
+    db.add(bill)
+    db.flush()
+    line = InvoiceLineItem(bill_id=bill.id, charge_type=ChargeType.OTHER, description=description, unit_rate=amount,
+                           amount=amount, total=amount)
+    db.add(line)
+    db.commit()
+    return bill, line

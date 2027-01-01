@@ -28,6 +28,7 @@ from app.modules.billing.services.maintenance_calculator import cycle_months, mo
 from app.modules.billing.services.billing_service import BillingService, RESIDENT_VISIBLE_BILL_STATUSES
 from app.modules.billing.services.bill_estimate import BillEstimateService
 from app.modules.billing.services.bill_planner import BillPlannerService
+from app.modules.shifting.services.wording import reads_like_shifting
 from app.modules.billing.services.bill_pdf import bill_summary
 from app.modules.billing.services.cycle_bills_xlsx import render_cycle_bills_xlsx
 from app.modules.billing.services.budget_suggestions import suggest_budgets
@@ -1846,12 +1847,20 @@ def _flat_charge_out(c) -> dict:
     }
 
 
+# Said, never enforced: a shifting charge billed here bypasses the request, its approval and its receipt.
+SHIFTING_WARNING = ("This reads like a shifting charge. Shifting charges are now raised as shifting requests; billing it "
+                    "here as well may charge the flat twice.")
+
+
 @router.post("/flat-charges", status_code=201)
 def create_flat_charge(data: FlatChargeCreate, request: Request, db: Session = Depends(get_db),
                        user: User = Depends(manager_above)):
     """A fine or additional charge on one flat; goes on its next bill."""
     assert_society_access(user, data.society_id)
-    return _flat_charge_out(FlatChargeService(db).create(data.model_dump(), user, request))
+    out = _flat_charge_out(FlatChargeService(db).create(data.model_dump(), user, request))
+    if reads_like_shifting(out["title"]):
+        out["warning"] = SHIFTING_WARNING
+    return out
 
 
 class FlatChargeBulk(OrmBase):
@@ -1890,7 +1899,10 @@ def create_flat_charges_bulk(data: FlatChargeBulk, request: Request, db: Session
     flat's next bill. A flat that already has it waiting is skipped. `dry_run` writes nothing."""
     assert_society_access(user, data.society_id)
     body = data.model_dump(exclude={"flat_ids", "rented", "wing_id", "dry_run"})
-    return FlatChargeService(db).create_bulk(body, data.flat_ids, data.rented, data.wing_id, data.dry_run, user, request)
+    out = FlatChargeService(db).create_bulk(body, data.flat_ids, data.rented, data.wing_id, data.dry_run, user, request)
+    if reads_like_shifting(data.title):
+        out["warning"] = SHIFTING_WARNING
+    return out
 
 
 @router.get("/flat-charges/society/{society_id}")

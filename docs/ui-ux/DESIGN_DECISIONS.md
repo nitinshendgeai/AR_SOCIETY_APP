@@ -649,3 +649,12 @@ and 6 was added (an addition, not an assertion change).
 - **Not included:** money approvals (vouchers, work sanction, transfers, levy, developer advance, resident payment
   screenshots) and alerts to approvers.
 - **Server:** unchanged; it still decides who may approve what.
+
+## DD-059 — Shifting charges screens (2027-01-01, approved by the product owner)
+
+- **What:** one request page carries every action (approve, reconcile billed charges, collect, receipt, cancel); the
+  office list, register and settings sit under Finance & Maintenance, owners get Payments > Shifting, and approvers get
+  an Approvals row. Unpaid charges only warn. New form codes `shifting` and `my_shifting`.
+- **Why:** the buttons shown are the ones the server allows, so each role uses the same page.
+- **Not included:** the field APK; choosing the cash or bank ledger while collecting.
+

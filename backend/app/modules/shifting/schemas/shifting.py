@@ -75,3 +75,16 @@ class PaymentIn(BaseModel):
     _ref = field_validator("transaction_ref", mode="before")(val.line_max(100))
     _bank = field_validator("bank_name", mode="before")(val.line_max(100))
     _remarks = field_validator("remarks", mode="before")(val.note_max(1000))
+
+
+class LinkIn(Note):
+    line_item_id: UUID
+
+
+class DismissIn(Reason):
+    line_item_id: Optional[UUID] = None
+    flat_charge_id: Optional[UUID] = None
+
+
+class CloseBilledIn(Note):
+    charge_paid: Optional[bool] = None       # asked only for a part-paid bill

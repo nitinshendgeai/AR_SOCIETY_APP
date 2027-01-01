@@ -89,7 +89,7 @@ from app.modules.governance.models.governance import (
 from app.modules.certificates.models.certificates import CertificateRequest
 # Shifting charges
 from app.modules.shifting.models.shifting import (  # noqa: F401
-    ShiftingDocument, ShiftingPayment, ShiftingRequest, ShiftingSettings,
+    ShiftingBillReview, ShiftingDocument, ShiftingPayment, ShiftingRequest, ShiftingSettings,
 )
 
 # Gate extras

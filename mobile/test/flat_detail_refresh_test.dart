@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart' show currentUserProvider;
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/society_structure/data/models/structure_models.dart';
 import 'package:ar_society_app/features/society_structure/presentation/providers/structure_providers.dart';
@@ -45,6 +46,7 @@ void main() {
 
     await tester.pumpWidget(ProviderScope(
       overrides: [
+        currentUserProvider.overrideWithValue(null), // nobody signed in: no shifting warning to fetch
         flatsBySocietyProvider.overrideWith(() => _FakeFlatsNotifier([freshFlat])),
       ],
       child: MaterialApp(

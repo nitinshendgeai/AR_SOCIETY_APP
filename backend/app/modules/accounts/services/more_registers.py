@@ -207,6 +207,13 @@ class MoreRegistersService:
                 "amount": _amt(p.amount), "applied_to": bills, "advance": _amt(unapplied(p)) if unapplied(p) else "",
                 "status": _words(p.status.value), "recorded_by": p.recorder.full_name if p.recorder else "",
                 "duplicate": DUPLICATE_WORDS.get(flagged.get(str(p.id)), "")})
+        shifting = self._shifting_receipt_rows(society_id, date_from, date_to, status, needle)
+        if shifting:
+            rows += shifting
+            rows.sort(key=lambda r: (r["date"][6:], r["date"][3:5], r["date"][:2], r["receipt_no"]))
+        shifted = sum((Decimal(r["amount"]) for r in shifting if r["status"] != "Cancelled"), ZERO)
+        received += shifted
+        pending += sum(1 for r in shifting if r["status"] == "Pending")
         has_duplicates = any(r["duplicate"] for r in rows)
         return {
             "kind": "receipts", "title": "Receipts Register", "subtitle": "Payments received from members",
@@ -224,10 +231,42 @@ class MoreRegistersService:
             "totals": [{"label": "Receipts", "value": str(len(rows))}, {"label": "Received Rs.", "value": _amt(received)},
                        {"label": "Set off against bills Rs.", "value": _amt(applied)},
                        {"label": "Held as advance Rs.", "value": _amt(advance)},
-                       {"label": "Pending review", "value": str(pending)}],
+                       {"label": "Pending review", "value": str(pending)}]
+                      + ([{"label": "Of which shifting charges Rs.", "value": _amt(shifted)}] if shifting else []),
             "statuses": [{"value": v, "label": l} for v, l in self.RECEIPT_STATUSES],
             "uses_period": True, "uses_month": False,
         }
+
+    def _shifting_receipt_rows(self, society_id: UUID, date_from, date_to, status: Optional[str],
+                               needle: str) -> list:
+        """Shifting receipts share the receipt book. "Reconciled" once the bank or cash line is cleared; a cancelled one
+        shows only under "Rejected", as a reversed payment does."""
+        from app.modules.shifting.models.shifting import TYPE_LABELS, ShiftingPayment
+        query = self.db.query(ShiftingPayment).filter(ShiftingPayment.society_id == society_id)
+        if date_from:
+            query = query.filter(ShiftingPayment.payment_date >= date_from)
+        if date_to:
+            query = query.filter(ShiftingPayment.payment_date <= date_to)
+        rows = []
+        for p in query.all():
+            cleared = (self.db.query(VoucherEntry.id).join(Voucher, Voucher.id == VoucherEntry.voucher_id)
+                       .filter(Voucher.source_type == "shifting_payment", Voucher.source_id == p.id,
+                               VoucherEntry.cleared_date.isnot(None)).first())
+            state = "rejected" if p.cancelled_at else "reconciled" if cleared else "pending"
+            if (status and state != status) or (not status and state == "rejected"):
+                continue
+            req, label = p.request, flat_label(p.flat)
+            ref = p.transaction_ref or ""
+            if needle and needle not in f"{p.receipt_number} {label} {req.owner_name} {ref} {p.amount}".lower():
+                continue
+            rows.append({
+                "date": _fmt_date(p.payment_date), "receipt_no": p.receipt_number, "flat": label,
+                "member": req.owner_name, "wing": p.flat.wing.name, "flat_no": p.flat.flat_number, "cheque_no": ref,
+                "purpose": TYPE_LABELS[req.shifting_type], "mode": _words(p.mode), "reference": ref,
+                "amount": _amt(p.amount), "applied_to": "", "advance": "",
+                "status": "Cancelled" if state == "rejected" else _words(state),
+                "recorded_by": p.receiver.full_name if p.receiver else "", "duplicate": ""})
+        return rows
 
     # ── Expenses register ─────────────────────────────────────────────────────
 

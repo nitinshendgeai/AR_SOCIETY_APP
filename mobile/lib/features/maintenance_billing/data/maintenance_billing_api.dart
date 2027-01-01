@@ -1379,6 +1379,8 @@ class FlatCharge {
   final String? billId;
   /// What raised it (an amenity booking, a parking violation); null when entered by hand.
   final String? sourceType;
+  /// Something the server wants the person to know about a charge just added (it may charge a flat twice).
+  final String? warning;
 
   const FlatCharge({
     required this.id,
@@ -1401,6 +1403,7 @@ class FlatCharge {
     this.creditLedgerId,
     this.billId,
     this.sourceType,
+    this.warning,
   });
 
   bool get canEdit => status == 'active' && sourceType == null;
@@ -1435,6 +1438,7 @@ class FlatCharge {
         creditLedgerId: j['credit_ledger_id'] as String?,
         billId: j['bill_id'] as String?,
         sourceType: j['source_type'] as String?,
+        warning: j['warning'] as String?,
       );
 }
 

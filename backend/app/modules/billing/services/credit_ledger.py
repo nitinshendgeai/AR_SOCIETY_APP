@@ -48,6 +48,10 @@ def ledger_kind(account: Optional[Account]) -> Optional[str]:
     return INCOME if group.nature == INCOME else None
 
 
+# The shifting ledgers take only shifting receipts, so no bill may credit them.
+SHIFTING_LEDGER_KEYS = ("shifting_inward", "shifting_outward")
+
+
 def _usable(account: Optional[Account], society_id: UUID) -> bool:
     return (account is not None and account.society_id == society_id and account.is_active
             and ledger_kind(account) is not None)
@@ -60,6 +64,9 @@ def check_ledger(db: Session, society_id: UUID, ledger_id: UUID) -> Account:
         raise HTTPException(422, "That ledger is not in this society's chart of accounts")
     if not account.is_active:
         raise HTTPException(422, f"The ledger '{account.name}' is closed")
+    if account.system_key in SHIFTING_LEDGER_KEYS:
+        raise HTTPException(422, f"'{account.name}' takes only shifting receipts. A shifting charge is raised as a "
+                                 f"shifting request")
     if ledger_kind(account) is None:
         raise HTTPException(422, f"'{account.name}' is neither a fund nor an income ledger")
     return account
@@ -68,7 +75,7 @@ def check_ledger(db: Session, society_id: UUID, ledger_id: UUID) -> Account:
 def selectable_ledgers(db: Session, society_id: UUID) -> list:
     AccountsService(db).ensure_chart(society_id)
     rows = db.query(Account).filter(Account.society_id == society_id, Account.is_active == True).all()  # noqa: E712
-    out = [{"id": str(a.id), "name": a.name, "code": a.code, "kind": ledger_kind(a)} for a in rows if ledger_kind(a)]
+    out = [{"id": str(a.id), "name": a.name, "code": a.code, "kind": ledger_kind(a)} for a in rows if ledger_kind(a) and a.system_key not in SHIFTING_LEDGER_KEYS]
     return sorted(out, key=lambda r: (r["kind"] != FUND, r["code"] or "9999", r["name"].lower()))
 
 
