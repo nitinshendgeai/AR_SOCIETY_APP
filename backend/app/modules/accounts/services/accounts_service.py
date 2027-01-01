@@ -924,6 +924,7 @@ class AccountsService:
             narration=f"Reversal of {voucher.voucher_number} (FY {voucher.fiscal_year}, books closed): {reason}",
             reference=voucher.voucher_number, reversal_of_id=voucher.id, user=user)
         voucher.reversed_at = datetime.utcnow()
+        self._release_statement_rows(voucher)      # it no longer stands, as when cancelled
         return reversal
 
     def void(self, voucher: Voucher, reason: str, user: Optional[User]) -> None:

@@ -277,4 +277,15 @@ void main() {
     expect(find.text('Outward Shifting Charges: agrees with the ledger'), findsOneWidget);
     expect(find.text('SHF/2026-27/0001'), findsOneWidget);
   });
+
+  testWidgets('in Marathi the billed-charge warning and the register headings are translated', (tester) async {
+    await _show(tester, const ShiftingRequestScreen(requestId: 'r1'),
+        _Api(request: _request(status: 'approved'), blocker: 'server words'), locale: const Locale('mr'));
+    expect(find.textContaining('मेंटेनन्स बिल INV-91 वर'), findsOneWidget);
+    expect(find.text('server words'), findsNothing);
+
+    await _show(tester, const ShiftingRegisterScreen(), _Api(), width: 1440, locale: const Locale('mr'));
+    expect(find.text('विनंती क्र.'), findsOneWidget);
+    expect(find.widgetWithText(KpiCard, 'वसुली रु.'), findsOneWidget);
+  });
 }

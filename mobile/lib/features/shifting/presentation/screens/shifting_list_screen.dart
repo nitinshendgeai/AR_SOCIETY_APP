@@ -17,7 +17,7 @@ import 'package:ar_society_app/shared/widgets/app_widgets.dart';
 const _tabs = <(String, String)>[
   ('waiting', 'Waiting approval'),
   ('collect', 'To collect'),
-  ('done', 'Collected'),
+  ('done', 'Payment received'),
   ('all', 'All'),
 ];
 
