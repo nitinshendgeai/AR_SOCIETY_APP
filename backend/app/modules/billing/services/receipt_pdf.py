@@ -12,7 +12,8 @@ for every amount it receives from a member; a receipt says:
   month; "ON ACCOUNT": the head it was paid for, to be adjusted against
   the member's bills;
 - "Subject to Realisation of Cheque" for cheques;
-- "For <Society>" and the Hon. Secretary / Treasurer / Chairman sign-off.
+- "For <Society>" and the Hon. Secretary / Treasurer / Chairman sign-off;
+- above Rs. 5,000, a space for the revenue stamp (stamp law on money receipts).
 
 Works for both payment records: PaymentReceipt (always against a bill) and
 OnlinePaymentSubmission (the Record Payment form — on bill or on account).
@@ -42,6 +43,9 @@ from app.modules.billing.services.bill_pdf import (
 )
 
 Payment = Union[PaymentReceipt, OnlinePaymentSubmission]
+
+# A receipt for more than this carries a revenue stamp, signed across by the office bearer.
+REVENUE_STAMP_ABOVE = Decimal("5000")
 
 _TITLE = ParagraphStyle("receipt", parent=S["cell"], fontName="Helvetica-Bold", fontSize=11,
                         alignment=TA_CENTER, textColor=ACCENT)
@@ -100,6 +104,12 @@ def _cancelled(p: Payment) -> Optional[str]:
             p.status == ReconciliationStatus.REJECTED or not p.is_active):
         return p.review_notes or "Payment rejected"
     return None
+
+
+def _stamp_box() -> Table:
+    box = Table([[Paragraph("Revenue<br/>Stamp", S["cell_c"])]], colWidths=[22 * mm], rowHeights=[18 * mm], hAlign="LEFT")
+    box.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 0.6, FRAME), ("VALIGN", (0, 0), (-1, -1), "MIDDLE")]))
+    return box
 
 
 def generate_payment_receipt_pdf(p: Payment, *, compress: bool = True) -> bytes:
@@ -166,7 +176,8 @@ def generate_payment_receipt_pdf(p: Payment, *, compress: bool = True) -> bytes:
         story.append(Spacer(1, 2 * mm))
         story.append(Paragraph(f"<font color='#B45309'><b>{escape(p.posting_mark)}</b></font>", S["cell"]))
     story.append(Spacer(1, 3 * mm))
-    story.append(KeepTogether([sign_off(society_name, width, "This is a computer-generated receipt.")]))
+    stamp = _stamp_box() if not cancelled and Decimal(p.amount) > REVENUE_STAMP_ABOVE else ""
+    story.append(KeepTogether([sign_off(society_name, width, "This is a computer-generated receipt.", stamp)]))
 
     doc.build(story)
     return buf.getvalue()

@@ -7,6 +7,8 @@ from datetime import date
 from decimal import Decimal
 from uuid import UUID
 
+import pytest
+
 from app.modules.billing.models.billing import MaintenanceBill, PaymentMode, PaymentReceipt
 from app.modules.billing.services.billing_service import BillingService
 from app.modules.billing.services.receipt_pdf import generate_payment_receipt_pdf
@@ -89,3 +91,10 @@ def test_receipt_download_is_limited_to_the_flat(client, db):
     r = client.get(url, headers=resident["headers"])
     assert r.headers["content-type"] == "application/pdf" and r.content[:4] == b"%PDF"
     assert client.get("/api/v1/billing/receipts/NOPE-1/pdf", headers=manager["headers"]).status_code == 404
+
+
+@pytest.mark.parametrize("amount,stamped", [("5000.00", False), ("5000.01", True), ("11790.00", True)])
+def test_revenue_stamp_space_only_above_five_thousand(client, db, amount, stamped):
+    society, flat1, flat2, manager, resident, other, cycle_id = _generated_cycle(client, db, f"rs{amount[:-3]}{amount[-2:]}")
+    rec = _record(client, manager["headers"], flat2.id, amount=amount)
+    assert ("Revenue Stamp" in _receipt_text(db, rec["receipt_number"])) is stamped
