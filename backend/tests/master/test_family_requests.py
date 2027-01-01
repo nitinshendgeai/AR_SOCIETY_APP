@@ -141,7 +141,8 @@ def test_the_admin_sees_the_request_and_approving_adds_the_person(client, rig):
     added = rig["db"].query(Resident).filter_by(full_name="Tia Rao").one()
     assert (added.flat_id, added.resident_type, added.is_primary, added.phone, added.date_of_birth, added.is_active) == (
         rig["flat"].id, ResidentType.DEPENDENT, False, "9876500011", date(2015, 4, 2), True)
-    assert added.user_id is None                                                      # approval does not make an app login
+    assert added.user_id is not None                                                  # their own app login
+    assert "Login created" in r.json()["login_message"]
     assert "Tia Rao" in _names(client, rig)
     gym = _gym_members(client, rig)
     assert "Tia Rao" in [m["name"] for m in gym["members"]] and gym["waiting_for_approval"] == []
@@ -215,3 +216,35 @@ def test_the_dashboard_counts_family_requests_with_the_other_pending_changes(cli
     assert waiting() == 2
     client.post(f"{R}/family-requests/{req['id']}/approve", headers=rig["admin"])
     assert waiting() == 1
+
+
+def _approve(client, rig, **ask):
+    req = _ask(client, rig["owner"], **ask).json()
+    r = client.post(f"{R}/family-requests/{req['id']}/approve", headers=rig["admin"])
+    assert r.status_code == 200, r.text
+    return r.json()["login_message"]
+
+
+def test_an_approved_member_signs_in_and_sees_their_flat(client, rig):
+    message = _approve(client, rig, name="Nia Rao", kind="family", phone="9876500022")
+    password = message.split("Password: ", 1)[1].split(" ", 1)[0]
+    login = client.post("/api/v1/auth/login", json={"email": "9876500022", "password": password})
+    assert login.status_code == 200, login.text
+    h = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    mine = client.get(f"{R}/me", headers=h)
+    assert mine.status_code == 200, mine.text
+    assert mine.json()["flat_id"] == str(rig["flat"].id)
+
+
+def test_approval_without_a_mobile_says_so(client, rig):
+    assert "No mobile number" in _approve(client, rig, name="Om Rao")
+
+
+def test_approval_never_opens_another_flat_s_login(client, rig, db):
+    other = make_user(db, "fam-other@x.test", role="Resident")
+    place_in(db, other, rig["society"])
+    other["user"].phone = "9876500033"
+    db.commit()
+    message = _approve(client, rig, name="Pia Rao", kind="family", phone="9876500033")
+    assert "No app login was made" in message
+    assert db.query(Resident).filter_by(full_name="Pia Rao").one().user_id is None

@@ -20,6 +20,7 @@ from app.models.wing import Wing
 from app.repositories.resident_repo import ResidentRepository
 from app.schemas.resident_family_request import FamilyRequestCreate, FamilyRequestOut
 from app.services.audit_service import AuditService
+from app.services.resident_login_bulk import login_for_new_member
 
 MAX_PENDING_PER_FLAT = 10
 OWNER_TYPES = (ResidentType.OWNER, ResidentType.CO_OWNER)
@@ -130,8 +131,7 @@ class FamilyRequestService:
         flat = self._flat_in_society(req.flat_id, admin.society_id)
         if self._already_listed(flat.id, req.full_name):
             raise HTTPException(409, f"{req.full_name} is already on the list for this flat. Reject this request instead.")
-        # Added to the Residents list as Family or Dependent. No app login is made for them here: the office can give one
-        # later from the Residents list if they need it.
+        # Added to the Residents list as Family or Dependent, with an app login of their own when they have a mobile number.
         member = ResidentRepository(self.db).create(Resident(
             flat_id=flat.id, full_name=req.full_name, resident_type=ResidentType(req.resident_type),
             phone=req.phone, date_of_birth=req.date_of_birth, is_primary=False))
@@ -143,7 +143,10 @@ class FamilyRequestService:
             user=admin, new_values={"full_name": member.full_name, "resident_type": req.resident_type,
                                     "flat_id": str(flat.id), "is_primary": False},
             notes=f"Approved family member request {req.id}")
-        return self._out(req)
+        message = login_for_new_member(self.db, admin.society_id, member, admin)
+        out = self._out(req)
+        out.login_message = message
+        return out
 
     def reject(self, request_id: UUID, reason: str, admin: User) -> FamilyRequestOut:
         req = self._get(request_id, admin.society_id)
