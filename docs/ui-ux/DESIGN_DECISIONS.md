@@ -658,3 +658,9 @@ and 6 was added (an addition, not an assertion change).
 - **Why:** the buttons shown are the ones the server allows, so each role uses the same page.
 - **Not included:** the field APK; choosing the cash or bank ledger while collecting.
 
+
+## DD-060 — Rented parking register (2027-01-01, asked by the product owner)
+
+- **What:** a **Rented** tab in Parking Management: owner's wing and flat, renter's wing and flat, rent per month,
+  from and to dates, optional parking number and notes; register with PDF and Excel. Admin and committee only.
+- **Record only:** no bill, no accounting entry, no change to slot allocation or the gate check.

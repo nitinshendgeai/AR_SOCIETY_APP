@@ -17,10 +17,13 @@ from app.modules.parking.schemas.parking import (
     VisitorParkingCreate, VisitorParkingOut,
     ViolationCreate, ViolationOut, ViolationFine, ViolationWaive,
     AccessLogCreate, AccessLogOut, GateVehicleLookupOut, VehicleParkingOut,
+    ParkingRentCreate, ParkingRentIn, ParkingRentOut,
 )
 from app.modules.parking.models.parking import SlotType
 from app.models.society import Society
 from app.modules.parking.services.parking_service import ParkingService
+from app.modules.parking.services.parking_rent import ParkingRentService
+from app.modules.parking.services.parking_rent_files import render_parking_rent_pdf, render_parking_rent_xlsx
 from app.modules.parking.services.vehicle_report import VehicleReportService
 from app.modules.parking.services.vehicle_report_files import render_vehicle_report_pdf, render_vehicle_report_xlsx
 
@@ -236,3 +239,44 @@ def vehicle_report_file(society_id: UUID, format: str = Query("pdf", pattern="^(
                         headers={"Content-Disposition": f"attachment; filename={stem}.xlsx"})
     return Response(content=render_vehicle_report_pdf(data, society), media_type="application/pdf",
                     headers={"Content-Disposition": f"inline; filename={stem}.pdf"})
+
+
+# ── Rented parking register (a record only: no billing, no accounts) ──────────
+_RENT_STATUS = "^(upcoming|active|ended)$"
+
+
+@router.post("/rents", response_model=ParkingRentOut, status_code=201)
+def add_parking_rent(data: ParkingRentCreate, request: Request, db: Session = Depends(get_db),
+                     user: User = Depends(admin_committee)):
+    return ParkingRentService(db).create(data, user, request)
+
+
+@router.put("/rents/{rent_id}", response_model=ParkingRentOut)
+def change_parking_rent(rent_id: UUID, data: ParkingRentIn, request: Request, db: Session = Depends(get_db),
+                        user: User = Depends(admin_committee)):
+    return ParkingRentService(db).update(rent_id, data, user, request)
+
+
+@router.delete("/rents/{rent_id}", status_code=204)
+def remove_parking_rent(rent_id: UUID, request: Request, db: Session = Depends(get_db),
+                        user: User = Depends(admin_committee)):
+    ParkingRentService(db).remove(rent_id, user, request)
+
+
+@router.get("/rents/society/{society_id}", response_model=List[ParkingRentOut])
+def parking_rent_register(society_id: UUID, status: Optional[str] = Query(None, pattern=_RENT_STATUS),
+                          db: Session = Depends(get_db), user: User = Depends(admin_committee)):
+    return ParkingRentService(db).register(society_id, user, status)
+
+
+@router.get("/rents/society/{society_id}/file")
+def parking_rent_file(society_id: UUID, format: str = Query("pdf", pattern="^(pdf|xlsx)$"),
+                      status: Optional[str] = Query(None, pattern=_RENT_STATUS),
+                      db: Session = Depends(get_db), user: User = Depends(admin_committee)):
+    rows = ParkingRentService(db).register(society_id, user, status)
+    society = db.query(Society).filter(Society.id == society_id).first()
+    if format == "xlsx":
+        return Response(content=render_parking_rent_xlsx(rows, society), media_type=_XLSX,
+                        headers={"Content-Disposition": "attachment; filename=Rented-Parking.xlsx"})
+    return Response(content=render_parking_rent_pdf(rows, society), media_type="application/pdf",
+                    headers={"Content-Disposition": "inline; filename=Rented-Parking.pdf"})
