@@ -123,6 +123,10 @@ const appMenuCategories = [
 /// Screens that only make sense for a person with a flat (their bills, their own resident record).
 const flatOnlyFormCodes = {'my_bills', 'edit_my_info'};
 
+const _approvalsCategory = AppMenuCategory('Approvals', Icons.task_alt_rounded, [
+  AppMenuItem('approvals', 'Approvals', Icons.task_alt_rounded, AppRoutes.approvals),
+]);
+
 /// The resident's own group; for a resident it comes first, before the shared community screens.
 const residentPaymentsLabel = 'Payments';
 
@@ -139,6 +143,18 @@ List<AppMenuCategory> visibleMenuCategories(Set<String> grantedFormCodes, {UserE
   final allowed = field ? grantedFormCodes.intersection(AppEdition.fieldFormCodes) : grantedFormCodes;
   // In the field build a committee officer (Chairman, Secretary, Treasurer) also keeps the report screens they are granted.
   final officerReports = field && user != null && AppEdition.isOfficer(user);
+  // Approvers in the phone build: their Approvals page, the resident change queue and, without a flat of their own,
+  // only the screens they approve on. The staff register stays on the web.
+  final approver = field && user != null && AppEdition.isApprover(user);
+  var codes = allowed;
+  if (approver) {
+    if (!officerReports && !user.hasFlat) {
+      codes = allowed.intersection(const {'amenities', 'certificates', 'domestic_help'});
+    } else if (!officerReports) {
+      codes = allowed.difference(const {'staff'});
+    }
+    if (grantedFormCodes.contains('pending_resident_changes')) codes = {...codes, 'pending_resident_changes'};
+  }
   final visible = appMenuCategories
       // The society screens need a society; a platform admin has none, so they see only the console.
       .where((category) => user?.isPlatformAdmin != true || category.label == 'Platform')
@@ -147,7 +163,7 @@ List<AppMenuCategory> visibleMenuCategories(Set<String> grantedFormCodes, {UserE
             category.icon,
             category.items
                 .where((item) =>
-                    allowed.contains(item.formCode) ||
+                    codes.contains(item.formCode) ||
                     (officerReports &&
                         grantedFormCodes.contains(item.formCode) &&
                         item.route != null &&
@@ -159,6 +175,7 @@ List<AppMenuCategory> visibleMenuCategories(Set<String> grantedFormCodes, {UserE
           ))
       .where((category) => category.items.isNotEmpty)
       .toList();
+  if (approver) visible.insert(0, _approvalsCategory);
   if (user?.hasFlat != true) return visible;
   // A resident's money comes first: their bills, then the community screens, then their profile.
   final payments = visible.where((c) => c.label == residentPaymentsLabel).toList();
@@ -266,20 +283,36 @@ List<String> _tabPreference(UserEntity user) {
 /// Home plus up to three screens for [user], limited to what [grantedFormCodes]
 /// allow. Routes are resolved the way the menu does (society-wide lists for the
 /// people who run the society).
-List<PhoneTab> phoneTabsFor(UserEntity user, Set<String> grantedFormCodes) {
+List<PhoneTab> phoneTabsFor(UserEntity user, Set<String> grantedFormCodes, {bool? fieldEdition}) {
+  final field = fieldEdition ?? AppEdition.isField;
+  final approver = field && AppEdition.isApprover(user);
+  final menu = visibleMenuCategories(grantedFormCodes, user: user, fieldEdition: field);
   final byCode = <String, AppMenuItem>{};
-  for (final c in visibleMenuCategories(grantedFormCodes, user: user)) {
+  for (final c in menu) {
     for (final i in c.items) {
       if (i.route != null) byCode.putIfAbsent(i.formCode, () => i);
     }
   }
-  final tabs = <PhoneTab>[PhoneTab('Home', Icons.home_rounded, userRoleHome(user))];
+  const approvals = PhoneTab('Approvals', Icons.task_alt_rounded, AppRoutes.approvals,
+      alsoRoutes: [AppRoutes.pendingResidentChanges, AppRoutes.staffApprovals, AppRoutes.leaveApprovals]);
+  final home = userRoleHome(user, fieldEdition: field);
+  final tabs = <PhoneTab>[if (home != AppRoutes.approvals) PhoneTab('Home', Icons.home_rounded, home), approvals];
+  if (!approver) tabs.removeLast();
+  // An approver who lives here: Approvals beside their own bills and visitors.
+  if (approver && user.hasFlat) {
+    for (final code in const ['my_bills', 'visitors']) {
+      final item = byCode[code];
+      if (item != null) tabs.add(PhoneTab(_tabLabels[code] ?? item.label, item.icon, item.route!));
+    }
+    return tabs;
+  }
+  // Without a flat, only a committee officer has more to reach than Approvals: the reports.
+  if (approver && !AppEdition.isOfficer(user)) return tabs;
   // The people who run the society get Operations, Finance and People: one page each, holding everything they are
   // granted in that area, instead of three single screens.
   if (user.isAdminOrCommittee || user.isManager) {
-    final visible = visibleMenuCategories(grantedFormCodes, user: user);
     for (final hub in MenuHub.values) {
-      final groups = hub.categoriesIn(visible);
+      final groups = hub.categoriesIn(menu);
       if (groups.isEmpty) continue;
       tabs.add(PhoneTab(hub.label, hub.icon, hub.route, alsoRoutes: [
         for (final c in groups)

@@ -3,11 +3,12 @@ import 'package:ar_society_app/features/auth/domain/entities/user_entity.dart';
 /// Which build of the app this is, chosen at compile time with `--dart-define=APP_EDITION=field`.
 ///
 /// * **full** (the default; the web app and any build without the flag): every screen, as before.
-/// * **field**: the Android APK for the people who work on the ground and for residents — residents and tenants,
-///   security, technical staff and gym trainers — and the committee officers (Chairman, Secretary, Treasurer), who
-///   also get the society's reports. Accounts, finance, administration and the other management screens
-///   stay on the web app: they are not in this build's menu, their addresses bounce to the person's own dashboard,
-///   and a web-only role (admin, committee, manager, platform admin) is told to use the web app at sign-in.
+/// * **field**: the Android app for the people who work on the ground and for residents (residents and tenants,
+///   security, technical staff and gym trainers), and for the people who approve things (admin, committee, manager),
+///   who get the Approvals page; the committee officers (Chairman, Secretary, Treasurer) also get the society's
+///   reports. A committee member who also holds the Resident role has the resident's screens too. Accounts, finance,
+///   administration and data entry stay on the web app: they are not in this build's menu and their addresses bounce
+///   to the person's own home.
 ///
 /// Like the menu and route guards, this is a convenience: the backend still refuses every request a role may not make.
 class AppEdition {
@@ -73,14 +74,23 @@ class AppEdition {
     return officerReportPaths.any((prefix) => p == prefix || p.startsWith('$prefix/'));
   }
 
-  /// Whether [user] may use the field build: has at least one field role (or is a committee officer: Chairman,
-  /// Secretary or Treasurer) and no web-only role. Admins, managers and other committee members use the web app.
+  /// The people who decide requests on the phone (the server decides which kinds each of them may decide).
+  static bool isApprover(UserEntity user) => !user.isPlatformAdmin && (user.isAdminOrCommittee || user.isManager);
+
+  /// The only web screens an approver may open in the field build, besides the officers' reports.
+  static const approverPaths = <String>{'/approvals', '/residents/edit-requests', '/staff/approvals', '/staff/leave-approvals'};
+
+  static bool isApproverPath(String path) {
+    final p = path.split('?').first;
+    return approverPaths.any((a) => p == a || p.startsWith('$a/'));
+  }
+
+  /// Whether [user] may use the field build: an approver, or someone with a field role.
   static bool allowsUser(UserEntity user) {
-    if (user.isPlatformAdmin || user.isAdmin || user.isManager) return false;
-    if (user.isCommittee) return isOfficer(user);
-    return user.roles.any(fieldRoles.contains);
+    if (user.isPlatformAdmin) return false;
+    return isApprover(user) || user.roles.any(fieldRoles.contains);
   }
 
   static const webOnlyMessage =
-      'This app is for residents, security, technical and gym staff. Please use the web app for your role.';
+      'This app is for residents, staff and committee members. Please use the web app for your role.';
 }

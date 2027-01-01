@@ -39,17 +39,23 @@ void main() {
       for (final role in ['Committee Chairman', 'Committee Secretary', 'Committee Treasurer']) {
         expect(AppEdition.allowsUser(_user([role])), isTrue, reason: role);
         expect(AppEdition.allowsUser(_user([role, 'Resident'])), isTrue, reason: '$role + Resident');
-        // an Admin or Manager role on top still keeps them on the web app
-        expect(AppEdition.allowsUser(_user([role, 'Society Admin'])), isFalse, reason: '$role + Society Admin');
-        expect(AppEdition.allowsUser(_user([role, 'Manager'])), isFalse, reason: '$role + Manager');
       }
     });
 
-    test('web-only roles are turned away, even when they also hold a field role', () {
-      for (final role in ['Society Admin', 'Committee Member', 'Manager', 'Platform Admin']) {
-        expect(AppEdition.allowsUser(_user([role])), isFalse, reason: role);
-        expect(AppEdition.allowsUser(_user([role, 'Resident'])), isFalse, reason: '$role + Resident');
+    test('approvers may sign in: admin, manager and every committee member', () {
+      for (final role in ['Society Admin', 'Committee Member', 'Manager']) {
+        expect(AppEdition.allowsUser(_user([role])), isTrue, reason: role);
+        expect(AppEdition.allowsUser(_user([role, 'Resident'])), isTrue, reason: '$role + Resident');
+        expect(AppEdition.isApprover(_user([role])), isTrue, reason: role);
       }
+    });
+
+    test('the platform admin and office data-entry logins stay on the web app', () {
+      for (final role in ['Platform Admin', 'Accounts Entry']) {
+        expect(AppEdition.allowsUser(_user([role])), isFalse, reason: role);
+      }
+      expect(AppEdition.isApprover(_user(['Resident'])), isFalse);
+      expect(AppEdition.isApprover(_user(['Security Supervisor'])), isFalse);
     });
   });
 
@@ -84,9 +90,12 @@ void main() {
       for (final report in ['Day Book', 'Cash & Bank Book', "Members' Ledger", 'Financial Statements', 'Registers', 'Defaulters', 'Advance Report']) {
         expect(routes.containsKey(report), isTrue, reason: report);
       }
-      for (final entry in ['Accounts', 'Chart of Accounts', 'Approvals']) {
+      for (final entry in ['Accounts', 'Chart of Accounts']) {
         expect(routes.containsKey(entry), isFalse, reason: entry);
       }
+      // "Approvals" here is the requests page, never the accounting voucher approvals.
+      expect(routes.values, isNot(contains(AppRoutes.accountsApprovals)));
+      expect(routes['Approvals'], AppRoutes.approvals);
     });
 
     test('a person with no accounts grant gets no report screens', () {
@@ -155,7 +164,6 @@ void main() {
     test('an admin gets no report screens from the officer rule in the field build either', () {
       final admin = _user(['Society Admin']);
       expect(_codes(granted, admin, field: true).contains('accounts'), isFalse);
-      expect(AppEdition.allowsUser(admin), isFalse);
     });
   });
 
@@ -178,6 +186,61 @@ void main() {
       expect(
           routeDenial(path: '/accounts', home: '/admin', platformAdmin: false, granted: _everything, fieldEdition: false),
           isNull);
+    });
+  });
+
+  group('approvers in the field build', () {
+    Map<String, String?> menu(List<String> roles) => {
+          for (final c in visibleMenuCategories(_everything, user: _user(roles), fieldEdition: true))
+            for (final i in c.items) i.label: i.route,
+        };
+    List<String> tabs(List<String> roles) =>
+        [for (final t in phoneTabsFor(_user(roles), _everything, fieldEdition: true)) t.label];
+
+    test('without a flat the menu is the approvals and nothing else', () {
+      for (final role in ['Society Admin', 'Manager', 'Committee Member']) {
+        expect(menu([role]).keys.toSet(),
+            {'Approvals', 'Pending Resident Changes', 'Domestic help', 'Amenities', 'Certificates & NOC'},
+            reason: role);
+        expect(userRoleHome(_user([role]), fieldEdition: true), AppRoutes.approvals);
+        expect(tabs([role]), ['Approvals']);
+      }
+    });
+
+    test('a committee member who is a resident keeps the flat and gets an Approvals tab', () {
+      for (final role in ['Committee Member', 'Committee Treasurer']) {
+        final roles = [role, 'Resident'];
+        final labels = menu(roles).keys.toSet();
+        expect(labels, containsAll(['My Bills', 'Edit My Info', 'Visitors', 'Complaints', 'Approvals']), reason: role);
+        expect(labels.contains('Staff'), role == 'Committee Treasurer', reason: 'officers keep what they had');
+        expect(userRoleHome(_user(roles), fieldEdition: true), AppRoutes.residentHome);
+        expect(tabs(roles), ['Home', 'Approvals', 'Bills', 'Visitors']);
+      }
+    });
+
+    test('an officer without a flat still reaches the reports', () {
+      expect(menu(['Committee Treasurer']).keys, containsAll(['Approvals', 'Day Book', 'Financial Statements']));
+      expect(tabs(['Committee Treasurer']).first, 'Approvals');
+      expect(tabs(['Committee Treasurer']), contains('Finance'));
+    });
+
+    test('the guard opens the approval pages to approvers only', () {
+      RouteDenial? deny(String path, bool approver) => routeDenial(
+          path: path, home: '/resident', platformAdmin: false, granted: _everything, fieldEdition: true, approver: approver);
+      for (final path in [AppRoutes.approvals, AppRoutes.pendingResidentChanges, AppRoutes.staffApprovals, AppRoutes.leaveApprovals]) {
+        expect(deny(path, true), isNull, reason: path);
+      }
+      for (final path in [AppRoutes.approvals, AppRoutes.pendingResidentChanges, AppRoutes.leaveApprovals]) {
+        expect(deny(path, false)?.location, '/resident', reason: path);
+      }
+      expect(deny('/residents', true)?.location, '/resident');
+      expect(deny('/accounts/approvals', true)?.location, '/resident');
+    });
+
+    test('residents and staff see no change', () {
+      expect(menu(['Resident']).containsKey('Approvals'), isFalse);
+      expect(tabs(['Resident']), isNot(contains('Approvals')));
+      expect(tabs(['Security Supervisor']), isNot(contains('Approvals')));
     });
   });
 }

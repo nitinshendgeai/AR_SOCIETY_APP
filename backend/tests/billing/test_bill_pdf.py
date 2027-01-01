@@ -543,6 +543,10 @@ def test_boxed_layout_follows_the_reference_page(client, db):
     db.commit()
     db.expire_all()
     bill, text = _bill_pdf(db, bill.id, layout=None)
+    # The cycle runs from today, so on the 1st of a long month it starts and ends in the same month.
+    start, end = bill.cycle.cycle_start, bill.cycle.cycle_end
+    period = (f"For {start:%B %Y}" if (start.year, start.month) == (end.year, end.month)
+              else f"From {start:%B %Y} to {end:%B %Y}")
     for expected in [
         "MB SOCIETY PDFX1", "Regn. No. MUM/WRO/HSG/TC/16082/2021-22/2022",   # the society letterhead (band, red rule)
         "Maintenance Bill / Tax Invoice",                                      # the title under it
@@ -553,7 +557,7 @@ def test_boxed_layout_follows_the_reference_page(client, db):
         "1 Maintenance 2,500.00 2 Water 300.00",          # the heads as named, numbered, only those charged
         "Total 2,854.00", "Grand Total Rs. 2,854.00",
         "Amount In Words : INR Two Thousand Eight Hundred Fifty Four Only.",
-        "Note : Maintenance Charges From", "Company's Bank Details", "Bank Name : Indian Bank",
+        f"Note : Maintenance Charges {period}", "Company's Bank Details", "Bank Name : Indian Bank",
         "A/c No. : 8212833058", "IFS Code : IDIB000D088",
         "Terms & Conditions :", "1. PLEASE PAY BY A/C PAYEE CHEQUE ONLY IN FAVOUR OF - MB SOCIETY PDFX1 CHS LTD",
         "2. INTEREST WILL BE CHARGED @ 21% P.A. ON OUTSTANDING MAINTENANCE",

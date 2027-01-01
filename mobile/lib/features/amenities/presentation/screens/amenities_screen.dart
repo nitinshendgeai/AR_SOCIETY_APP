@@ -1,3 +1,4 @@
+import 'package:ar_society_app/core/config/edition.dart';
 import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
@@ -21,7 +22,9 @@ String amenityRoute(String id) => AppRoutes.amenityDetail.replaceFirst(':id', id
 /// Clubhouse, gym, pool, party hall… Residents see what is on offer and book a time; the committee and manager
 /// also decide the bookings that need approval and set the amenities up.
 class AmenitiesScreen extends ConsumerStatefulWidget {
-  const AmenitiesScreen({super.key});
+  /// Open on the booking requests waiting for a decision (from the Approvals page).
+  final bool openRequests;
+  const AmenitiesScreen({super.key, this.openRequests = false});
 
   @override
   ConsumerState<AmenitiesScreen> createState() => _AmenitiesScreenState();
@@ -43,10 +46,10 @@ class _AmenitiesScreenState extends ConsumerState<AmenitiesScreen> with TickerPr
     final societyId = user?.societyId;
     if (user == null || societyId == null) return Scaffold(body: Center(child: Text(context.tr('No society context'))));
     final manager = user.isAdminOrCommittee || user.isManager;
-    final setup = user.isAdminOrCommittee;
+    final setup = user.isAdminOrCommittee && !AppEdition.isField;
     if (_tabs == null || _managerSeen != manager) {
       _tabs?.dispose();
-      _tabs = TabController(length: manager ? 4 : 2, vsync: this);
+      _tabs = TabController(length: manager ? 4 : 2, initialIndex: manager && widget.openRequests ? 2 : 0, vsync: this);
       _managerSeen = manager;
     }
     final pending = manager ? ref.watch(pendingBookingsProvider(societyId)).valueOrNull?.length ?? 0 : 0;

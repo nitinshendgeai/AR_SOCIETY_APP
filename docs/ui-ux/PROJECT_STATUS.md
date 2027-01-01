@@ -130,3 +130,7 @@ From the user, 2026-12-11:
 ## Billing: bill email screens (2026-12-28)
 
 - Approved and implemented locally; screenshots pending: `phases/07-bill-email.md`.
+
+## Phone approvals (2027-01-01)
+
+- Approved and implemented (DD-058); checked on a local web preview at 360 px, not yet on a phone.
