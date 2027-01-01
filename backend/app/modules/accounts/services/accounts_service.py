@@ -110,7 +110,12 @@ class Line:
 MEMBER_VOUCHER_SOURCES = (
     "maintenance_bill", "payment_receipt", "online_payment", "advance_allocation",
     "amenity_deposit", "amenity_deposit_refund", "amenity_booking", "amenity_booking_extra", "parking_violation",
+    "shifting_payment",
 )
+
+# Vouchers the app posts that can still wait for approval, and so are approved or rejected here. Editing and
+# cancelling them stays with the document they came from.
+APPROVABLE_SOURCES = ("shifting_payment",)
 
 
 def voucher_scope(voucher: Voucher) -> str:
@@ -608,7 +613,7 @@ class AccountsService:
 
     def approve_manual_voucher(self, voucher_id: UUID, user: User, note: Optional[str] = None) -> Voucher:
         voucher = self.get_voucher(voucher_id)
-        self._assert_manual(voucher, "approve")
+        self._assert_decidable(voucher, "approve")
         if voucher.approval_status != "pending":
             raise HTTPException(409, "Voucher is not pending approval")
         self._assert_treasurer_decides(voucher, user)
@@ -657,7 +662,7 @@ class AccountsService:
 
     def reject_manual_voucher(self, voucher_id: UUID, user: User, reason: str) -> Voucher:
         voucher = self.get_voucher(voucher_id)
-        self._assert_manual(voucher, "reject")
+        self._assert_decidable(voucher, "reject")
         if voucher.approval_status != "pending":
             raise HTTPException(409, "Voucher is not pending approval")
         self._assert_treasurer_decides(voucher, user)
@@ -667,6 +672,18 @@ class AccountsService:
         self.db.commit()
         self.db.refresh(voucher)
         return voucher
+
+    def _assert_decidable(self, voucher: Voucher, action: str) -> None:
+        """A manual voucher, or one of APPROVABLE_SOURCES that still stands and falls in an open year."""
+        if voucher.source_type not in APPROVABLE_SOURCES:
+            return self._assert_manual(voucher, action)
+        # locked: cancelling the receipt it came from must not cross with this decision
+        self.db.query(Voucher.id).filter(Voucher.id == voucher.id).with_for_update().first()
+        self.db.refresh(voucher)
+        if voucher.is_cancelled:
+            raise HTTPException(409, "Voucher is already cancelled")
+        if action == "approve":
+            self.assert_open(voucher.society_id, voucher.voucher_date)
 
     def _manual_lines(self, society_id: UUID, vtype: str, entries: List[dict]) -> List[Line]:
         """The lines of a Receipt, Payment, Journal or Contra, checked

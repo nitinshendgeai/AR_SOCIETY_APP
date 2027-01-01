@@ -596,12 +596,14 @@ class BankReconciliationService:
             return [x for x in [c.reference] if x] + _identifiers(c.description), _name_words(c.description)
         v = c.voucher
         refs = [x for x in [v.reference] if x]
-        if v.source_type in ("payment_receipt", "online_payment") and v.source_id:
+        if v.source_type in ("payment_receipt", "online_payment", "shifting_payment") and v.source_id:
             cache = self._source_refs
             if v.source_id not in cache:
                 from app.modules.billing.models.billing import PaymentReceipt
-                src = (self.db.get(PaymentReceipt, v.source_id) if v.source_type == "payment_receipt"
-                       else self.db.get(OnlinePaymentSubmission, v.source_id))
+                from app.modules.shifting.models.shifting import ShiftingPayment
+                model = {"payment_receipt": PaymentReceipt, "online_payment": OnlinePaymentSubmission,
+                         "shifting_payment": ShiftingPayment}[v.source_type]
+                src = self.db.get(model, v.source_id)
                 cache[v.source_id] = [x for x in [getattr(src, "transaction_ref", None),
                                                   getattr(src, "cheque_number", None)] if x] if src else []
             refs += cache[v.source_id]

@@ -1313,7 +1313,13 @@ def get_receipt_pdf(receipt_number: str, db: Session = Depends(get_db),
     document (receipts are never printed on the maintenance bill). Members
     get the receipts of their own flats."""
     svc = BillingService(db)
-    payment = svc.get_payment_by_receipt_number(receipt_number, user.society_id)
+    try:
+        payment = svc.get_payment_by_receipt_number(receipt_number, user.society_id)
+    except HTTPException:
+        # the one receipt series also numbers the shifting charges, which are kept outside billing
+        from app.modules.shifting.routes.shifting import receipt_response
+        from app.modules.shifting.services.payments import ShiftingPaymentService
+        return receipt_response(db, ShiftingPaymentService(db).by_receipt_number(receipt_number, user))
     try:
         _ensure_can_view_flat(db, user, payment.flat_id)
     except HTTPException:

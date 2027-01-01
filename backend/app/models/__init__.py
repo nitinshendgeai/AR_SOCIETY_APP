@@ -87,6 +87,10 @@ from app.modules.governance.models.governance import (
 
 # Certificates
 from app.modules.certificates.models.certificates import CertificateRequest
+# Shifting charges
+from app.modules.shifting.models.shifting import (  # noqa: F401
+    ShiftingDocument, ShiftingPayment, ShiftingRequest, ShiftingSettings,
+)
 
 # Gate extras
 from app.modules.gate.models.gate import Parcel, DomesticHelp, DomesticHelpFlat, DomesticHelpEntry

@@ -44,7 +44,12 @@ from app.modules.billing.models.billing import (
     BillStatus, ChargeType, MaintenanceBill, MaintenanceChargeConfig, MaintenanceElement, OnlinePaymentSubmission,
     PaymentMode, PaymentReceipt, ReconciliationStatus,
 )
-from app.modules.billing.services.bill_pdf import _bill_month, flat_label, member
+from app.modules.billing.services.bill_pdf import MODE_LABEL, _bill_month, flat_label, member
+
+
+def _member_of_name(req) -> str:
+    """'Wing A 101 (Rahul Nair)' from a shifting request: the owner as recorded when it was made."""
+    return f"{flat_label(req.flat)} ({req.owner_name})"
 
 
 def _member_of(flat, resident=None) -> str:
@@ -53,6 +58,7 @@ def _member_of(flat, resident=None) -> str:
     return f"{flat_label(flat)} ({m.full_name})" if m else flat_label(flat)
 from app.modules.billing.services.receipt_pdf import payment_detail
 from app.modules.accounts.services.posting_errors import AccountingPostingErrorService
+from app.modules.shifting.models.shifting import TYPE_LABELS, ShiftingPayment, ShiftingSettings
 from app.modules.vendor.models.vendor import VendorInvoice, VendorPaymentTransaction
 
 logger = logging.getLogger(__name__)
@@ -346,6 +352,45 @@ class AccountPostings:
                                 f"Payment {sub.receipt_number} rejected: {sub.review_notes or ''}".strip(), user)
         else:
             self.post_online_payment(sub, user)
+
+    # ── Shifting charges ──────────────────────────────────────────────────────
+
+    def post_shifting_payment(self, payment: ShiftingPayment, user: Optional[User] = None) -> Voucher:
+        """Dr cash / bank, Cr the inward or outward shifting ledger. No flat tag: this is the society's income, not a
+        member's dues. One collected by an accounts-entry person waits for the Committee Treasurer."""
+        standing = self._standing_shifting_voucher(payment.id)
+        if standing:
+            return standing
+        sid, req = payment.society_id, payment.request
+        settings = self.db.query(ShiftingSettings).filter(ShiftingSettings.society_id == sid).first()
+        income = self.db.get(Account, settings.inward_ledger_id if req.shifting_type == "inward"
+                             else settings.outward_ledger_id)
+        collector = self.db.get(User, payment.received_by) if payment.received_by else user
+        pending = self.accounts.is_entry_only(collector)
+        mode = PaymentMode(payment.mode)
+        detail = MODE_LABEL.get(mode, payment.mode) + (f" {payment.transaction_ref}" if payment.transaction_ref else "")
+        narration = (f"{TYPE_LABELS[req.shifting_type]} charge received from {_member_of_name(req)} vide {detail}, "
+                     f"request {req.request_number}")
+        return self._post(
+            sid, "receipt", payment.payment_date,
+            [Line(payment.cash_bank, debit=money(payment.amount)), Line(income, credit=money(payment.amount))],
+            narration=narration, reference=payment.receipt_number, source_type="shifting_payment",
+            source_id=payment.id, user=collector, approval_status="pending" if pending else "approved")
+
+    def _standing_shifting_voucher(self, payment_id: UUID) -> Optional[Voucher]:
+        """A voucher not cancelled or reversed, approved or still waiting: `active_voucher` sees approved ones only."""
+        return self.db.query(Voucher).filter(
+            Voucher.source_type == "shifting_payment", Voucher.source_id == payment_id,
+            Voucher.is_cancelled == False, Voucher.reversed_at.is_(None)).first()      # noqa: E712
+
+    def _shifting_unsettled(self, society_id: UUID) -> tuple:
+        """(live payments with no voucher, cancelled ones whose voucher still stands)."""
+        standing = select(Voucher.source_id).where(
+            Voucher.society_id == society_id, Voucher.source_type == "shifting_payment",
+            Voucher.is_cancelled == False, Voucher.reversed_at.is_(None))              # noqa: E712
+        q = self.db.query(ShiftingPayment).filter(ShiftingPayment.society_id == society_id)
+        return (q.filter(ShiftingPayment.cancelled_at.is_(None), ShiftingPayment.id.not_in(standing)).all(),
+                q.filter(ShiftingPayment.cancelled_at.is_not(None), ShiftingPayment.id.in_(standing)).all())
 
     # ── Amenity deposits ──────────────────────────────────────────────────────
 
@@ -711,7 +756,8 @@ class AccountPostings:
                     VendorPaymentTransaction.id.not_in(posted("vendor_payment")))
               + count(VendorPaymentTransaction, own, VendorPaymentTransaction.is_reversed == True,        # noqa: E712
                       VendorPaymentTransaction.id.in_(posted("vendor_payment"))))
-        return n
+        missing, left = self._shifting_unsettled(society_id)
+        return n + len(missing) + len(left)
 
     def pending_documents(self, society_id: UUID) -> List[dict]:
         """The documents `pending_count` counts, one by one, each with why it is pending: what the banner on the
@@ -763,6 +809,12 @@ class AccountPostings:
             add("Vendor payment", p.invoice.invoice_number if p.invoice else p.payment_number,
                 "Reversed, but its entry is still in the books", p.amount, p.payment_date,
                 p.vendor.company_name if p.vendor else None)
+        missing, left = self._shifting_unsettled(society_id)
+        for s in missing:
+            add("Shifting receipt", s.receipt_number, "Received, but not in the books", s.amount, s.payment_date)
+        for s in left:
+            add("Shifting receipt", s.receipt_number, "Cancelled, but its entry is still in the books", s.amount,
+                s.payment_date)
         return out
 
     def _bill_pending_reason(self, bill: MaintenanceBill) -> str:
@@ -785,7 +837,8 @@ class AccountPostings:
                 obj.society_id,
                 {"post_bill": "maintenance_bill", "post_receipt": "payment_receipt",
                  "post_online_payment": "online_payment", "post_vendor_invoice": "vendor_invoice",
-                 "post_vendor_payment": "vendor_payment"}.get(hook, hook),
+                 "post_vendor_payment": "vendor_payment",
+                 "post_shifting_payment": "shifting_payment"}.get(hook, hook),
                 obj.id, hook, user.id if user else None
             )
             return True
@@ -793,7 +846,7 @@ class AccountPostings:
             source_type = {
                 "post_bill": "maintenance_bill", "post_receipt": "payment_receipt",
                 "post_online_payment": "online_payment", "post_vendor_invoice": "vendor_invoice",
-                "post_vendor_payment": "vendor_payment",
+                "post_vendor_payment": "vendor_payment", "post_shifting_payment": "shifting_payment",
             }.get(hook, hook)
             AccountingPostingErrorService(self.db).record(obj.society_id, source_type, obj.id, hook, exc)
             logger.exception("[accounts] sync posting %s failed for %s", hook, obj.id)
@@ -803,7 +856,8 @@ class AccountPostings:
             self.failures.append({
                 "type": {"maintenance_bill": "Maintenance bill", "payment_receipt": "Receipt",
                          "online_payment": "Online payment", "vendor_invoice": "Vendor bill",
-                         "vendor_payment": "Vendor payment"}.get(source_type, source_type),
+                         "vendor_payment": "Vendor payment",
+                         "shifting_payment": "Shifting receipt"}.get(source_type, source_type),
                 "number": number, "vendor": getattr(vendor, "company_name", None),
                 "message": str(getattr(exc, "detail", None) or exc) or type(exc).__name__,
             })
@@ -862,6 +916,17 @@ class AccountPostings:
                     counts["receipts_cancelled"] += 1
                     if not dry_run:
                         self._cancel_source(source_type, p.id, "Payment reversed or rejected", user)
+
+        missing, left = self._shifting_unsettled(society_id)
+        counts["receipts"] += len(missing)
+        counts["receipts_cancelled"] += len(left)
+        if not dry_run:
+            for payment in missing:
+                self._safe_sync_post("post_shifting_payment", payment, user)
+            for payment in left:
+                voucher = self._standing_shifting_voucher(payment.id)
+                void = self.accounts.void if voucher.approval_status == "approved" else self.accounts.cancel
+                void(voucher, "Shifting receipt cancelled", user)
 
         posted_invoices = active_ids("vendor_invoice")
         for inv in self.db.query(VendorInvoice).filter(
