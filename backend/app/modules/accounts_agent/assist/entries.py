@@ -734,8 +734,7 @@ def record(db: Session, society_id: UUID, user, data: dict) -> dict:
                                      "the payment screenshot.")
         sub = BillingService(db).create_online_payment_submission(
             flat_id=flat_id, amount=amount, payment_date=on, payment_mode=PaymentMode(mode), transaction_ref=ref,
-            bank_name=None, notes=("Recorded by the Accounts Agent" + (f": {text[:200]}" if text else "")), user=user,
-            require_screenshot=False)
+            bank_name=None, notes=("Recorded by the Accounts Agent" + (f": {text[:200]}" if text else "")), user=user,)
         settled = [a.bill.invoice_number for a in getattr(sub, "allocations", []) or [] if a.bill is not None]
         audit.record(db, society_id, "entry_recorded", "online_payment", sub.id, user.id,
                      {"kind": kind, "amount": str(amount), "receipt": sub.receipt_number, "bills": settled})

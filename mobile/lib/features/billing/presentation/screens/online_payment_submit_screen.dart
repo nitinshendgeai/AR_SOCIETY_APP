@@ -19,8 +19,7 @@ import 'package:ar_society_app/features/maintenance_billing/data/maintenance_bil
 /// Wing → Flat; the payment settles the flat's open bills oldest first
 /// (shown as it will be applied), anything over is kept as an advance for
 /// the next bill — or it goes against one chosen bill. Capture the payment
-/// details, and optionally attach a screenshot — required only for the
-/// online payment modes (UPI/bank transfer/NEFT/RTGS/online gateway).
+/// details, and optionally attach a screenshot.
 /// A receipt is issued immediately either way; bank reconciliation for
 /// non-cash payments happens later from the payment's detail screen.
 class OnlinePaymentSubmitScreen extends ConsumerStatefulWidget {
@@ -64,8 +63,6 @@ class _OnlinePaymentSubmitScreenState extends ConsumerState<OnlinePaymentSubmitS
   XFile? _pickedFile;
   Uint8List? _pickedBytes;
   bool _saving = false;
-
-  bool get _screenshotRequired => kScreenshotRequiredModes.contains(_paymentMode);
 
   @override
   void initState() {
@@ -119,10 +116,6 @@ class _OnlinePaymentSubmitScreenState extends ConsumerState<OnlinePaymentSubmitS
     }
     if (_target == _PaymentTarget.oneBill && _billId == null) {
       AppToast.error(context, 'Select which bill this payment is against');
-      return;
-    }
-    if (_screenshotRequired && _pickedBytes == null) {
-      AppToast.error(context, 'A payment screenshot is required for ${paymentModeLabel(_paymentMode)}');
       return;
     }
 
@@ -304,8 +297,8 @@ class _OnlinePaymentSubmitScreenState extends ConsumerState<OnlinePaymentSubmitS
             decoration: const InputDecoration(),
           )),
           const SizedBox(height: 20),
-          Text(_screenshotRequired ? 'Payment Screenshot' : 'Payment Screenshot (optional)',
-              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+          const Text('Payment Screenshot (optional)',
+              style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
           const SizedBox(height: 8),
           if (_pickedBytes != null)
             ClipRRect(

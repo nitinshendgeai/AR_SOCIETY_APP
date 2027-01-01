@@ -167,8 +167,7 @@ class PaymentClaimService:
             notes=" · ".join(x for x in ("Reported by the resident", claim.notes) if x),
             user=user, bill_id=claim.bill_id,
             screenshot_bytes=claim.screenshot_data, screenshot_mime_type=claim.screenshot_mime_type,
-            screenshot_file_name=claim.screenshot_file_name, deposit_account_id=deposit_account_id,
-            require_screenshot=False)
+            screenshot_file_name=claim.screenshot_file_name, deposit_account_id=deposit_account_id,)
         claim = self.db.query(PaymentClaim).filter(PaymentClaim.id == claim_id).first()
         claim.status = "confirmed"
         claim.reviewed_by = user.id
