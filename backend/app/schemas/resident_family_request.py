@@ -44,3 +44,5 @@ class FamilyRequestOut(OrmBase):
     rejection_reason: Optional[str] = None
     reviewed_at: Optional[datetime] = None
     created_at: datetime
+    # Only in the answer to an approval: what happened with the new member's app login (with its temporary password).
+    login_message: Optional[str] = None

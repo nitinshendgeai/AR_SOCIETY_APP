@@ -11,7 +11,7 @@ because a login opens a flat's bills. A resident is left for the admin to check,
 Each new login gets its own random temporary password, returned once in the response and never stored in the clear.
 New logins are made at most `limit` at a time (hashing passwords is slow); the caller repeats while `remaining` > 0.
 """
-from typing import Dict, List
+from typing import Dict, List, Optional
 from uuid import UUID
 
 from sqlalchemy.orm import Session
@@ -44,8 +44,9 @@ def _entry(residents: List[Resident], mobile: str, **extra) -> dict:
 
 
 def create_missing_logins(db: Session, society_id: UUID, dry_run: bool, by: User, request=None,
-                          limit: int = BATCH_SIZE) -> dict:
-    """Returns {dry_run, create, link, skipped, remaining}; `create` entries carry `password` when not a dry run."""
+                          limit: int = BATCH_SIZE, only: Optional[UUID] = None) -> dict:
+    """Returns {dry_run, create, link, skipped, remaining}; `create` entries carry `password` when not a dry run.
+    `only` limits the work to the number of that one resident."""
     residents = (db.query(Resident).join(Flat, Resident.flat_id == Flat.id).join(Wing, Flat.wing_id == Wing.id)
                  .filter(Wing.society_id == society_id, Resident.is_active == True)          # noqa: E712
                  .order_by(Resident.is_primary.desc(), Wing.name, Flat.flat_number, Resident.full_name).all())
@@ -70,6 +71,9 @@ def create_missing_logins(db: Session, society_id: UUID, dry_run: bool, by: User
         phone = (r.phone or "").strip()
         if r.user_id is None and phone:
             groups.setdefault(login_mobile(phone), []).append(r)
+
+    if only is not None:
+        groups = {m: g for m, g in groups.items() if any(r.id == only for r in g)}
 
     create, link, skipped = [], [], []
 
@@ -123,3 +127,20 @@ def create_missing_logins(db: Session, society_id: UUID, dry_run: bool, by: User
         db.commit()
     return {"dry_run": False, "create": made, "link": link_out, "skipped": skipped,
             "remaining": len(create) - len(made)}
+
+
+def login_for_new_member(db: Session, society_id: UUID, member: Resident, by: User, request=None) -> str:
+    """Give one just-added resident an app login under the same rules, and say what happened (the only place a new
+    temporary password is shown)."""
+    if not (member.phone or "").strip():
+        return "No mobile number, so no app login was made."
+    done = create_missing_logins(db, society_id, dry_run=False, by=by, request=request, only=member.id)
+    if done["create"]:
+        made = done["create"][0]
+        return (f"Login created — Mobile Number: {made['mobile']}, Password: {made['password']} "
+                "(must be changed on first login).")
+    db.refresh(member)
+    if member.user_id is not None:
+        return f"Linked to the login that already uses mobile number {login_mobile(member.phone)}."
+    reason = next((e["reason"] for e in done["skipped"] if e["name"] == member.full_name), None)
+    return f"No app login was made: {reason or 'check the mobile number'}."
