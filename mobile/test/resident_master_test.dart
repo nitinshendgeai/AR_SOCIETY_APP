@@ -53,12 +53,14 @@ ResidentModel _resident({
   bool isActive = true,
   String? moveInDate,
   String? moveOutDate,
+  String? phone,
 }) =>
     ResidentModel(
       id: id,
       flatId: 'flat-1',
       fullName: fullName,
       residentType: type,
+      phone: phone,
       isPrimary: isPrimary,
       isActive: isActive,
       moveInDate: moveInDate,
@@ -126,6 +128,14 @@ AgreementModel _agreement({
 /// mapping run against canned responses, instead of hitting Dio/network.
 class _FakeDataSource extends ResidentMasterRemoteDataSource {
   _FakeDataSource() : super(dio: Dio());
+
+  final loginsAskedFor = <String>[];
+
+  @override
+  Future<String> createResidentLogin(String id) async {
+    loginsAskedFor.add(id);
+    return 'Login created — Password: Temp-Pass-1';
+  }
 
   List<ResidentModel> residents = [];
   List<TenantModel> tenants = [];
@@ -1048,6 +1058,25 @@ void main() {
       await tester.pumpAndSettle();
       expect(ds.removedFamily, ['fam-9']);
       expect(find.text('Sam Tenant'), findsNothing);
+    });
+
+    testWidgets('Edit Resident: each family member shows their login, and the admin can create a missing one', (tester) async {
+      bigScreen(tester);
+      final ds = _FakeDataSource()
+        ..residents = [
+          _resident(id: 'res-1'),
+          _resident(id: 'res-2', fullName: 'Kin Two', type: ResidentType.family, phone: '9811100022'),
+        ];
+      await tester.pumpWidget(_wrap(
+        ResidentFormScreen(resident: ds.residents.first),
+        overrides: [residentMasterRepositoryProvider.overrideWithValue(ResidentMasterRepository(ds: ds))],
+      ));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('No app login'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('family-login-res-2')));
+      await tester.pumpAndSettle();
+      expect(ds.loginsAskedFor, ['res-2']);
+      expect(find.textContaining('Temp-Pass-1'), findsOneWidget);
     });
 
     testWidgets('Edit Tenant: adding a family member saves straight away', (tester) async {

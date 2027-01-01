@@ -153,6 +153,7 @@ class PersonExtrasSections extends ConsumerWidget {
         ],
       ));
     } else {
+      final admin = ref.watch(currentUserProvider)?.isAdmin ?? false;
       final async = ref.watch(residentsByFlatProvider(flatId!));
       rows.addAll(async.when(
         loading: () => [const LinearProgressIndicator()],
@@ -164,7 +165,15 @@ class PersonExtrasSections extends ConsumerWidget {
               key: Key('family-${r.id}'),
               icon: Icons.person_outline_rounded,
               title: r.fullName,
-              subtitle: _familySubtitle(r.residentType.value, r.phone),
+              subtitle: '${_familySubtitle(r.residentType.value, r.phone)}\n'
+                  '${r.userId != null ? 'Has app login' : 'No app login'}',
+              action: admin && r.userId == null && (r.phone ?? '').isNotEmpty
+                  ? TextButton(
+                      key: Key('family-login-${r.id}'),
+                      onPressed: () => _createLogin(context, ref, id: r.id, name: r.fullName),
+                      child: const Text('Create login'),
+                    )
+                  : null,
               removeKey: Key('family-remove-${r.id}'),
               onRemove: () => _removeSaved(context, ref, name: r.fullName, tenantFamily: false, id: r.id),
             ),
@@ -175,7 +184,8 @@ class PersonExtrasSections extends ConsumerWidget {
       title: 'Family members',
       description: tenant
           ? 'The people who live with this tenant.'
-          : 'The family and dependents who live in this flat. Remove one that was added by mistake.',
+          : 'The family and dependents who live in this flat. Each one with their own mobile number can have their own '
+              'app login. Remove one that was added by mistake.',
       columns: 1,
       children: [
         if (rows.isEmpty)
@@ -192,6 +202,27 @@ class PersonExtrasSections extends ConsumerWidget {
         ),
       ],
     );
+  }
+
+  /// What happened is shown in a dialog that stays until closed: it may carry the only copy of the temporary password.
+  Future<void> _createLogin(BuildContext context, WidgetRef ref, {required String id, required String name}) async {
+    final result = await ref.read(residentMasterRepositoryProvider).createResidentLogin(id);
+    if (!context.mounted) return;
+    switch (result) {
+      case RmSuccess(:final data):
+        _refreshFamily(ref);
+        await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            title: Text('App login — $name'),
+            content: SelectableText(data, key: const Key('family-login-message')),
+            actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Done'))],
+          ),
+        );
+      case RmFailure(:final message):
+        AppToast.error(context, rmFriendlyError(message));
+    }
   }
 
   String _familySubtitle(String? relation, String? phone) {
@@ -353,6 +384,7 @@ class PersonExtrasSections extends ConsumerWidget {
     required String subtitle,
     required Key removeKey,
     required VoidCallback onRemove,
+    Widget? action,
   }) =>
       Container(
         key: key,
@@ -371,6 +403,7 @@ class PersonExtrasSections extends ConsumerWidget {
               Text(subtitle, style: TextStyle(color: AppTheme.textSecondary, fontSize: 12)),
             ]),
           ),
+          if (action != null) action,
           IconButton(
             key: removeKey,
             tooltip: 'Remove',

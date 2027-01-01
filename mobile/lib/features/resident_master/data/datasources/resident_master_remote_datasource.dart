@@ -76,6 +76,12 @@ class ResidentMasterRemoteDataSource {
   /// DELETE /residents/{id}: refused (409, with the reason) once there is bills, a move-out or other history.
   Future<void> deleteResident(String id) => _dio.delete('/residents/$id');
 
+  /// POST /residents/{id}/login (Admin): the answer says what happened, with a temporary password shown only once.
+  Future<String> createResidentLogin(String id) async {
+    final r = await _dio.post('/residents/$id/login');
+    return (r.data as Map<String, dynamic>)['message'] as String;
+  }
+
   /// DELETE /tenants/{id}: refused (409, with the reason) once there are renewed agreements, a move-out or other history.
   Future<void> deleteTenant(String id) => _dio.delete('/tenants/$id');
 

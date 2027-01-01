@@ -104,6 +104,14 @@ class ResidentMasterRepository {
     }
   }
 
+  Future<RmResult<String>> createResidentLogin(String id) async {
+    try {
+      return RmSuccess(await _ds.createResidentLogin(id));
+    } catch (e) {
+      return _handle(e);
+    }
+  }
+
   Future<RmResult<void>> deleteTenant(String id) async {
     try {
       await _ds.deleteTenant(id);

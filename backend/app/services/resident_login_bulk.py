@@ -130,7 +130,7 @@ def create_missing_logins(db: Session, society_id: UUID, dry_run: bool, by: User
 
 
 def login_for_new_member(db: Session, society_id: UUID, member: Resident, by: User, request=None) -> str:
-    """Give one just-added resident an app login under the same rules, and say what happened (the only place a new
+    """Give one resident an app login under the same rules, and say what happened (the only place a new
     temporary password is shown)."""
     if not (member.phone or "").strip():
         return "No mobile number, so no app login was made."
