@@ -15,7 +15,9 @@ SHIFTING_TYPES = (INWARD, OUTWARD)
 TYPE_LABELS = {INWARD: "Inward Shifting", OUTWARD: "Outward Shifting"}
 
 SUBMITTED, APPROVED, REJECTED, WITHDRAWN, PAID = "submitted", "approved", "rejected", "withdrawn", "paid"
-STATUSES = (SUBMITTED, APPROVED, REJECTED, WITHDRAWN, PAID)
+COLLECTED_ON_BILL = "collected_on_bill"     # the charge was on a maintenance bill that has been paid: no receipt here
+STATUSES = (SUBMITTED, APPROVED, REJECTED, WITHDRAWN, PAID, COLLECTED_ON_BILL)
+LINKED, DISMISSED = "linked", "dismissed"
 OPEN_STATUSES = (SUBMITTED, APPROVED)
 # A request whose receipt was cancelled (a bounced cheque) waits to be collected again without blocking the next one.
 _OPEN_SQL = "status IN ('submitted','approved') AND NOT reopened"
@@ -123,3 +125,28 @@ class ShiftingPayment(Base, TimestampMixin):
     receiver  = relationship("User", foreign_keys=[received_by])
     flat      = relationship("Flat")
     society   = relationship("Society")
+
+
+class ShiftingBillReview(Base, TimestampMixin):
+    """What the office has said about a charge on the flat's maintenance bills that reads like a shifting charge, for
+    one request: it is that request's charge ("linked") or it is not ("dismissed"). The bill itself is never changed."""
+    __tablename__ = "shifting_bill_reviews"
+    __table_args__ = (
+        # one bill line settles at most one request, and a request has at most one line
+        Index("uq_shifting_linked_line", "line_item_id", unique=True,
+              postgresql_where=text("decision = 'linked'"), sqlite_where=text("decision = 'linked'")),
+        Index("uq_shifting_linked_request", "request_id", unique=True,
+              postgresql_where=text("decision = 'linked'"), sqlite_where=text("decision = 'linked'")),
+    )
+
+    society_id     = Column(UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=False, index=True)
+    request_id     = Column(UUID(as_uuid=True), ForeignKey("shifting_requests.id", ondelete="CASCADE"), nullable=False, index=True)
+    line_item_id   = Column(UUID(as_uuid=True), ForeignKey("invoice_line_items.id", ondelete="CASCADE"), nullable=True, index=True)
+    flat_charge_id = Column(UUID(as_uuid=True), ForeignKey("flat_charges.id", ondelete="CASCADE"), nullable=True, index=True)
+    decision       = Column(String(10), nullable=False)
+    # For a part-paid bill, what Accounts found: did the part paid cover this charge? NULL until someone says.
+    charge_paid    = Column(Boolean, nullable=True)
+    note           = Column(Text, nullable=True)
+    decided_by     = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    line = relationship("InvoiceLineItem")

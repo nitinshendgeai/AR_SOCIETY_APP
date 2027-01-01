@@ -16,6 +16,7 @@ from app.modules.accounts.services.postings import AccountPostings
 from app.modules.billing.repositories.billing_repo import next_receipt_number
 from app.modules.billing.services.bill_locks import lock_receipt_series
 from app.modules.shifting.models.shifting import APPROVED, PAID, ShiftingPayment, ShiftingRequest
+from app.modules.shifting.services.billed import BilledChargeService
 from app.modules.shifting.services.requests import CANCEL, COLLECT, ShiftingRequestService, can, flat_label
 from app.services.audit_service import AuditService
 from app.utils.date_sanity import check_payment_date
@@ -57,6 +58,9 @@ class ShiftingPaymentService:
             raise HTTPException(409, f"{req.request_number} has already been collected")
         if req.status != APPROVED:
             raise HTTPException(409, "Only an approved request can be collected")
+        blocker = BilledChargeService(self.db).blocker(req)
+        if blocker:
+            raise HTTPException(409, blocker)
         if money(data["amount"]) != money(req.amount):
             raise HTTPException(422, f"The charge for {req.request_number} is Rs. {money(req.amount)}; it is collected "
                                      f"in one full payment")
