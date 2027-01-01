@@ -83,3 +83,30 @@ def test_only_the_admin_may_run_it(client, db):
     for i, role in enumerate(("Committee Secretary", "Committee Chairman", "Resident")):
         _, _, who = _rig(db, f"c{i}", role=role)
         assert client.post(URL, json={}, headers=who["headers"]).status_code == 403
+
+
+def test_two_people_of_one_flat_each_sign_in_with_their_own_number(client, db):
+    society, wing, admin = _rig(db, "one")
+    owner = _res(db, wing, "1", "Owner One", "9811100021")
+    wife = Resident(flat_id=owner.flat_id, full_name="Wife One", phone="9811100022", resident_type=ResidentType.FAMILY)
+    db.add(wife)
+    db.commit()
+    for member, number in ((owner, "9811100021"), (wife, "9811100022")):
+        r = client.post(f"/api/v1/residents/{member.id}/login", headers=admin["headers"])
+        assert r.status_code == 200, r.text
+        password = r.json()["message"].split("Password: ", 1)[1].split(" ", 1)[0]
+        signin = client.post("/api/v1/auth/login", json={"email": number, "password": password})
+        assert signin.status_code == 200, signin.text
+        h = {"Authorization": f"Bearer {signin.json()['access_token']}"}
+        assert client.get("/api/v1/residents/me", headers=h).json()["flat_id"] == str(owner.flat_id)
+    again = client.post(f"/api/v1/residents/{wife.id}/login", headers=admin["headers"])
+    assert again.status_code == 409
+
+
+def test_only_the_admin_of_the_society_may_give_one_login(client, db):
+    society, wing, admin = _rig(db, "two")
+    r = _res(db, wing, "1", "Kin Two", "9811100031")
+    _, _, manager = _rig(db, "three", role="Manager")
+    _, _, other_admin = _rig(db, "four")
+    assert client.post(f"/api/v1/residents/{r.id}/login", headers=manager["headers"]).status_code == 403
+    assert client.post(f"/api/v1/residents/{r.id}/login", headers=other_admin["headers"]).status_code == 404

@@ -10,7 +10,8 @@ from app.schemas.resident import ResidentCreate, ResidentUpdate, ResidentOut, Re
 from app.schemas.resident_edit_request import (
     ResidentEditRequestCreate, ResidentEditRequestOut, ResidentEditRequestReject,
 )
-from app.services.resident_login_bulk import BATCH_SIZE, create_missing_logins
+from app.services.resident_login_bulk import BATCH_SIZE, create_missing_logins, login_for_new_member
+from app.repositories.resident_repo import ResidentRepository
 from app.services.resident_login_status import NEEDS_ATTENTION, resident_login_status
 from app.services.flat_people_import import FamilyImportRequest, ImportResult
 from app.services.resident_service import ResidentService
@@ -210,6 +211,21 @@ def list_my_flats(db: Session = Depends(get_db), current_user: User = Depends(ge
 def get_resident(resident_id: UUID, db: Session = Depends(get_db),
                   current_user: User = Depends(get_current_user)):
     return hide_private(ResidentService(db).get_or_404(resident_id, current_user), current_user, RESIDENT_PRIVATE_FIELDS)
+
+
+@router.post("/{resident_id}/login", response_model=dict)
+def create_resident_login(resident_id: UUID, request: Request, db: Session = Depends(get_db),
+                          current_user: User = Depends(require_admin)):
+    """Admin only. Give one resident (a family member, say) their own app login, under the same rules as "Create
+    missing logins". The temporary password is in the answer and is shown only this once."""
+    if current_user.society_id is None:
+        raise HTTPException(400, "Choose a society first")
+    resident = ResidentRepository(db).get(resident_id, society_id=current_user.society_id)
+    if resident is None:
+        raise HTTPException(404, "Resident not found")
+    if resident.user_id is not None:
+        raise HTTPException(409, f"{resident.full_name} already has an app login")
+    return {"message": login_for_new_member(db, current_user.society_id, resident, current_user, request)}
 
 
 @router.delete("/{resident_id}", status_code=204)
