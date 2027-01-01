@@ -38,6 +38,13 @@ PERMISSION_DEFINITIONS = [
     # Developer maintenance advance (Accounts). View and the import/verify steps are for the people who run the books
     # day to day; approving, posting, recording a recovery, allocating it and reversing are kept to the Admin and the
     # committee, so the person who imports the data is not the one who approves and posts it.
+    # Shifting charges (a tenant moving out of or into a flat). A flat's owner asks for their own flat without any of
+    # these; nobody approves a request they made.
+    ("shifting_view",                "View shifting charges",         "See the society's shifting requests and collections"),
+    ("shifting_create",              "Make shifting requests",        "Make and withdraw shifting requests for any flat"),
+    ("shifting_approve",             "Approve shifting requests",     "Approve or reject shifting requests made by others"),
+    ("shifting_collect",             "Collect shifting charges",      "Record the payment and issue the receipt"),
+    ("shifting_cancel",              "Cancel shifting receipts",      "Cancel a shifting receipt and reverse its voucher"),
     ("view_developer_advance",       "View developer advance",        "See the developer advance register, recoveries and reports"),
     ("import_developer_advance",     "Import developer advance",      "Import developer advance records and submit them for approval"),
     ("verify_developer_advance",     "Verify developer advance",      "Verify advance records against their supporting documents"),
@@ -69,6 +76,11 @@ PERMISSION_ROLE_GRANTS = {
     "security":         (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER, "Security Supervisor", "Security Staff"),
     "any_member":       (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER, *_SUPERVISORS, *_STAFF, *_RESIDENTS, *_ACCOUNTS_ENTRY),
     "accounts_entry":   _ACCOUNTS_ENTRY,
+    "shifting_view":    (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),
+    "shifting_create":  (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),
+    "shifting_approve": (*_PLATFORM, *_SOCIETY, "Committee Chairman", "Committee Secretary", "Committee Treasurer"),
+    "shifting_collect": (*_PLATFORM, *_SOCIETY, "Committee Treasurer", *_MANAGER),
+    "shifting_cancel":  (*_PLATFORM, *_SOCIETY, *_COMMITTEE),
     "view_developer_advance":      (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),
     "import_developer_advance":    (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),
     "verify_developer_advance":    (*_PLATFORM, *_SOCIETY, *_COMMITTEE, *_MANAGER),

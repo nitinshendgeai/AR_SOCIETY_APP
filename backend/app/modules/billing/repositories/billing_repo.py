@@ -10,6 +10,7 @@ from app.modules.billing.models.billing import (
     BankStatementEntry, BankStatementMatchStatus,
 )
 from app.modules.billing.services.bill_locks import lock_receipt_series
+from app.modules.shifting.models.shifting import ShiftingPayment
 from app.repositories.base import BaseRepository
 
 
@@ -46,7 +47,14 @@ def _next_number(db, prefix: str, society_id, *sources) -> str:
 
 # Receipts of both payment records share one series, so a member sees a single receipt book.
 _RECEIPT_SOURCES = ((PaymentReceipt.receipt_number, PaymentReceipt.society_id),
-                    (OnlinePaymentSubmission.receipt_number, OnlinePaymentSubmission.society_id))
+                    (OnlinePaymentSubmission.receipt_number, OnlinePaymentSubmission.society_id),
+                    (ShiftingPayment.receipt_number, ShiftingPayment.society_id))
+
+
+def next_receipt_number(db, society_id) -> str:
+    """The next number in the society's receipt book, which is held until the transaction ends."""
+    lock_receipt_series(db, society_id)
+    return _next_number(db, "RCP", society_id, *_RECEIPT_SOURCES)
 
 
 class FinancialPeriodRepo(BaseRepository[FinancialPeriod]):

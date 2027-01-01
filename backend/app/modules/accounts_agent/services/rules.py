@@ -23,6 +23,7 @@ SOURCE_MODELS = {
     "maintenance_bill": ("app.modules.billing.models.billing", "MaintenanceBill"),
     "payment_receipt": ("app.modules.billing.models.billing", "PaymentReceipt"),
     "online_payment": ("app.modules.billing.models.billing", "OnlinePaymentSubmission"),
+    "shifting_payment": ("app.modules.shifting.models.shifting", "ShiftingPayment"),
     "vendor_invoice": ("app.modules.vendor.models.vendor", "VendorInvoice"),
     "vendor_payment": ("app.modules.vendor.models.vendor", "VendorPaymentTransaction"),
     "share_issue": ("app.modules.shares.models.shares", "ShareCertificate"),

@@ -92,6 +92,8 @@ def _towards(p: Payment, bill: Optional[MaintenanceBill]) -> str:
 
 
 def _cancelled(p: Payment) -> Optional[str]:
+    if getattr(p, "cancel_mark", None):
+        return p.cancel_mark
     if isinstance(p, PaymentReceipt) and p.is_reversed:
         return p.reversed_reason or "Payment reversed"
     if isinstance(p, OnlinePaymentSubmission) and (
@@ -117,7 +119,9 @@ def generate_payment_receipt_pdf(p: Payment, *, compress: bool = True) -> bytes:
     width = doc.width
     story = [*society_header(society, width), Spacer(1, 3 * mm)]
 
-    kind = "ON BILLING" if bill is not None else "ON ACCOUNT"
+    # A payment kept outside billing (a shifting charge) names its own kind, payer, particulars and extra lines
+    kind = getattr(p, "kind_label", None) or ("ON BILLING" if bill is not None else "ON ACCOUNT")
+    payer = getattr(p, "payer_name", None) or member_name(flat, resident)
     heading = [Paragraph("<u>RECEIPT</u>", _TITLE), Paragraph(escape(kind), _KIND)]
     box_w = 50 * mm  # the column; the boxes sit inside its padding
     flat_box = Table([[_p(flat_label(flat), "cell_c")]], colWidths=[box_w - 16], rowHeights=[9 * mm])
@@ -130,11 +134,14 @@ def generate_payment_receipt_pdf(p: Payment, *, compress: bool = True) -> bytes:
         [Paragraph(f"Receipt No.: &nbsp;&nbsp; <b>{escape(p.receipt_number)}</b>", S["cell"]), heading,
          _p(f"Date :   {_dm(p.payment_date)}", "cell_r")],
         [Paragraph("Received with thanks from &nbsp;&nbsp; "
-                   f"<b>{escape(member_name(flat, resident).upper())}</b>", S["cell"]), "", flat_box],
+                   f"<b>{escape(payer.upper())}</b>", S["cell"]), "", flat_box],
         [_p(rs_in_words(p.amount)), "", ""],
         [_p(f"Vide:   {payment_detail(p)}"), _p("Rs.", "small_r"), amt_box],
-        [_p(_towards(p, bill)), "", ""],
+        [_p(getattr(p, "particulars", None) or _towards(p, bill)), "", ""],
     ]
+    extra = [[_p(line), "", ""] for line in getattr(p, "detail_lines", ())]
+    extra_at = len(rows)
+    rows += extra
     if cheque:
         rows.append(["", "", _p("Subject to Realisation of Cheque", "small_r")])
     t = Table(rows, colWidths=[width - box_w - 30 * mm, 30 * mm, box_w])
@@ -142,6 +149,7 @@ def generate_payment_receipt_pdf(p: Payment, *, compress: bool = True) -> bytes:
         ("BOX", (0, 0), (-1, -1), 0.8, FRAME),
         ("ROUNDEDCORNERS", [8, 8, 8, 8]),
         ("SPAN", (0, 1), (1, 1)), ("SPAN", (0, 2), (2, 2)), ("SPAN", (0, 4), (2, 4)),
+        *[("SPAN", (0, extra_at + i), (2, extra_at + i)) for i in range(len(extra))],
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("LEFTPADDING", (0, 0), (-1, -1), 8), ("RIGHTPADDING", (0, 0), (-1, -1), 8),
         ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
@@ -154,6 +162,9 @@ def generate_payment_receipt_pdf(p: Payment, *, compress: bool = True) -> bytes:
         story.append(Spacer(1, 2 * mm))
         story.append(Paragraph(
             f"<font color='#B91C1C'><b>CANCELLED:</b> {escape(cancelled)}</font>", S["cell"]))
+    if not cancelled and getattr(p, "posting_mark", None):
+        story.append(Spacer(1, 2 * mm))
+        story.append(Paragraph(f"<font color='#B45309'><b>{escape(p.posting_mark)}</b></font>", S["cell"]))
     story.append(Spacer(1, 3 * mm))
     story.append(KeepTogether([sign_off(society_name, width, "This is a computer-generated receipt.")]))
 
