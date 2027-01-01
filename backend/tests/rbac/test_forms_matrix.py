@@ -62,7 +62,7 @@ def test_gaps_in_old_dashboard_logic_are_preserved_by_default():
     assert set(codes_by_role.get("Manager", [])) == {
         "visitors", "complaints", "notices", "online_payments", "bank_reconciliation", "vendor_bills",
         "maintenance_billing", "maintenance_elements", "staff", "checklist_templates", "accounts", "defaulters",
-        "vendors", "vendor_master", "assets", "inventory", "lights_check", "manager_checklist", "amenities", "meetings", "polls", "documents", "certificates", "parcels", "domestic_help", "gym_desk",
+        "vendors", "vendor_master", "assets", "inventory", "lights_check", "manager_checklist", "amenities", "meetings", "polls", "documents", "certificates", "parcels", "domestic_help", "gym_desk", "shifting",
     }
 
 
@@ -133,14 +133,14 @@ def test_my_forms_returns_default_grants_for_own_role(client, db):
     assert set(r.json()["form_codes"]) == {
         "visitors", "complaints", "notices", "online_payments", "bank_reconciliation", "vendor_bills",
         "maintenance_billing", "maintenance_elements", "staff", "checklist_templates", "accounts", "defaulters",
-        "vendors", "vendor_master", "assets", "inventory", "lights_check", "manager_checklist", "amenities", "meetings", "polls", "documents", "certificates", "parcels", "domestic_help", "gym_desk",
+        "vendors", "vendor_master", "assets", "inventory", "lights_check", "manager_checklist", "amenities", "meetings", "polls", "documents", "certificates", "parcels", "domestic_help", "gym_desk", "shifting",
     }
 
     resident = make_user(db, "formsres4@rbac.com", role="Resident")
     place_in(db, resident, make_society(db, "Forms Matrix Society"))
     r2 = client.get("/api/v1/roles/forms/mine", headers=resident["headers"])
     assert r2.status_code == 200
-    assert set(r2.json()["form_codes"]) == {"visitors", "complaints", "notices", "amenities", "edit_my_info", "my_bills", "meetings", "polls", "documents", "certificates", "parcels", "domestic_help"}
+    assert set(r2.json()["form_codes"]) == {"visitors", "complaints", "notices", "amenities", "edit_my_info", "my_bills", "my_shifting", "meetings", "polls", "documents", "certificates", "parcels", "domestic_help"}
 
 
 def test_admin_can_grant_form_and_it_takes_effect_immediately(client, db):

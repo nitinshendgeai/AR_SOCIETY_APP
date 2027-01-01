@@ -1,3 +1,4 @@
+import 'package:ar_society_app/features/shifting/presentation/widgets/shifting_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
@@ -19,6 +20,7 @@ import 'package:ar_society_app/core/layout/app_sheet.dart';
 Future<void> showResidentMoveInSheet(BuildContext context, WidgetRef ref, {required ResidentModel resident}) {
   return _showMoveSheet(
     context, ref,
+    flatId: resident.flatId,
     title: 'Move In — ${resident.fullName}',
     confirmLabel: 'Confirm Move In',
     confirmColor: AppTheme.success,
@@ -35,6 +37,7 @@ Future<void> showResidentMoveInSheet(BuildContext context, WidgetRef ref, {requi
 Future<void> showResidentMoveOutSheet(BuildContext context, WidgetRef ref, {required ResidentModel resident}) {
   return _showMoveSheet(
     context, ref,
+    flatId: resident.flatId,
     title: 'Move Out — ${resident.fullName}',
     confirmLabel: 'Confirm Move Out',
     confirmColor: AppTheme.error,
@@ -54,6 +57,7 @@ Future<void> showResidentMoveOutSheet(BuildContext context, WidgetRef ref, {requ
 Future<void> showTenantMoveInSheet(BuildContext context, WidgetRef ref, {required TenantModel tenant}) {
   return _showMoveSheet(
     context, ref,
+    flatId: tenant.flatId,
     title: 'Move In — ${tenant.fullName}',
     confirmLabel: 'Confirm Move In',
     confirmColor: AppTheme.success,
@@ -74,6 +78,7 @@ Future<void> showTenantMoveInSheet(BuildContext context, WidgetRef ref, {require
 Future<void> showTenantMoveOutSheet(BuildContext context, WidgetRef ref, {required TenantModel tenant}) {
   return _showMoveSheet(
     context, ref,
+    flatId: tenant.flatId,
     title: 'Move Out — ${tenant.fullName}',
     confirmLabel: 'Confirm Move Out',
     confirmColor: AppTheme.error,
@@ -93,6 +98,7 @@ Future<void> showTenantMoveOutSheet(BuildContext context, WidgetRef ref, {requir
 Future<void> _showMoveSheet(
   BuildContext context,
   WidgetRef ref, {
+  required String flatId,
   required String title,
   required String confirmLabel,
   required Color confirmColor,
@@ -104,6 +110,7 @@ Future<void> _showMoveSheet(
     context: context,
     constraints: const BoxConstraints(maxWidth: 480),
     builder: (ctx) => _MoveSheetBody(
+      flatId: flatId,
       title: title,
       confirmLabel: confirmLabel,
       confirmColor: confirmColor,
@@ -115,6 +122,7 @@ Future<void> _showMoveSheet(
 }
 
 class _MoveSheetBody extends ConsumerStatefulWidget {
+  final String flatId;
   final String title;
   final String confirmLabel;
   final Color confirmColor;
@@ -123,6 +131,7 @@ class _MoveSheetBody extends ConsumerStatefulWidget {
   final VoidCallback onSettled;
 
   const _MoveSheetBody({
+    required this.flatId,
     required this.title,
     required this.confirmLabel,
     required this.confirmColor,
@@ -185,6 +194,8 @@ class _MoveSheetBodyState extends ConsumerState<_MoveSheetBody> {
             AppErrorBanner(message: widget.warning!),
             const SizedBox(height: 12),
           ],
+          // A warning only: a move is never held back for an unpaid charge.
+          ShiftingUnpaidNotice(flatId: widget.flatId),
           FormFieldBox(
             label: 'Effective date',
             child: FormDateField(

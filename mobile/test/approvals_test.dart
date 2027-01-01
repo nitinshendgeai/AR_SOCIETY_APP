@@ -10,7 +10,7 @@ import 'package:ar_society_app/features/auth/domain/entities/user_entity.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
 import 'package:ar_society_app/features/users/presentation/providers/user_providers.dart' show myFormCodesProvider;
 
-const _forms = ['pending_resident_changes', 'certificates', 'amenities', 'domestic_help', 'staff'];
+const _forms = ['pending_resident_changes', 'certificates', 'amenities', 'domestic_help', 'staff', 'shifting'];
 
 class _Api extends ApprovalsApi {
   _Api({this.fails = false});
@@ -42,7 +42,7 @@ class _Api extends ApprovalsApi {
 }
 
 Future<void> _show(WidgetTester tester, Widget screen, _Api api, String role) async {
-  tester.view.physicalSize = const Size(360, 800);
+  tester.view.physicalSize = const Size(360, 1100); // tall enough for every row
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(ProviderScope(

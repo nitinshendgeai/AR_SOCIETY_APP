@@ -85,6 +85,7 @@ def request_out(svc: ShiftingRequestService, r: ShiftingRequest, user: User) -> 
         "can_decide": r.status == "submitted" and svc.may_decide(r, user),
         "can_collect": r.status == "approved" and can(user, COLLECT),
         "can_cancel_receipt": r.live_payment is not None and can(user, CANCEL),
+        **svc.actions(r, user),
         "payments": [payment_out(svc.db, p) for p in r.payments],
         "documents": [{"id": str(d.id), "file_name": d.file_name, "mime_type": d.mime_type,
                        "size_bytes": d.size_bytes} for d in r.documents],
@@ -102,6 +103,21 @@ def save_settings(society_id: UUID, data: SettingsIn, request: Request, db: Sess
                   user: User = Depends(require_admin_committee)):
     assert_society_access(user, society_id)
     return _settings_out(db, ShiftingSetupService(db).save(society_id, data.model_dump(), user, request))
+
+
+@router.get("/me")
+def my_capabilities(db: Session = Depends(get_db), user: User = Depends(require_any_member)):
+    """What this person may do, the amounts, and the flats they may raise a request for. For the screens; every action
+    is still checked where it is done."""
+    if user.society_id is None:
+        raise HTTPException(422, "Sign in to a society")
+    return ShiftingRequestService(db).capabilities(user)
+
+
+@router.get("/flats/{flat_id}/people")
+def flat_people(flat_id: UUID, db: Session = Depends(get_db), user: User = Depends(require_any_member)):
+    """The owner and the tenants a request for this flat can name."""
+    return ShiftingRequestService(db).people(flat_id, user)
 
 
 @router.post("/requests", status_code=201)

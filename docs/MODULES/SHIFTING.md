@@ -4,7 +4,7 @@ A tenant moving into (inward) or out of (outward) a flat. Each movement is its o
 receipt. The flat's owner pays. Module: `backend/app/modules/shifting`, API under `/api/v1/shifting`.
 
 Status: the backend is built (requests, approval, collection, receipts, posting, registers and the checks against
-charges already billed). The screens are not built yet.
+charges already billed). The screens are described in `docs/ui-ux/phases/07-shifting-charges.md`.
 
 ## Settings
 
@@ -80,3 +80,10 @@ bill are not in the shifting totals.
 
 `GET /shifting/billed/{society_id}` lists shifting charges raised on maintenance bills. Shifting receipts also appear in
 the accounts receipts register.
+
+## Screens and who sees them
+
+Form codes `shifting` (admin, committee, manager) and `my_shifting` (Resident) control the menu, the route guard and
+the Forms Matrix (migration `e9c4f6a1b3d5`). An Accounts Entry user given a shifting permission also needs the
+`shifting` form granted to their role. `GET /shifting/me` says what the signed-in person may do, the amounts and the
+flats to choose from; `GET /shifting/flats/{flat_id}/people` gives the owner and tenants. Not in the field APK.

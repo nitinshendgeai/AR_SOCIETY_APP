@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:ar_society_app/core/config/edition.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/shared/widgets/app_form.dart' show AppPage;
 import 'package:ar_society_app/core/router/app_router.dart';
@@ -44,6 +45,10 @@ class ApprovalsHubScreen extends ConsumerWidget {
       if (office)
         const _Row(ApprovalKind.domesticHelp, 'Domestic help', 'New passes', 'domestic_help', AppRoutes.domesticHelp,
             Icons.cleaning_services_rounded),
+      // not in the field APK, which has no shifting screens
+      if (office && !AppEdition.isField)
+        const _Row(ApprovalKind.shifting, 'Shifting requests', 'Move-in and move-out', 'shifting',
+            '${AppRoutes.shifting}?tab=waiting', Icons.fire_truck_rounded),
       const _Row(ApprovalKind.attendance, 'Staff attendance', 'Punch in and punch out', 'staff',
           AppRoutes.staffApprovals, Icons.schedule_rounded),
       const _Row(ApprovalKind.leave, 'Staff leave', 'Leave requests', 'staff', AppRoutes.leaveApprovals,

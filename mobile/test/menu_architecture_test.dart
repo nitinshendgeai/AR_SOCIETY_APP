@@ -28,7 +28,7 @@ import 'package:ar_society_app/core/l10n/app_locale.dart';
 // Form codes each seeded role is granted by default (mirrors FORM_ROLE_GRANTS in backend/app/core/rbac_seed.py).
 const _member = ['meetings', 'polls', 'documents', 'certificates', 'parcels', 'domestic_help', 'visitors', 'complaints', 'notices', 'amenities'];
 const _adminCommittee = [
-  'residents', 'tenants', 'shops', 'share_register', 'transfers', 'agm_manager', 'payroll', 'structural_audit', 'special_levy', 'dues_recovery', 'fd_register', 'cheque_register', 'automation', 'society_settings', 'pending_resident_changes', 'parking_management',
+  'residents', 'tenants', 'shops', 'share_register', 'transfers', 'agm_manager', 'payroll', 'structural_audit', 'special_levy', 'dues_recovery', 'fd_register', 'cheque_register', 'shifting', 'automation', 'society_settings', 'pending_resident_changes', 'parking_management',
   'setup_wizard', 'manager_checklist', 'checklist_templates', 'online_payments', 'bank_reconciliation', 'vendor_bills',
   'vendors', 'vendor_master', 'maintenance_billing', 'maintenance_elements', 'accounts', 'defaulters', 'assets', 'inventory', 'staff',
 ];
@@ -38,7 +38,7 @@ final _manager = {
   ..._member, 'manager_checklist', 'staff', 'checklist_templates', 'online_payments', 'bank_reconciliation', 'vendor_bills',
   'vendors', 'vendor_master', 'maintenance_billing', 'maintenance_elements', 'accounts', 'defaulters', 'assets', 'inventory',
 };
-final _resident = {..._member, 'edit_my_info', 'my_bills'};
+final _resident = {..._member, 'edit_my_info', 'my_bills', 'my_shifting'};
 final _tenant = {..._member};
 final _securityStaff = {..._member, 'staff'};
 
@@ -63,7 +63,7 @@ void main() {
           "Manager's Checklist", 'Checklist Templates', 'Stores', 'Lights check', 'Gym attendance', 'Vendors & Work', 'Vendor Master',
         ],
         'Finance & Maintenance': [
-          'Maintenance Billing', 'Maintenance Elements', 'Online Payments', 'Defaulters', 'Advance Report', 'Vendor Bills', 'Special Levy', 'Dues Recovery', 'FD Register', 'Cheque Register',
+          'Maintenance Billing', 'Maintenance Elements', 'Online Payments', 'Defaulters', 'Advance Report', 'Vendor Bills', 'Special Levy', 'Dues Recovery', 'FD Register', 'Cheque Register', 'Shifting Charges',
         ],
         'Accounts & Financial Reports': [
           'Accounts', 'Day Book', 'Cash & Bank Book', "Members' Ledger", 'Financial Statements', 'Registers',
@@ -72,14 +72,14 @@ void main() {
         'Administration & Settings': [
           'Users & Roles', 'Permission Matrix', 'Forms Matrix', 'Society Settings', 'Automatic tasks', 'Setup Wizard',
         ],
-        'Payments': ['My Bills'],
+        'Payments': ['My Bills', 'Shifting'],
         'Profile & Help': ['Edit My Info'],
       });
     });
 
     test('no duplicate labels, routes or icons; every item has a route', () {
       final items = [for (final c in appMenuCategories) ...c.items];
-      expect(items.length, 59); // Bank Reconciliation is only under Accounts (Books), not also in Finance & Maintenance
+      expect(items.length, 61); // Bank Reconciliation is only under Accounts (Books), not also in Finance & Maintenance
       expect(items.map((i) => i.label).toSet().length, items.length, reason: 'duplicate label');
       expect(items.map((i) => i.route).toSet().length, items.length, reason: 'duplicate route');
       expect(items.map((i) => i.icon.codePoint).toSet().length, items.length, reason: 'duplicate icon');
@@ -122,7 +122,7 @@ void main() {
         'Accounts & Financial Reports', 'Administration & Settings',
       ]);
       expect(t['Administration & Settings'], contains('Users & Roles'));
-      expect(t.values.expand((x) => x).length, 54);
+      expect(t.values.expand((x) => x).length, 55);
     });
 
     test('Committee has no Users, Permission Matrix or Forms Matrix', () {
@@ -141,7 +141,7 @@ void main() {
     test('Resident: own bills first, community screens, own profile; nothing administrative', () {
       final t = _tree(_resident, _user('Resident'));
       expect(t.keys, ['Payments', 'Community & Services', 'Profile & Help']);
-      expect(t['Payments'], ['My Bills']);
+      expect(t['Payments'], ['My Bills', 'Shifting']);
       expect(t['Profile & Help'], ['Edit My Info']);
       final all = t.values.expand((x) => x).toSet();
       for (final admin in ['Residents', 'Accounts', 'Users & Roles', 'Online Payments', 'Staff']) {

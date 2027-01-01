@@ -89,6 +89,7 @@ const appMenuCategories = [
     AppMenuItem('dues_recovery', 'Dues Recovery', Icons.mark_email_unread_rounded, AppRoutes.duesRecovery),
     AppMenuItem('fd_register', 'FD Register', Icons.lock_clock_rounded, AppRoutes.fdRegister),
     AppMenuItem('cheque_register', 'Cheque Register', Icons.local_atm_rounded, AppRoutes.chequeRegister),
+    AppMenuItem('shifting', 'Shifting Charges', Icons.fire_truck_rounded, AppRoutes.shifting),
   ]),
   // The Accounts page lists every form, report and register (with a search box); the books and reports people open
   // most are also here so they are one click away and the menu search finds them. The keyboard Gateway of Accounts
@@ -114,6 +115,7 @@ const appMenuCategories = [
   // The resident's own screens (granted to the Resident role only).
   AppMenuCategory(residentPaymentsLabel, Icons.receipt_long_rounded, [
     AppMenuItem('my_bills', 'My Bills', Icons.description_rounded, AppRoutes.myBills),
+    AppMenuItem('my_shifting', 'Shifting', Icons.moving_rounded, AppRoutes.shiftingMine),
   ]),
   AppMenuCategory('Profile & Help', Icons.person_rounded, [
     AppMenuItem('edit_my_info', 'Edit My Info', Icons.edit_note_rounded, AppRoutes.editMyProfile),
@@ -121,7 +123,7 @@ const appMenuCategories = [
 ];
 
 /// Screens that only make sense for a person with a flat (their bills, their own resident record).
-const flatOnlyFormCodes = {'my_bills', 'edit_my_info'};
+const flatOnlyFormCodes = {'my_bills', 'my_shifting', 'edit_my_info'};
 
 const _approvalsCategory = AppMenuCategory('Approvals', Icons.task_alt_rounded, [
   AppMenuItem('approvals', 'Approvals', Icons.task_alt_rounded, AppRoutes.approvals),
@@ -355,6 +357,9 @@ String? subPageLabel(String path) {
     AppRoutes.accountsMembers: "Members' Ledger",
     AppRoutes.accountsApprovals: 'Approvals',
     AppRoutes.accountsChart: 'Chart of Accounts',
+    AppRoutes.shiftingNew: 'New shifting request',
+    AppRoutes.shiftingRegister: 'Shifting register',
+    AppRoutes.shiftingSettings: 'Shifting settings',
     AppRoutes.accountsExpenses: 'Spend by Maintenance Element',
     AppRoutes.accountsExpensesMonthly: 'Element-wise Expenses',
     AppRoutes.accountsStatements: 'Financial Statements',

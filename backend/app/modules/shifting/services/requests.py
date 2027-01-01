@@ -19,7 +19,7 @@ from app.models.user import User, UserRole
 from app.models.wing import Wing
 from app.modules.accounts.services.voucher_documents import ALLOWED, MAX_BYTES
 from app.modules.shifting.models.shifting import (
-    APPROVED, INWARD, OPEN_STATUSES, REJECTED, SUBMITTED, TYPE_LABELS, WITHDRAWN, ShiftingDocument, ShiftingRequest,
+    APPROVED, COLLECTED_ON_BILL, INWARD, OPEN_STATUSES, REJECTED, SUBMITTED, TYPE_LABELS, WITHDRAWN, ShiftingDocument, ShiftingRequest,
 )
 from app.modules.shifting.repositories.shifting_repo import ShiftingRequestRepo, ShiftingSettingsRepo
 from app.services.audit_service import AuditService
@@ -87,6 +87,52 @@ class ShiftingRequestService:
     def may_decide(self, req: ShiftingRequest, user: User) -> bool:
         """Maker and checker are two people: whoever made or last changed a request never decides it."""
         return can(user, APPROVE) and user.id not in (req.created_by, req.modified_by)
+
+    def actions(self, req: ShiftingRequest, user: User) -> dict:
+        """Which of the request's actions to offer this person. Each is checked again when done."""
+        office = can(user, CREATE)
+        mine = office or (not is_office(user) and req.flat_id in self.owned_flat_ids(user, req.society_id))
+        return {
+            "can_withdraw": req.status == SUBMITTED and mine or (req.status == APPROVED and office),
+            "can_settle": (req.status == APPROVED and req.live_payment is None
+                           and (can(user, COLLECT) or can(user, APPROVE))
+                           and user.id not in (req.created_by, req.modified_by)),
+            "can_reopen": req.status == COLLECTED_ON_BILL and can(user, COLLECT),
+        }
+
+    def capabilities(self, user: User) -> dict:
+        society_id = user.society_id
+        settings = self.settings.for_society(society_id)
+        flats = (self.db.query(Flat).join(Wing, Flat.wing_id == Wing.id)
+                 .filter(Wing.society_id == society_id, Flat.is_active == True))             # noqa: E712
+        if not can(user, CREATE):
+            flats = flats.filter(Flat.id.in_(self.owned_flat_ids(user, society_id)))
+        return {
+            "configured": settings is not None,
+            "inward_amount": str(settings.inward_amount) if settings else None,
+            "outward_amount": str(settings.outward_amount) if settings else None,
+            "is_office": is_office(user),
+            "can_create": can(user, CREATE), "can_approve": can(user, APPROVE), "can_collect": can(user, COLLECT),
+            "can_cancel": can(user, CANCEL), "can_view": can(user, VIEW),
+            "can_configure": can(user, "admin_committee"),
+            "flats": [{"id": str(f.id), "label": flat_label(f), "wing_id": str(f.wing_id), "wing": f.wing.name}
+                      for f in sorted(flats.all(), key=lambda f: (f.wing.name, f.flat_number))],
+        }
+
+    def people(self, flat_id: UUID, user: User) -> dict:
+        society_id = user.society_id
+        flat = (self.db.query(Flat).join(Wing, Flat.wing_id == Wing.id)
+                .filter(Flat.id == flat_id, Wing.society_id == society_id).first()) if society_id else None
+        if flat is None or not (can(user, CREATE) or flat.id in self.owned_flat_ids(user, society_id)):
+            raise HTTPException(404, "Flat not found")
+        try:
+            owner = self._owner_of(flat).full_name
+        except HTTPException:
+            owner = None
+        tenants = (self.db.query(Tenant).filter(Tenant.flat_id == flat.id, Tenant.is_active == True)   # noqa: E712
+                   .order_by(Tenant.full_name).all())
+        return {"owner_name": owner,
+                "tenants": [{"id": str(t.id), "name": t.full_name, "phone": t.phone} for t in tenants]}
 
     # ── Making and changing a request ────────────────────────────────────────
 

@@ -5,7 +5,7 @@ from decimal import Decimal
 from app.models.audit_log import AuditLog
 from app.modules.accounts.models.accounts import Account, AccountGroup
 from tests.accounts.test_accounts import API as ACCOUNTS, _ledgers
-from tests.shifting.helpers import API, act, ask, configure, login, rig
+from tests.shifting.helpers import API, act, approved, ask, configure, login, rig
 
 
 def _count(db, model, **kw):
@@ -166,3 +166,22 @@ def test_withdrawing_an_approved_request_keeps_who_approved_it(client, db):
     gone = act(client, r, req, "withdraw", "manager", reason="Changed plans")
     assert gone["status"] == "withdrawn" and gone["decided_by_name"] == approved["decided_by_name"]
     assert gone["decided_at"] == approved["decided_at"]
+
+
+def test_what_each_person_is_offered(client, db):
+    r = rig(client, db, "cap")
+    configure(client, r)
+    me = lambda who: client.get(f"{API}/me", headers=r[who]["headers"]).json()
+    office, owner, family = me("manager"), me("owner"), me("family")
+    assert office["can_create"] and office["can_collect"] and not office["can_approve"] and len(office["flats"]) == 2
+    assert not office["can_configure"] and me("admin")["can_configure"]
+    assert not owner["is_office"] and [f["id"] for f in owner["flats"]] == [str(r["flat1"].id)]
+    assert family["flats"] == [] and owner["outward_amount"] == "5000.00"
+    url = f"{API}/flats/{r['flat1'].id}/people"
+    assert client.get(url, headers=r["owner"]["headers"]).json()["owner_name"]
+    assert client.get(url, headers=r["family"]["headers"]).status_code == 404
+    assert client.get(f"{API}/flats/{r['flat2'].id}/people", headers=r["owner"]["headers"]).status_code == 404
+    req = approved(client, r, who="secretary")
+    seen = lambda who: client.get(f"{API}/requests/{req['id']}", headers=r[who]["headers"]).json()
+    assert seen("admin")["can_settle"] and not seen("secretary")["can_settle"] and not seen("owner")["can_settle"]
+    assert seen("manager")["can_withdraw"] and not seen("owner")["can_withdraw"]

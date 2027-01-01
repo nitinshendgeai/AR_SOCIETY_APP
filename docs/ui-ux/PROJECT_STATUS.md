@@ -134,3 +134,7 @@ From the user, 2026-12-11:
 ## Phone approvals (2027-01-01)
 
 - Approved and implemented (DD-058); checked on a local web preview at 360 px, not yet on a phone.
+
+## Shifting charges screens (2027-01-01)
+
+- Approved and implemented (DD-059), checked on a local web preview; not yet deployed: `phases/07-shifting-charges.md`.

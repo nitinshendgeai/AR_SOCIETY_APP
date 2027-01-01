@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
 
 /// The kinds of request the Approvals page counts.
-enum ApprovalKind { residentChanges, certificates, amenities, domesticHelp, attendance, leave }
+enum ApprovalKind { residentChanges, certificates, amenities, domesticHelp, shifting, attendance, leave }
 
 class LeaveRequestItem {
   final String id, staffId, type, from, to;
@@ -39,6 +39,11 @@ class ApprovalsApi {
         return (await _list('/amenities/bookings/society/$societyId/pending')).length;
       case ApprovalKind.domesticHelp:
         return (await _list('/gate/help/society/$societyId')).where((r) => r['status'] == 'pending').length;
+      case ApprovalKind.shifting:
+        // only those this person may decide: never their own
+        return (await _list('/shifting/requests/society/$societyId?status=submitted&limit=500'))
+            .where((r) => r['can_decide'] == true)
+            .length;
       case ApprovalKind.attendance:
         return (await _list('/staff/attendance/pending/supervisor/$societyId')).length +
             (await _list('/staff/attendance/pending-checkout/$societyId')).length;

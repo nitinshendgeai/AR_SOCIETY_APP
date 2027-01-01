@@ -1,3 +1,8 @@
+import 'package:ar_society_app/features/shifting/presentation/screens/shifting_form_screen.dart';
+import 'package:ar_society_app/features/shifting/presentation/screens/shifting_list_screen.dart';
+import 'package:ar_society_app/features/shifting/presentation/screens/shifting_register_screen.dart';
+import 'package:ar_society_app/features/shifting/presentation/screens/shifting_request_screen.dart';
+import 'package:ar_society_app/features/shifting/presentation/screens/shifting_settings_screen.dart';
 import 'package:ar_society_app/features/approvals/presentation/screens/leave_approvals_screen.dart';
 import 'package:ar_society_app/features/approvals/presentation/screens/approvals_hub_screen.dart';
 import 'package:ar_society_app/core/config/edition.dart';
@@ -280,6 +285,13 @@ class AppRoutes {
   static const maintenanceBilling = '/billing/maintenance';
   static const billEstimate = '/billing/maintenance/estimate';
   static const myBills            = '/billing/my-bills';
+  static const shifting           = '/shifting';
+  static const shiftingMine       = '/shifting/mine';
+  static const shiftingNew        = '/shifting/new';
+  static const shiftingRegister   = '/shifting/register';
+  static const shiftingSettings   = '/shifting/settings';
+  static const shiftingRequest    = '/shifting/requests/:id';
+  static String shiftingRequestPath(String id) => '/shifting/requests/$id';
   static const myLedger           = '/billing/my-bills/ledger';
   static const gym                = '/gym';
   static const gymCheckIn         = '/gym/check-in';
@@ -844,6 +856,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(path: AppRoutes.advanceImport, builder: (_, __) => const AdvanceImportScreen()),
           GoRoute(path: AppRoutes.flatPossessionImport, builder: (_, __) => const FlatPossessionImportScreen()),
           GoRoute(path: AppRoutes.lightsCheck, builder: (_, __) => const LightsCheckScreen()),
+          GoRoute(
+              path: AppRoutes.shifting,
+              builder: (_, state) => ShiftingListScreen(initialTab: state.uri.queryParameters['tab'])),
+          GoRoute(path: AppRoutes.shiftingMine, builder: (_, __) => const ShiftingListScreen(mine: true)),
+          GoRoute(path: AppRoutes.shiftingNew, builder: (_, __) => const ShiftingFormScreen()),
+          GoRoute(path: AppRoutes.shiftingRegister, builder: (_, __) => const ShiftingRegisterScreen()),
+          GoRoute(path: AppRoutes.shiftingSettings, builder: (_, __) => const ShiftingSettingsScreen()),
+          GoRoute(
+              path: AppRoutes.shiftingRequest,
+              builder: (_, state) => ShiftingRequestScreen(
+                  key: ValueKey(state.pathParameters['id']), requestId: state.pathParameters['id']!)),
           GoRoute(path: AppRoutes.stores, builder: (_, __) => const StoresScreen()),
           GoRoute(
             path: AppRoutes.storeItem,
