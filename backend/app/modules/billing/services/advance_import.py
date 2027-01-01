@@ -126,7 +126,7 @@ def import_advances(db: Session, society_id: Optional[UUID], rows: List[AdvanceI
             sub = service.create_online_payment_submission(
                 flat_id=flat.id, amount=amount, payment_date=paid_on, payment_mode=mode, transaction_ref=ref,
                 bank_name=clean(row.bank_name) or None, notes=clean(row.notes) or "Advance maintenance (imported)",
-                user=user, purpose=ChargeType.MAINTENANCE, require_screenshot=False)
+                user=user, purpose=ChargeType.MAINTENANCE)
             res("recorded", receipt_number=sub.receipt_number)
         except HTTPException as exc:
             db.rollback()

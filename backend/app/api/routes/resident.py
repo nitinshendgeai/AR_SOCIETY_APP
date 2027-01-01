@@ -38,6 +38,7 @@ def list_residents(
     resident_type: Optional[ResidentType] = None,
     is_active: Optional[bool] = True,
     moved_in: Optional[bool] = Query(None, description="true: living there now; false: no move-in date yet"),
+    is_primary: Optional[bool] = Query(None, description="true: only each flat's primary contact"),
     search: Optional[str] = Query(None, description="Matches name, phone, or email"),
     skip: int = 0,
     limit: int = 50,
@@ -47,6 +48,7 @@ def list_residents(
     rows = ResidentService(db).list(
         current_user, flat_id=flat_id, resident_type=resident_type,
         is_active=is_active, search=search, skip=skip, limit=limit, wing_id=wing_id, moved_in=moved_in,
+        is_primary=is_primary,
     )
     return [hide_private(r, current_user, RESIDENT_PRIVATE_FIELDS) for r in rows]
 
@@ -58,6 +60,7 @@ def count_residents(
     resident_type: Optional[ResidentType] = None,
     is_active: Optional[bool] = True,
     moved_in: Optional[bool] = Query(None, description="true: living there now; false: no move-in date yet"),
+    is_primary: Optional[bool] = Query(None, description="true: only each flat's primary contact"),
     search: Optional[str] = Query(None, description="Matches name, phone, or email"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -65,7 +68,7 @@ def count_residents(
     """How many residents match the same filters as the list (no paging): {"count": n}."""
     return {"count": ResidentService(db).count(
         current_user, flat_id=flat_id, resident_type=resident_type, is_active=is_active, search=search,
-        wing_id=wing_id, moved_in=moved_in)}
+        wing_id=wing_id, moved_in=moved_in, is_primary=is_primary)}
 
 
 REPORT_MAX_ROWS = 5000
@@ -100,6 +103,7 @@ def residents_report(
     resident_type: Optional[ResidentType] = None,
     is_active: Optional[bool] = True,
     moved_in: Optional[bool] = Query(None, description="true: living there now; false: no move-in date yet"),
+    is_primary: Optional[bool] = Query(None, description="true: only each flat's primary contact"),
     search: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_manager_above),
@@ -120,7 +124,7 @@ def residents_report(
 
     residents = ResidentService(db).list(
         current_user, flat_id=flat_id, resident_type=resident_type, is_active=is_active, search=search,
-        skip=0, limit=REPORT_MAX_ROWS, wing_id=wing_id, moved_in=moved_in,
+        skip=0, limit=REPORT_MAX_ROWS, wing_id=wing_id, moved_in=moved_in, is_primary=is_primary,
     )
     flats = {f.id: f for f in db.query(Flat).filter(Flat.id.in_({r.flat_id for r in residents})).all()} if residents else {}
     rows = []
@@ -141,6 +145,8 @@ def residents_report(
         filters.append(f"flat {flat_label(flats[flat_id])}")
     if resident_type:
         filters.append(f"type {rr.TYPE_WORDS.get(resident_type.value, resident_type.value)}")
+    if is_primary is not None:
+        filters.append("primary owners only" if is_primary else "without the primary owners")
     if moved_in is not None:
         filters.append("moved in" if moved_in else "not moved in yet")
     if search and search.strip():

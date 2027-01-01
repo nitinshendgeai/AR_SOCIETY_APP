@@ -1773,9 +1773,8 @@ class BillingService:
 
     # ── Payment receipts (on-bill or on-account, single entry point) ─────────
     #
-    # Screenshot proof is only meaningful — and only required — for the
-    # modes where a resident actually has something to show (a UPI/bank
-    # app screen); cash and cheque have no such artifact.
+    # A resident saying "I have paid" (payment_claims) must attach proof for
+    # these modes; the office recording a payment never has to.
     SCREENSHOT_REQUIRED_MODES = {
         PaymentMode.UPI, PaymentMode.BANK_TRANSFER, PaymentMode.NEFT,
         PaymentMode.RTGS, PaymentMode.ONLINE_GATEWAY,
@@ -1790,7 +1789,6 @@ class BillingService:
         screenshot_file_name: Optional[str] = None,
         purpose: ChargeType = ChargeType.MAINTENANCE,
         deposit_account_id: Optional[UUID] = None,
-        require_screenshot: bool = True,
     ) -> OnlinePaymentSubmission:
         flat = self.db.query(Flat).filter(Flat.id == flat_id, Flat.is_active == True).first()
         if not flat:
@@ -1819,8 +1817,6 @@ class BillingService:
                 raise HTTPException(422, f"Screenshot exceeds the {MAX_SCREENSHOT_BYTES // (1024*1024)}MB limit")
             if screenshot_mime_type not in ALLOWED_SCREENSHOT_MIME_TYPES:
                 raise HTTPException(422, f"Unsupported image type: {screenshot_mime_type}")
-        elif require_screenshot and payment_mode in self.SCREENSHOT_REQUIRED_MODES:
-            raise HTTPException(422, f"Payment screenshot is required for {payment_mode.value}")
 
         # On-bill: apply immediately, same accounting path as record_payment().
         # Reconciliation (below) is a separate, later check — it doesn't gate

@@ -163,9 +163,8 @@ const kPaymentModes = [
 String paymentModeLabel(String value) =>
     kPaymentModes.firstWhere((m) => m.$1 == value, orElse: () => (value, value)).$2;
 
-/// Modes where a resident actually has proof to show (a UPI/bank app
-/// screen) — cash and cheque don't, so the screenshot picker is optional
-/// for those. Mirrors BillingService.SCREENSHOT_REQUIRED_MODES.
+/// Modes where a resident's own "I have paid" claim needs a screenshot and a reference.
+/// Mirrors BillingService.SCREENSHOT_REQUIRED_MODES.
 const kScreenshotRequiredModes = {'upi', 'bank_transfer', 'neft', 'rtgs', 'online_gateway'};
 
 String reconciliationStatusLabel(String value) => switch (value) {

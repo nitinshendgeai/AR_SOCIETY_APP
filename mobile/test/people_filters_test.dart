@@ -27,10 +27,10 @@ class _Recorder extends ResidentMasterRemoteDataSource {
 
   @override
   Future<int> countResidents({
-    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, String? search,
+    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, bool? isPrimary, String? search,
   }) async {
     residentCountCalls.add({
-      'flat': flatId, 'wing': wingId, 'type': residentType, 'movedIn': movedIn, 'active': isActive, 'search': search,
+      'primary': isPrimary, 'flat': flatId, 'wing': wingId, 'type': residentType, 'movedIn': movedIn, 'active': isActive, 'search': search,
     });
     return residentTotal;
   }
@@ -49,10 +49,10 @@ class _Recorder extends ResidentMasterRemoteDataSource {
 
   @override
   Future<List<ResidentModel>> listResidents({
-    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, String? search,
+    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, bool? isPrimary, String? search,
     int skip = 0, int limit = 50,
   }) async {
-    residentCalls.add({'flat': flatId, 'wing': wingId, 'movedIn': movedIn, 'type': residentType, 'active': isActive});
+    residentCalls.add({'primary': isPrimary, 'flat': flatId, 'wing': wingId, 'movedIn': movedIn, 'type': residentType, 'active': isActive});
     return [];
   }
 
@@ -72,7 +72,7 @@ class _Recorder extends ResidentMasterRemoteDataSource {
 class _FailingCounts extends _Recorder {
   @override
   Future<int> countResidents({
-    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, String? search,
+    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, bool? isPrimary, String? search,
   }) async => throw Exception('no count');
 
   @override
@@ -169,6 +169,23 @@ void main() {
     expect(_chip('people-count-tenants', '—'), findsOneWidget);
   });
 
+  testWidgets('the Residents list opens on primary owners; All shows every member', (tester) async {
+    final ds = _Recorder();
+    await tester.pumpWidget(_app(ds, const ResidentListScreen()));
+    await tester.pumpAndSettle();
+    expect(ds.residentCalls.last['primary'], true);
+    expect(ds.residentCountCalls.last['primary'], true);
+
+    await tester.tap(find.widgetWithText(AppFilterPill, 'All').last);
+    await tester.pumpAndSettle();
+    expect(ds.residentCalls.last['primary'], isNull);
+    expect(ds.residentCalls.last['type'], isNull);
+
+    await tester.tap(find.widgetWithText(AppFilterPill, 'Primary owner'));
+    await tester.pumpAndSettle();
+    expect(ds.residentCalls.last['primary'], true);
+  });
+
   testWidgets('the Residents list asks the server for a moved-in or not-yet-moved-in filter', (tester) async {
     final ds = _Recorder();
     await tester.pumpWidget(_app(ds, const ResidentListScreen()));
@@ -255,7 +272,7 @@ class _Paged extends ResidentMasterRemoteDataSource {
 
   @override
   Future<List<ResidentModel>> listResidents({
-    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, String? search,
+    String? flatId, String? wingId, String? residentType, bool? isActive, bool? movedIn, bool? isPrimary, String? search,
     int skip = 0, int limit = 50,
   }) async {
     skips.add(skip);

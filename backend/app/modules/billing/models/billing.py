@@ -669,9 +669,8 @@ class OnlinePaymentSubmission(Base, TimestampMixin):
     cheque (can still bounce) and the online modes; a manager clears
     PENDING rows via update_online_payment_status().
 
-    The screenshot is optional — required only for the online payment
-    modes (UPI/bank transfer/NEFT/RTGS/online gateway) where it's the
-    actual proof of payment; cash and cheque have no such artifact. When
+    The screenshot is optional when the office records a payment (a
+    resident's own "I have paid" claim still needs one for the online modes). When
     present it's stored inline (bytea) rather than as a file path/URL —
     the backend container's filesystem is ephemeral, so a disk-stored
     file would be lost on every redeploy.

@@ -38,6 +38,7 @@ class ResidentListNotifier extends StateNotifier<ResidentListState> {
   String? _lastFlatId;
   String? _lastWingId;
   bool? _lastMovedIn;
+  bool? _lastIsPrimary;
 
   Future<void> load({
     String? residentType,
@@ -46,6 +47,7 @@ class ResidentListNotifier extends StateNotifier<ResidentListState> {
     String? flatId,
     String? wingId,
     bool? movedIn,
+    bool? isPrimary,
   }) async {
     _lastResidentType = residentType;
     _lastIsActive = isActive;
@@ -53,9 +55,10 @@ class ResidentListNotifier extends StateNotifier<ResidentListState> {
     _lastFlatId = flatId;
     _lastWingId = wingId;
     _lastMovedIn = movedIn;
+    _lastIsPrimary = isPrimary;
     state = ResidentListLoading();
     final result = await _repo.listResidents(
-      flatId: flatId, wingId: wingId, movedIn: movedIn, residentType: residentType, isActive: isActive, search: search,
+      flatId: flatId, wingId: wingId, movedIn: movedIn, isPrimary: isPrimary, residentType: residentType, isActive: isActive, search: search,
     );
     switch (result) {
       case RmSuccess(:final data): state = ResidentListLoaded(data, hasMore: data.length >= kPeoplePageSize);
@@ -69,7 +72,7 @@ class ResidentListNotifier extends StateNotifier<ResidentListState> {
     if (current is! ResidentListLoaded || !current.hasMore || current.loadingMore) return;
     state = ResidentListLoaded(current.residents, hasMore: true, loadingMore: true);
     final result = await _repo.listResidents(
-      flatId: _lastFlatId, wingId: _lastWingId, movedIn: _lastMovedIn, residentType: _lastResidentType,
+      flatId: _lastFlatId, wingId: _lastWingId, movedIn: _lastMovedIn, isPrimary: _lastIsPrimary, residentType: _lastResidentType,
       isActive: _lastIsActive, search: _lastSearch, skip: current.residents.length, limit: kPeoplePageSize,
     );
     switch (result) {
@@ -88,6 +91,7 @@ class ResidentListNotifier extends StateNotifier<ResidentListState> {
   Future<void> refresh() => load(
         residentType: _lastResidentType, isActive: _lastIsActive,
         search: _lastSearch, flatId: _lastFlatId, wingId: _lastWingId, movedIn: _lastMovedIn,
+        isPrimary: _lastIsPrimary,
       );
 }
 
@@ -615,6 +619,7 @@ typedef PeopleCountQuery = ({
   String? flatId,
   bool? isActive,
   bool? movedIn,
+  bool? isPrimary,
   String? search,
   String? residentType,
   String? agreement,
@@ -626,7 +631,7 @@ typedef PeopleCountQuery = ({
 final residentCountProvider = FutureProvider.autoDispose.family<int?, PeopleCountQuery>((ref, q) async {
   final result = await ref.read(residentMasterRepositoryProvider).countResidents(
         flatId: q.flatId, wingId: q.wingId, residentType: q.residentType, isActive: q.isActive,
-        movedIn: q.movedIn, search: q.search,
+        movedIn: q.movedIn, isPrimary: q.isPrimary, search: q.search,
       );
   return switch (result) { RmSuccess(:final data) => data, _ => null };
 });

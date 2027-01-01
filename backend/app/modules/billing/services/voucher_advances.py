@@ -90,7 +90,7 @@ def convert_voucher_advances(db: Session, society_id: UUID, user: User, dry_run:
                 flat_id=fid, amount=amount, payment_date=v.voucher_date, payment_mode=mode,
                 transaction_ref=v.reference, bank_name=None,
                 notes=f"Advance converted from voucher {v.voucher_number}", user=user,
-                purpose=ChargeType.MAINTENANCE, deposit_account_id=ledger.id, require_screenshot=False)
+                purpose=ChargeType.MAINTENANCE, deposit_account_id=ledger.id)
         except HTTPException as exc:
             db.rollback()
             skipped.append({**row, "reason": str(exc.detail)})

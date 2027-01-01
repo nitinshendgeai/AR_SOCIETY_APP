@@ -156,8 +156,7 @@ def test_pg_an_on_bill_online_payment_waits_and_is_checked_against_the_committed
     def online(sess):
         return BillingService(sess).create_online_payment_submission(
             flat_id=flat_id, amount=D("100.00"), payment_date=date.today(), payment_mode=PaymentMode.CASH,
-            transaction_ref=None, bank_name=None, notes=None, user=_user(sess, email), bill_id=bill_id,
-            require_screenshot=False).receipt_number
+            transaction_ref=None, bank_name=None, notes=None, user=_user(sess, email), bill_id=bill_id,).receipt_number
 
     out = {}
     a = threading.Thread(name="A", target=_run, args=(pg, "A", lambda sess: _pay(sess, email, bill_id, total), out))

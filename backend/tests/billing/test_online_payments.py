@@ -120,14 +120,14 @@ def test_resident_cannot_submit_online_payment(client, db):
     assert r.status_code == 403
 
 
-def test_missing_screenshot_rejected(client, db):
+def test_office_payment_without_screenshot_accepted(client, db):
     society, wing, flat, manager, admin, resident = _rig(db)
     data = {
         "flat_id": str(flat.id), "amount": "1000",
         "payment_date": str(date.today()), "payment_mode": "upi",
     }
     r = client.post("/api/v1/billing/online-payments", data=data, headers=manager["headers"])
-    assert r.status_code == 422
+    assert r.status_code == 201, r.text
 
 
 def test_unknown_flat_returns_404(client, db):
@@ -291,10 +291,11 @@ def test_cheque_payment_optional_screenshot_stays_pending(client, db):
     assert r.json()["status"] == "pending"
 
 
-def test_online_mode_without_screenshot_still_rejected(client, db):
+@pytest.mark.parametrize("mode", ["upi", "bank_transfer", "neft", "rtgs", "online_gateway"])
+def test_online_modes_do_not_require_screenshot(client, db, mode):
     society, wing, flat, manager, admin, resident = _rig(db)
-    r = _submit_no_screenshot(client, flat.id, manager["headers"], payment_mode="upi")
-    assert r.status_code == 422
+    r = _submit_no_screenshot(client, flat.id, manager["headers"], payment_mode=mode)
+    assert r.status_code == 201, r.text
 
 
 def test_on_bill_payment_updates_bill_and_due_tracker(client, db):

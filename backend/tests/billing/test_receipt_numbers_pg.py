@@ -27,8 +27,7 @@ pytestmark = pytest.mark.skipif(not PG, reason="AGENT_TEST_PG_URL not set")
 def _online(sess, email, flat_id, amount, bill_id=None):
     return BillingService(sess).create_online_payment_submission(
         flat_id=flat_id, amount=D(amount), payment_date=date.today(), payment_mode=PaymentMode.CASH,
-        transaction_ref=None, bank_name=None, notes=None, user=_user(sess, email), bill_id=bill_id,
-        require_screenshot=False).receipt_number
+        transaction_ref=None, bank_name=None, notes=None, user=_user(sess, email), bill_id=bill_id,).receipt_number
 
 
 def _all_numbers(session, society_id):
