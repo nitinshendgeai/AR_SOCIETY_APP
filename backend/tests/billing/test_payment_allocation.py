@@ -48,7 +48,7 @@ def test_payment_settles_open_bills_oldest_first(client, db):
     pdf = client.get(f"{PAY}/{p['id']}/receipt", headers=h)
     assert pdf.status_code == 200
     text = _pdf_text_stream(pdf.content)
-    assert b"ON BILLING" in text
+    assert b"MAINTENANCE RECEIPT" in text
     assert f"Bill No. {old.invoice_number}".encode() in text and f"Bill No. {new.invoice_number}".encode() in text
 
 
