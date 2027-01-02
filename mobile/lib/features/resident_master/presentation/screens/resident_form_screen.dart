@@ -414,7 +414,9 @@ class _ResidentFormScreenState extends ConsumerState<ResidentFormScreen> {
                 hint: const Text('Select ID type'),
                 items: [
                   if (_idProofType != null) const DropdownMenuItem(value: rmNoneOption, child: Text(rmNoneOption)),
-                  ..._idProofTypes.map((t) => DropdownMenuItem(value: t, child: Text(t))),
+                  // A type typed in an import or another client ("Aadhar Card") stays listed, so it shows as saved.
+                  ...{..._idProofTypes, if (_idProofType != null) _idProofType!}
+                      .map((t) => DropdownMenuItem(value: t, child: Text(t))),
                 ],
                 onChanged: (v) => setState(() => _idProofType = v == rmNoneOption ? null : v),
               ),
