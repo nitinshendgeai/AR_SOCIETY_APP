@@ -1,5 +1,5 @@
 import re
-from typing import List, Optional
+from typing import List, Optional, Sequence
 from uuid import UUID
 from sqlalchemy import and_, exists, func, or_
 from sqlalchemy.orm import Session, joinedload
@@ -47,9 +47,10 @@ class VisitorRepository(BaseRepository[Visitor]):
     def __init__(self, db: Session):
         super().__init__(Visitor, db)
 
-    def get_pending_for_resident(self, resident_id: UUID) -> List[Visitor]:
+    def get_pending_for_resident(self, resident_id: UUID, flat_ids: Sequence[UUID] = ()) -> List[Visitor]:
+        """Waiting visitors addressed to the user, or to a flat the user answers for."""
         return self.db.query(Visitor).options(_WITH_FLAT).filter(
-            Visitor.resident_id == resident_id,
+            or_(Visitor.resident_id == resident_id, Visitor.flat_id.in_(list(flat_ids))),
             Visitor.status == VisitorStatus.PENDING,
             Visitor.is_active == True,
         ).order_by(Visitor.created_at.desc()).all()

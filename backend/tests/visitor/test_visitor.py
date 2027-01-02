@@ -287,3 +287,35 @@ def test_visitor_flat_must_belong_to_the_society(client, db):
     r = client.post("/api/v1/visitors/", json=_visitor_payload(society.id, flat.id),
                     headers=security["headers"])
     assert r.status_code == 422
+
+
+def test_everyone_living_in_the_flat_sees_the_visitor_and_any_of_them_can_answer(client, db):
+    security = make_user(db, "sec@vf7.com", role="Security Staff")
+    society, flat, owner, tenant = _flat_with_people(db, "7")
+    from app.models.resident import Resident
+    family = db.query(Resident).filter(Resident.flat_id == flat.id, Resident.full_name == "Family").one().user_id
+    r = client.post("/api/v1/visitors/", json=_visitor_payload(society.id, flat.id), headers=security["headers"])
+    assert r.status_code == 201, r.text
+
+    from app.models.notification import Notification
+    told = {n.user_id for n in db.query(Notification).filter(Notification.entity_id == r.json()["id"])}
+    assert told == {owner["user"].id, family}
+    family_login = client.post("/api/v1/auth/login", json={"email": "family@vf7.com", "password": "Test@1234"})
+    headers = {"Authorization": f"Bearer {family_login.json()['access_token']}"}
+    waiting = client.get("/api/v1/visitors/me/pending-approvals", headers=headers).json()
+    assert [v["id"] for v in waiting] == [r.json()["id"]]
+
+    assert client.post(f"/api/v1/visitors/{r.json()['id']}/approve", json={}, headers=headers).status_code == 200
+    assert client.get("/api/v1/visitors/me/pending-approvals", headers=owner["headers"]).json() == []
+
+
+def test_the_owner_of_a_rented_flat_is_not_alerted_for_the_tenants_visitor(client, db):
+    security = make_user(db, "sec@vf8.com", role="Security Staff")
+    society, flat, owner, tenant = _flat_with_people(db, "8", occupancy="tenant_occupied")
+    r = client.post("/api/v1/visitors/", json=_visitor_payload(society.id, flat.id), headers=security["headers"])
+    assert r.status_code == 201, r.text
+
+    from app.models.notification import Notification
+    told = {n.user_id for n in db.query(Notification).filter(Notification.entity_id == r.json()["id"])}
+    assert told == {tenant["user"].id}
+    assert client.get("/api/v1/visitors/me/pending-approvals", headers=owner["headers"]).json() == []

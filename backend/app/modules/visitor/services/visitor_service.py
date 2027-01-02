@@ -113,19 +113,17 @@ class VisitorService:
             raise HTTPException(status_code=422, detail="Flat not found in this society")
         return flat
 
-    def _flat_contact(self, flat: Flat) -> Optional[UUID]:
-        """The app user who answers for a flat's visitors: the current tenant
-        of a rented flat, otherwise the primary owner, otherwise any resident
-        of the flat with a login."""
-        tenants = [t for t in flat.tenants
-                   if t.is_active and t.user_id and not t.move_out_date]
-        residents = sorted((r for r in flat.residents if r.is_active and r.user_id),
-                           key=lambda r: not r.is_primary)
+    def _flat_contacts(self, flat: Flat) -> List[UUID]:
+        """The app logins who answer for a flat's visitors, the main one first: every current tenant of a rented
+        flat, otherwise every resident of the flat (primary owner first), otherwise the tenants."""
+        tenants = [t.user_id for t in flat.tenants if t.is_active and t.user_id and not t.move_out_date]
+        residents = [r.user_id for r in sorted((r for r in flat.residents if r.is_active and r.user_id),
+                                               key=lambda r: not r.is_primary)]
         if flat.occupancy_status == OccupancyStatus.TENANT_OCCUPIED and tenants:
-            return tenants[0].user_id
-        if residents:
-            return residents[0].user_id
-        return tenants[0].user_id if tenants else None
+            household = tenants
+        else:
+            household = residents or tenants
+        return list(dict.fromkeys(household))
 
     # ── Gate CRUD ─────────────────────────────────────────────────────────────
 
@@ -174,10 +172,12 @@ class VisitorService:
 
         # A visitor comes to a flat: check it's in this society and, unless
         # the guard named someone, send the approval to that flat's resident.
+        household: List[UUID] = []
         if data.flat_id:
             flat = self._flat_in_society_or_422(data.flat_id, data.society_id)
-            if not data.resident_id:
-                visitor_data["resident_id"] = self._flat_contact(flat)
+            household = self._flat_contacts(flat)
+            if not data.resident_id and household:
+                visitor_data["resident_id"] = household[0]
 
         visitor = Visitor(**visitor_data, logged_by=logged_by.id, status=VisitorStatus.PENDING)
         self.db.add(visitor)
@@ -196,10 +196,13 @@ class VisitorService:
                     new_values={"name": visitor.name, "mobile": visitor.mobile,
                                 "type": visitor.visitor_type.value})
 
-        # Notify resident
-        if visitor.resident_id:
+        # Notify everyone who can answer: the flat's household, and whoever the guard named. The first to answer
+        # decides; the others then no longer see it as waiting.
+        for user_id in dict.fromkeys([visitor.resident_id, *household]):
+            if not user_id:
+                continue
             NotificationService.send(
-                db=self.db, user_id=visitor.resident_id,
+                db=self.db, user_id=user_id,
                 title="Visitor at Gate",
                 body=f"{visitor.name} ({visitor.visitor_type.value}) is at the gate"
                      + (f" for {visitor.wing_name}-{visitor.flat_number}" if visitor.flat_number else "")
@@ -410,7 +413,12 @@ class VisitorService:
         return self.repo.get_by_society(society_id, skip, limit, q)
 
     def get_pending_approvals(self, resident_id: UUID) -> List[Visitor]:
-        return self.repo.get_pending_for_resident(resident_id)
+        flats = {r.flat_id: r.flat for r in self.db.query(Resident).filter(
+            Resident.user_id == resident_id, Resident.is_active == True)}  # noqa: E712
+        flats.update({t.flat_id: t.flat for t in self.db.query(Tenant).filter(
+            Tenant.user_id == resident_id, Tenant.is_active == True)})  # noqa: E712
+        answering_for = [i for i, f in flats.items() if f is not None and resident_id in self._flat_contacts(f)]
+        return self.repo.get_pending_for_resident(resident_id, answering_for)
 
     def get_my_visitors(self, resident_id: UUID, skip: int = 0, limit: int = 50) -> List[Visitor]:
         return self.repo.get_by_resident(resident_id, skip, limit)

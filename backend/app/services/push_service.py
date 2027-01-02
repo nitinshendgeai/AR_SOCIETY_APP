@@ -33,12 +33,15 @@ logger = logging.getLogger(__name__)
 FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 # FCM answers these for a token that will never work again.
 DEAD_TOKEN_ERRORS = {"UNREGISTERED", "NOT_FOUND"}
-# The Android notification channel an urgent push (a visitor at the gate) goes to. The app creates it at start-up
-# (MainActivity.kt) with the phone's own default notification tone, heads-up, at the normal notification volume; Android
-# reads sound and importance from the channel, not from the message. Android keeps a channel's settings once it is
-# created, so changing its sound means a new id: "visitor_alerts" (a bundled ring sound) became "visitor_alerts_v2".
-# A test keeps this name and the one in MainActivity.kt the same.
+# The Android notification channels an urgent push (a visitor at the gate) goes to. The app creates its channel at
+# start-up (MainActivity.kt); Android reads sound and importance from the channel, not from the message, and keeps a
+# channel's settings once created, so a new sound means a new id. An app that has the loud ring registers as
+# RING_PLATFORM and is sent to RING_CHANNEL_ID; an older install has only URGENT_CHANNEL_ID (the phone's own
+# notification tone), and naming a channel it lacks would ring it on Android's quiet fallback channel instead.
+# A test keeps RING_CHANNEL_ID and the one in MainActivity.kt the same.
 URGENT_CHANNEL_ID = "visitor_alerts_v2"
+RING_CHANNEL_ID = "visitor_alerts_v3"
+RING_PLATFORM = "android-ring"
 
 
 class PushService:
@@ -82,24 +85,26 @@ class PushService:
         """Push to every active device of `user_id`. `route` is the app
         screen a tap opens (e.g. "/visitors/pending"). `urgent` is for
         someone waiting right now (a visitor at the gate): on Android it uses
-        the visitor channel (the phone's standard notification tone) at top priority, and the app, if open, shows
-        an alert and plays the same tone instead of waiting for the user to notice.
+        the visitor channel (a loud ring) at top priority, and the app, if open, shows
+        an alert and plays the same ring instead of waiting for the user to notice.
         Returns how many devices it was sent to. Never raises."""
         try:
             if not cls.enabled():
                 return 0
             signed_out = db.query(UserSession.id).filter(UserSession.revoked_at.isnot(None))
-            tokens = [t for (t,) in db.query(DeviceToken.token).filter(
+            devices = db.query(DeviceToken.token, DeviceToken.platform).filter(
                 DeviceToken.user_id == user_id, DeviceToken.is_active == True,
-                or_(DeviceToken.session_id.is_(None), DeviceToken.session_id.notin_(signed_out))).all()]
-            if not tokens:
+                or_(DeviceToken.session_id.is_(None), DeviceToken.session_id.notin_(signed_out))).all()
+            if not devices:
                 return 0
             payload = {k: str(v) for k, v in (data or {}).items() if v is not None}
             if route:
                 payload["route"] = route
             if urgent:
                 payload["urgent"] = "1"
-            messages = [cls._message(t, title, body, route, payload, urgent) for t in tokens]
+            messages = [cls._message(t, title, body, route, payload, urgent,
+                                     RING_CHANNEL_ID if platform == RING_PLATFORM else URGENT_CHANNEL_ID)
+                        for t, platform in devices]
             if cls.run_in_background:
                 threading.Thread(target=cls._deliver, args=(messages,), daemon=True).start()
             else:
@@ -111,11 +116,11 @@ class PushService:
 
     @staticmethod
     def _message(token: str, title: str, body: str, route: Optional[str], data: Dict[str, str],
-                 urgent: bool = False) -> dict:
+                 urgent: bool = False, channel_id: str = URGENT_CHANNEL_ID) -> dict:
         android_notification = {"sound": "default"}
         if urgent:
-            # `sound` is for phones older than Android 8, which have no channels: the same standard tone.
-            android_notification = {"channel_id": URGENT_CHANNEL_ID, "notification_priority": "PRIORITY_MAX",
+            # `sound` is for phones older than Android 8, which have no channels: the standard tone.
+            android_notification = {"channel_id": channel_id, "notification_priority": "PRIORITY_MAX",
                                     "visibility": "PUBLIC", "default_vibrate_timings": True, "sound": "default"}
         message = {
             "token": token,
