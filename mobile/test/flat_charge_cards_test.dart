@@ -27,6 +27,9 @@ void main() {
       child: const MaterialApp(home: Scaffold(body: FlatChargesTab(societyId: 's1'))),
     ));
     await tester.pumpAndSettle();
+    // above the charges, where it is seen without scrolling
+    expect(tester.getTopLeft(find.byKey(const Key('open-credit-notes'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const ValueKey('charge-w'))).dy));
     expect(find.byKey(const ValueKey('edit-w')), findsOneWidget);
     expect(find.byKey(const ValueKey('cancel-w')), findsOneWidget);
     expect(find.byKey(const ValueKey('edit-b')), findsNothing);

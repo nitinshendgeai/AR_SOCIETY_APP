@@ -204,15 +204,21 @@ class _FlatChargesTabState extends ConsumerState<FlatChargesTab> {
                   style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
                 const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: OutlinedButton.icon(
+                // At the top: below a long list of charges nobody finds it.
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  OutlinedButton.icon(
                     key: const ValueKey('bulk-flat-charge'),
                     onPressed: () => showBulkFlatChargeSheet(context, societyId),
                     icon: const Icon(Icons.playlist_add_rounded, size: 18),
                     label: const Text('Add to many flats'),
                   ),
-                ),
+                  FilledButton.tonalIcon(
+                    key: const Key('open-credit-notes'),
+                    onPressed: () => context.push(AppRoutes.creditNotes),
+                    icon: const Icon(Icons.receipt_long_rounded, size: 18),
+                    label: Text(context.tr('Credit notes')),
+                  ),
+                ]),
                 if (cancelled > 0)
                   Align(
                     alignment: Alignment.centerLeft,
@@ -270,17 +276,6 @@ class _FlatChargesTabState extends ConsumerState<FlatChargesTab> {
                     ),
                   ),
                 InterestWaiversSection(societyId: societyId),
-                const Divider(height: 32),
-                Card(
-                  child: ListTile(
-                    key: const Key('open-credit-notes'),
-                    leading: Icon(Icons.receipt_long_rounded, color: AppTheme.primary),
-                    title: Text(context.tr('Credit notes'), style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(context.tr('Give a flat credit for a charge billed by mistake')),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => context.push(AppRoutes.creditNotes),
-                  ),
-                ),
               ],
             ),
           );
