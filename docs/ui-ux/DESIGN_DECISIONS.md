@@ -676,7 +676,7 @@ and 6 was added (an addition, not an assertion change).
 
 ## DD-062 — Credit notes on a flat (2027-01-02, approved by the product owner)
 
-- **What:** a "Credit notes" page (from Fines & Charges and from Approvals). A manager or admin raises one on the
+- **What:** a "Credit notes" page (a button at the top of Fines & Charges, and from Approvals). A manager or admin raises one on the
   computer against a charge already billed to the flat; a different admin or committee member approves it, also on the
   phone. The bill prints "Less: Credit Note CN-0001 (head)".
 - **Order:** the flat's oldest unpaid bill first, then the next bill issued.

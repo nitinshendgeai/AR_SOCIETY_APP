@@ -1169,7 +1169,6 @@ const Map<String, Map<String, String>> kTranslations = {
   'Credit notes': {'hi': 'क्रेडिट नोट', 'mr': 'क्रेडिट नोट'},
   'Credit note': {'hi': 'क्रेडिट नोट', 'mr': 'क्रेडिट नोट'},
   'Credits to a flat\'s bill': {'hi': 'फ्लैट के बिल में क्रेडिट', 'mr': 'फ्लॅटच्या बिलातील क्रेडिट'},
-  'Give a flat credit for a charge billed by mistake': {'hi': 'गलती से लगे शुल्क के लिए फ्लैट को क्रेडिट दें', 'mr': 'चुकून लावलेल्या शुल्कासाठी फ्लॅटला क्रेडिट द्या'},
   'New credit note': {'hi': 'नया क्रेडिट नोट', 'mr': 'नवीन क्रेडिट नोट'},
   'No credit notes': {'hi': 'कोई क्रेडिट नोट नहीं', 'mr': 'कोणतीही क्रेडिट नोट नाही'},
   'Nothing changes until another admin or committee member approves. It then comes off the oldest unpaid bill, and the rest off the next bill.': {'hi': 'जब तक दूसरा एडमिन या कमेटी सदस्य स्वीकृत न करे, कुछ नहीं बदलता। फिर यह सबसे पुराने बकाया बिल से और बची राशि अगले बिल से घटती है।', 'mr': 'दुसरा अ‍ॅडमिन किंवा समिती सदस्य मंजूर करेपर्यंत काहीही बदलत नाही. नंतर ही रक्कम सर्वात जुन्या थकीत बिलातून आणि उरलेली पुढील बिलातून वजा होते.'},
