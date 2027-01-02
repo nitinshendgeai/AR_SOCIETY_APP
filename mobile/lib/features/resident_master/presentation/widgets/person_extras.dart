@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ar_society_app/features/resident_master/presentation/widgets/vehicle_primary.dart';
 import 'package:ar_society_app/core/layout/app_sheet.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/presentation/providers/auth_provider.dart';
@@ -332,6 +333,7 @@ class PersonExtrasSections extends ConsumerWidget {
               icon: Icons.directions_car_outlined,
               title: v.vehicleNumber,
               subtitle: v.vehicleType.label,
+              action: VehiclePrimaryControl(v),
               removeKey: Key('vehicle-remove-${v.id}'),
               onRemove: () => confirmDeactivateVehicle(context, ref, flatId!, v),
             ),

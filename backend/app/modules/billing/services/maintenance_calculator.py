@@ -515,7 +515,7 @@ class MaintenanceCalculator:
 
     def _flats_with_two_wheeler(self) -> set:
         """Flats with a registered, active two-wheeler (motorcycle, scooter, bicycle). With the head's two-wheeler
-        rate set, such a flat pays it ONCE, whether or not the bike has a slot: one two-wheeler is allowed per flat."""
+        rate set, such a flat pays it ONCE, whether or not the bike has a slot: only the flat's primary two-wheeler is allowed into the premises."""
         from app.models.vehicle import Vehicle
         rows = self.db.query(Vehicle.flat_id, Vehicle.vehicle_type).filter(
             Vehicle.society_id == self.society_id, Vehicle.is_active == True,       # noqa: E712

@@ -171,7 +171,8 @@ class GateVehicleLookupOut(OrmBase):
     POST /parking/access-log for that."""
     vehicle_number: str
     authorized:     bool
-    # allowed: let it in · no_parking: registered here but has no parking · unregistered: not known
+    # allowed: let it in · no_parking: registered here but has no parking · not_primary: not the flat's primary
+    # vehicle · unregistered: not known
     status:         str = "unregistered"
     category:       str   # "resident" | "tenant" | "visitor" | "unregistered"
     vehicle_type:   Optional[str] = None

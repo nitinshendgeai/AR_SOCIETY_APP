@@ -32,6 +32,7 @@ from app.models.audit_log import AuditAction
 from app.services.audit_service import AuditService
 from app.services.notification_service import NotificationService
 from app.models.notification import NotificationType, NotificationChannel
+from app.services.vehicle_rules import BIKE_TYPES, primary_ids, vehicle_group
 from app.utils.vehicle_number import normalize_vehicle_number
 from app.modules.billing.models.billing import FlatChargeKind
 from app.modules.billing.services.flat_charges import FlatChargeService
@@ -592,6 +593,22 @@ class ParkingService:
             return slot.slot_number if slot else None
         return None
 
+    def _gate_rule(self, vehicle: Vehicle, parking_slot: Optional[str]):
+        """(allowed, status, message) for a registered vehicle.
+
+        Two-wheelers: only the flat's primary one comes in, with or without a slot. Everything else needs parking of its
+        own, so a household's second car comes in only when it has its own slot."""
+        if vehicle.flat_id is not None and vehicle_group(vehicle.vehicle_type) == BIKE_TYPES:
+            primary = primary_ids(self.db, [vehicle.flat_id])
+            if vehicle.id in primary:
+                return True, "allowed", "The flat's primary two-wheeler — access granted"
+            number = self.db.query(Vehicle.vehicle_number).filter(
+                Vehicle.id.in_(primary), Vehicle.vehicle_type.in_(BIKE_TYPES)).scalar()
+            return False, "not_primary", f"Not the flat's primary two-wheeler — only {number} is allowed in"
+        if parking_slot:
+            return True, "allowed", "Registered vehicle with allotted parking — access granted"
+        return False, "no_parking", "Registered vehicle has no allotted/rented parking — access not authorized"
+
     def _visitor_vehicle(self, society_id: UUID, normalized: str):
         """A visitor whose vehicle the guard logged in the Visitors module and whom a
         resident has approved (or who is already inside). Returns the Visitor."""
@@ -608,11 +625,10 @@ class ParkingService:
         and log_access, so a client can never talk the access log into
         recording an authorization the lookup itself didn't grant.
 
-        A resident/tenant vehicle is only authorized if it has parking
-        actually allotted or rented (see _resolve_parking_slot) — being
-        registered to a flat is not, on its own, permission to park; a
-        household's un-allotted second/third car should be flagged so the
-        guard can send it elsewhere, not waved through.
+        A resident/tenant vehicle follows _gate_rule: the flat's primary
+        two-wheeler, or any other vehicle with parking of its own; a
+        household's other vehicles are flagged so the guard can turn them
+        away, not waved through.
 
         A visitor's vehicle is allowed while the visitor has active visitor
         parking, or has been approved by a resident / checked in.
@@ -629,7 +645,8 @@ class ParkingService:
         ).first()
         if vehicle:
             parking_slot = self._resolve_parking_slot(vehicle, self._today(society_id))
-            return bool(parking_slot), vehicle, None, parking_slot, None
+            allowed = self._gate_rule(vehicle, parking_slot)[0]
+            return allowed, vehicle, None, parking_slot, None
 
         visitor_parking = self.visitor_repo.get_active_by_vehicle(society_id, normalized_number)
         if visitor_parking:
@@ -655,15 +672,12 @@ class ParkingService:
                 owner_name, category = (tenant.full_name if tenant else None), "tenant"
 
             flat = self.db.query(Flat).filter(Flat.id == vehicle.flat_id).first() if vehicle.flat_id else None
-            message = (
-                "Registered vehicle with allotted parking — access granted" if authorized
-                else "Registered vehicle has no allotted/rented parking — access not authorized"
-            )
+            _, status, message = self._gate_rule(vehicle, parking_slot)
 
             return {
                 "vehicle_number": normalized,
                 "authorized":     authorized,
-                "status":         "allowed" if authorized else "no_parking",
+                "status":         status,
                 "category":       category,
                 "vehicle_type":   vehicle.vehicle_type.value,
                 "flat_number":    flat.flat_number if flat else None,

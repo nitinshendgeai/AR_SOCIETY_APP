@@ -56,8 +56,10 @@ share of slots nobody holds yet is billed to no one: the preview warns "N of its
 charge per slot) when the shared costs are on**: that rate usually already includes them, and the preview warns when
 both are set. In the bill, a parking line says the rate it really used (slot's own charge, zone rate, or the head's). Check the result before generating bills: cycle preview → **Tower parking bill preview**.
 
-**One bike per flat.** A flat may have only one motorcycle or scooter registered; registering, editing or importing a
-second one is refused. Parking billing charges the bike rate once per flat.
+**Primary vehicles.** A flat may register several two-wheelers and cars. One of each kind is **primary**: the one chosen
+(by the office, or by the flat's own resident or tenant), else one with a parking slot, else the first registered. At the
+gate a two-wheeler is let in only if it is the primary one, with or without a slot. Cars still need an allotted slot of
+their own, so a second car is let in only when the flat has parking for it.
 
 ## Is a vehicle compulsory for parking? (no)
 A slot is allotted to a **flat**; the vehicle is optional (`vehicle_id` may be empty, and Allocate Parking → *Vehicle
@@ -70,6 +72,6 @@ allotment made from a vehicle takes that vehicle's flat.
 ## One bike is charged per flat
 **A let-out flat (occupancy: tenant occupied) pays no bike charge.** Its car parking slots are charged as usual.
 
-Registration allows one motorcycle or scooter per flat. Billing also charges **one bike per flat**, however many bike
-slots or registered bikes the flat still has from before the rule: the first allotted bike's slot (its own charge, else
+Only the primary two-wheeler is let into the premises, and billing charges **one bike per flat**, however many bike
+slots or registered bikes the flat has: the first allotted bike's slot (its own charge, else
 the two-wheeler rate) is charged and the others are not. Cars, and slots with no vehicle, are charged per slot.

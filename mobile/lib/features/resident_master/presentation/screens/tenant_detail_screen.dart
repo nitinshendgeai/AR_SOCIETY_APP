@@ -13,6 +13,7 @@ import 'package:ar_society_app/features/resident_master/presentation/widgets/res
 import 'package:ar_society_app/features/resident_master/presentation/widgets/occupancy_action_sheets.dart';
 import 'package:ar_society_app/features/resident_master/presentation/widgets/remove_person.dart';
 import 'package:ar_society_app/features/resident_master/presentation/widgets/vehicle_form_sheet.dart';
+import 'package:ar_society_app/features/resident_master/presentation/widgets/vehicle_primary.dart';
 import 'package:ar_society_app/shared/widgets/confirm_remove.dart';
 import 'package:ar_society_app/features/resident_master/presentation/widgets/agreement_renewal_sheet.dart';
 import 'package:ar_society_app/features/society_structure/data/models/structure_models.dart';
@@ -233,6 +234,7 @@ class _TenantDetailBody extends ConsumerWidget {
                                 ],
                               ),
                             ),
+                            VehiclePrimaryControl(v),
                             if (canEdit) ...[
                               IconButton(
                                 icon: const Icon(Icons.edit_outlined, size: 18),

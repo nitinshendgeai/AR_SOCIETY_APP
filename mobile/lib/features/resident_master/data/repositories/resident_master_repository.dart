@@ -112,6 +112,15 @@ class ResidentMasterRepository {
     }
   }
 
+  Future<RmResult<void>> setPrimaryVehicle(String id) async {
+    try {
+      await _ds.setPrimaryVehicle(id);
+      return RmSuccess(null);
+    } catch (e) {
+      return _handle(e);
+    }
+  }
+
   Future<RmResult<void>> deleteTenant(String id) async {
     try {
       await _ds.deleteTenant(id);

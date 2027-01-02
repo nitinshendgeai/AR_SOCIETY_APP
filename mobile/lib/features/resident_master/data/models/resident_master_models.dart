@@ -464,6 +464,9 @@ class VehicleModel {
   final String? rcNumber;
   final bool isActive;
 
+  /// The flat's primary two-wheeler or four-wheeler: the one allowed into the premises.
+  final bool isPrimary;
+
   const VehicleModel({
     required this.id,
     required this.societyId,
@@ -481,6 +484,7 @@ class VehicleModel {
     this.insuranceExpiry,
     this.rcNumber,
     this.isActive = true,
+    this.isPrimary = false,
   });
 
   factory VehicleModel.fromJson(Map<String, dynamic> j) => VehicleModel(
@@ -490,6 +494,7 @@ class VehicleModel {
         residentId: j['resident_id'] as String?,
         tenantId: j['tenant_id'] as String?,
         vehicleNumber: j['vehicle_number'] as String,
+        isPrimary: j['is_primary'] as bool? ?? false,
         vehicleType: VehicleTypeX.fromString(j['vehicle_type'] as String? ?? 'car'),
         make: j['make'] as String?,
         model: j['model'] as String?,

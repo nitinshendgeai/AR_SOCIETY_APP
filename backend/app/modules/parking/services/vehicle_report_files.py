@@ -113,7 +113,7 @@ def render_vehicle_report_pdf(data: dict, society, *, compress: bool = True) -> 
                                           + ", ".join(v["flats_without_vehicle"]) + ".")]
 
     if v["flats_extra_bikes"]:
-        story += [Spacer(1, 3 * mm), line(f"Flats with more than one bike - only one is allowed ({s['flats_extra_bikes']}):"),
+        story += [Spacer(1, 3 * mm), line(f"Flats with more than one bike - only the primary one is allowed in ({s['flats_extra_bikes']}):"),
                   table(["Flat", "Bikes", "Vehicles"], [[f["flat"], f["bikes"], f["vehicles"]] for f in v["flats_extra_bikes"]],
                         [1.4, 1, 6])]
 
@@ -252,7 +252,7 @@ def render_vehicle_report_xlsx(data: dict, society) -> bytes:
            for r in data["vehicles"]["rows"]], [16, 12, 22, 12, 10, 24, 18, 12, 14, 14], heading="Registered vehicles")
     sheet("Extra bikes", ["Flat", "Bikes", "Vehicles"],
           [[f["flat"], f["bikes"], f["vehicles"]] for f in data["vehicles"]["flats_extra_bikes"]],
-          [14, 8, 70], heading="Flats with more than one bike (only one is allowed)")
+          [14, 8, 70], heading="Flats with more than one bike (only the primary one is allowed in)")
     sheet("Parking", ["Zone", "Code", "Slots", "Allotted", "Free", "Reserved", "Blocked / repair"],
           [[z["zone"], z["code"], z["total"], z["allotted"], z["free"], z["reserved"], z["blocked"]] for z in data["parking"]["zones"]],
           [24, 8, 8, 10, 8, 10, 16], heading="Parking by zone")
