@@ -24,6 +24,7 @@ from typing import Dict, List, Optional
 from uuid import UUID
 
 from fastapi import HTTPException
+from sqlalchemy import inspect
 from sqlalchemy import exists, func, not_, or_
 from sqlalchemy.orm import Session, aliased, joinedload, selectinload
 
@@ -470,6 +471,10 @@ class AccountsService:
         lines = [l for l in lines if money(l.debit) or money(l.credit)]
         if len(lines) < 2:
             raise HTTPException(422, "A voucher needs at least one debit and one credit line")
+        # Ledgers the session has to read again (after a commit) are read together, not one per line
+        stale = [inspect(l.account) for l in lines if inspect(l.account).expired]
+        if len(stale) > 1:
+            stale[0].session.query(Account).filter(Account.id.in_([a.identity[0] for a in stale])).all()
         for l in lines:
             l.debit, l.credit = money(l.debit), money(l.credit)
             if l.debit < 0 or l.credit < 0 or (l.debit and l.credit):

@@ -1223,12 +1223,12 @@ class BillingService:
             problems.append(f"Bill {bill.invoice_number} has an amount but no charge lines. Regenerate the cycle's bills.")
         return problems
 
-    def _issue(self, bill: MaintenanceBill, user: User, request=None) -> None:
+    def _issue(self, bill: MaintenanceBill, user: User, request=None, checked: bool = False) -> None:
         """Issue a bill the caller has locked and found GENERATED. Adds everything to the caller's transaction and
-        commits nothing."""
+        commits nothing. `checked`: the caller has just run `issue_blockers` on this locked bill and found nothing."""
         if bill.bill_status != BillStatus.GENERATED:
             raise HTTPException(409, self._not_issuable(bill))
-        problems = self.issue_blockers(bill)
+        problems = [] if checked else self.issue_blockers(bill)
         if problems:
             raise HTTPException(422, " ".join(problems))
         bill.bill_status = BillStatus.ISSUED
@@ -1308,11 +1308,19 @@ class BillingService:
                          key=lambda b: str(b.id))
         if not pending:
             raise HTTPException(409, "No generated bills left to issue in this cycle")
+        from app.modules.accounts.models.accounts import Account
+        # Nothing is written during this first check, so what it needs is read once for all the bills: their lines and
+        # the society's ledgers (held here so the session keeps them). Each bill is checked again under its own lock.
+        held = [self.db.query(Account).filter(Account.society_id == cycle.society_id).all()]
+        for chunk in self._chunks([b.id for b in pending]):
+            held.append(self.db.query(MaintenanceBill).options(selectinload(MaintenanceBill.line_items))
+                        .filter(MaintenanceBill.id.in_(chunk)).all())
         invalid = [(b.invoice_number, why) for b in pending for why in [" ".join(self.issue_blockers(b))] if why]
         if invalid:
             raise HTTPException(422, f"Nothing was issued: {len(invalid)} of {len(pending)} bills cannot be issued yet. "
                                      + " | ".join(f"{number}: {why}" for number, why in invalid))
         targets = [(b.id, b.invoice_number) for b in pending]
+        del held            # every object still held is walked on each bill's commit
 
         results, failed_at = [], None
         for index, (bill_id, number) in enumerate(targets):
@@ -1329,7 +1337,7 @@ class BillingService:
                         if problems:
                             row["outcome"], row["reason"] = "failed", " ".join(problems)
                         else:
-                            self._issue(bill, user, request)
+                            self._issue(bill, user, request, checked=True)
                             row["outcome"] = "issued"
                 self.db.commit()                      # one commit per bill, after everything of it is in
             except HTTPException as exc:
