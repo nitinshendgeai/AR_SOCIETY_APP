@@ -8,6 +8,9 @@ import 'package:go_router/go_router.dart';
 import 'package:ar_society_app/core/navigation/app_menu.dart';
 import 'package:ar_society_app/core/navigation/route_access.dart';
 import 'package:ar_society_app/core/router/app_router.dart';
+import 'package:ar_society_app/core/router/route_error_screen.dart';
+import 'package:ar_society_app/features/auth/presentation/providers/biometric_provider.dart';
+import 'package:ar_society_app/features/auth/presentation/screens/biometric_lock_screen.dart';
 import 'package:ar_society_app/core/theme/app_theme.dart';
 import 'package:ar_society_app/features/auth/data/datasources/auth_remote_datasource.dart';
 import 'package:ar_society_app/features/auth/data/repositories/auth_repository.dart';
@@ -247,6 +250,29 @@ void main() {
     UserEntity user(String role) => UserEntity(
         id: 'u-$role', email: 'a@b.c', fullName: 'A B', roles: [role], societyId: 's1', termsAccepted: true,
         enabledServices: const ['complaints', 'visitors']);
+
+    testWidgets('the fingerprint lock holds the app on the lock screen, and unlocking opens the dashboard', (t) async {
+      final router = await boot(t, user('Resident'), () async => _resident.toList());
+      expect(where(router), '/resident');
+      final container = ProviderScope.containerOf(t.element(find.byType(MaterialApp)));
+
+      container.read(biometricLockProvider.notifier).lock();   // the app was reopened with fingerprint sign-in on
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));        // let the page transition finish
+      expect(find.byType(RouteErrorScreen), findsNothing);
+      expect(find.byType(BiometricLockScreen), findsOneWidget);
+
+      router.go('/visitors/pending');                          // a tapped notification does not get past the lock
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));        // let the page transition finish
+      expect(find.byType(BiometricLockScreen), findsOneWidget);
+
+      container.read(biometricLockProvider.notifier).unlock();
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));        // let the page transition finish
+      expect(find.byType(RouteErrorScreen), findsNothing);
+      expect(where(router), '/resident');
+    });
 
     testWidgets('a Resident who types a management address lands on their dashboard and is told', (t) async {
       final router = await boot(t, user('Resident'), () async => _resident.toList());

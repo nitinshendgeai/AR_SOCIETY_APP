@@ -78,10 +78,11 @@ class AuthNotifier extends StateNotifier<AuthState> {
       case AuthSuccess(:final data):
         debugPrint('[AUTH_STATE] checkSession → AuthAuthenticated(${data.email})');
         if (!await _allowedInThisEdition(data)) return;
-        state = AuthAuthenticated(data);
+        // Lock before signing in, so the dashboard is never shown ahead of the fingerprint.
         if (!data.mustChangePassword && await BiometricPreference.isEnabled()) {
           _ref.read(biometricLockProvider.notifier).lock();
         }
+        state = AuthAuthenticated(data);
       case AuthServerUnreachable(:final message):
         state = AuthUnreachable(message);
       case AuthFailure(:final message):
