@@ -404,6 +404,7 @@ class MaintenanceBill(Base, TimestampMixin):
     receipts   = relationship("PaymentReceipt",  back_populates="bill", cascade="all, delete-orphan")
     online_payments = relationship("OnlinePaymentSubmission", back_populates="bill")
     allocations = relationship("PaymentAllocation", back_populates="bill")
+    credit_adjustments = relationship("CreditNoteAdjustment", back_populates="bill", passive_deletes=True)
 
     def __repr__(self):
         return f"<MaintenanceBill {self.invoice_number} [{self.bill_status}] ₹{self.total_amount}>"
@@ -603,6 +604,71 @@ class FlatCharge(Base, TimestampMixin):
 
     def __repr__(self):
         return f"<FlatCharge {self.kind} {self.title} ₹{self.amount}>"
+
+
+# ── CreditNote ───────────────────────────────────────────────────────────────
+
+class CreditNote(Base, TimestampMixin):
+    """
+    A credit given to one flat against a charge already billed to it (a wrong parking charge, say). It does nothing
+    until a second person approves it; approval posts it to the books (Dr the charge's ledger and GST, Cr Members'
+    Dues) and sets it off against the flat's unpaid bills, oldest first, then the bills still to come. It is never
+    deleted: a wrong one is rejected or cancelled with a reason.
+    """
+    __tablename__ = "credit_notes"
+    __table_args__ = (UniqueConstraint("society_id", "number", name="uq_credit_notes_number"),)
+
+    society_id = Column(UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=False, index=True)
+    flat_id    = Column(UUID(as_uuid=True), ForeignKey("flats.id", ondelete="CASCADE"), nullable=False, index=True)
+    number     = Column(String(20), nullable=False)
+    head       = Column(String(200), nullable=False)        # the charge being reversed, as the bills name it
+    ledger_id  = Column(UUID(as_uuid=True), ForeignKey("accounts.id", ondelete="RESTRICT"), nullable=False)
+    amount     = Column(Numeric(12, 2), nullable=False)     # including its GST
+    tax_amount = Column(Numeric(12, 2), default=0, nullable=False)
+    reason     = Column(Text, nullable=False)
+    bill_reference = Column(String(60), nullable=True)
+    status     = Column(String(10), default="pending", nullable=False, index=True)  # pending/approved/rejected/cancelled
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    decided_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    decided_at = Column(DateTime, nullable=True)
+    approved_on = Column(Date, nullable=True)
+    voucher_id = Column(UUID(as_uuid=True), ForeignKey("vouchers.id", ondelete="SET NULL", use_alter=True,
+                                                       name="fk_credit_notes_voucher"), nullable=True)
+    closed_by  = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    closed_at  = Column(DateTime, nullable=True)
+    close_reason = Column(Text, nullable=True)
+
+    flat    = relationship("Flat")
+    ledger  = relationship("Account", foreign_keys=[ledger_id])
+    creator = relationship("User", foreign_keys=[created_by])
+    decider = relationship("User", foreign_keys=[decided_by])
+    adjustments = relationship("CreditNoteAdjustment", back_populates="note",
+                               order_by="CreditNoteAdjustment.created_at")
+
+    @property
+    def flat_number(self):
+        return self.flat.flat_number if self.flat else None
+
+    @property
+    def wing_name(self):
+        return self.flat.wing.name if self.flat and self.flat.wing else None
+
+
+class CreditNoteAdjustment(Base, TimestampMixin):
+    """How much of a credit note went to which bill. No money moves: the books already have the credit."""
+    __tablename__ = "credit_note_adjustments"
+
+    society_id = Column(UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=False, index=True)
+    note_id    = Column(UUID(as_uuid=True), ForeignKey("credit_notes.id", ondelete="CASCADE"), nullable=False, index=True)
+    bill_id    = Column(UUID(as_uuid=True), ForeignKey("maintenance_bills.id", ondelete="CASCADE"), nullable=False, index=True)
+    flat_id    = Column(UUID(as_uuid=True), ForeignKey("flats.id", ondelete="CASCADE"), nullable=False, index=True)
+    amount     = Column(Numeric(12, 2), nullable=False)
+    adjusted_on = Column(Date, nullable=False)
+    reversed_at = Column(DateTime, nullable=True)
+    reversal_reason = Column(Text, nullable=True)
+
+    note = relationship("CreditNote", back_populates="adjustments")
+    bill = relationship("MaintenanceBill", back_populates="credit_adjustments")
 
 
 # ── InterestWaiver ───────────────────────────────────────────────────────────

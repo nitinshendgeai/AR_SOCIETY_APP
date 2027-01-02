@@ -37,6 +37,7 @@ SOURCE_MODELS = {
     # Phase 3 (P1-05): the other types the app posts that carry a source id. Each source row has its own society_id.
     "payroll_payment": ("app.modules.payroll.models.payroll", "Payslip"),    # Phase 5: new vouchers carry a payslip id
     "advance_allocation": ("app.modules.billing.models.billing", "PaymentAllocation"),
+    "credit_note": ("app.modules.billing.models.billing", "CreditNote"),
     "amenity_deposit": ("app.modules.amenity.models.amenity", "AmenityBooking"),
     "amenity_deposit_refund": ("app.modules.amenity.models.amenity", "AmenityBooking"),
     "developer_advance_opening": ("app.modules.developer_advance.models.developer_advance", "DeveloperAdvanceBatch"),

@@ -237,3 +237,17 @@ A background sender (`services/bill_email_queue.py`) delivers queued mail; there
 - Mails of one society go a few seconds apart, up to its daily limit in any 24 hours. A network or temporary 4xx failure is retried three times; a used-up Gmail quota defers the queue a day; a wrong App Password pauses it until someone asks again or a test passes.
 - A bill is not sent twice by accident: a repeat request returns the existing send. `unconfirmed` (connection lost while sending) is repeated only by a confirmed resend.
 - The flag is cleared, and audited, when the resident moves out, is removed, or stops being an owner or co-owner.
+
+## Credit notes
+
+`services/credit_notes.py` (`credit_notes`, `credit_note_adjustments`). A credit to one flat against a billed charge.
+
+- Status: `pending` → `approved` or `rejected`; `approved` → `cancelled`. Never deleted.
+- The creator can't approve it, and nobody can approve one for their own flat.
+- Approval posts a journal: Dr the charge's ledger (and GST Payable for its GST share), Cr Members' Dues (flat).
+- It is set off against the flat's unpaid bills, oldest first, and the rest when the next bill is issued, before the
+  member's own advance. It is not a payment: no receipt, no bank or cash entry.
+- Cancelling a bill returns what was set off on it to the note. Cancelling a note voids its journal and the bills owe
+  the amount again.
+- The amount can't exceed what was billed for that head in open financial years, less earlier credit notes.
+- Billing totals that add up `paid_amount` ("collected") include what credit notes settled.

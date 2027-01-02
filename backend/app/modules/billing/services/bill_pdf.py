@@ -218,11 +218,13 @@ def arrears_rows(label: str, arrears: Decimal, advance) -> List[tuple]:
     """The Arrears/Advances row(s). With no arrears the row shows the advance, as a minus figure; with both, the advance
     gets its own line under the arrears so neither hides the other."""
     taken = advance.amount if advance else ZERO
+    credits = [(text, -amount) for text, amount in (advance.credits if advance else ())]
+    taken += sum((amount for _t, amount in credits), ZERO)          # what is left is the advance's own part
     if not taken:
-        return [(label, arrears)]
+        return [(label, arrears), *credits]
     if not arrears:
-        return [(label, -taken)]
-    return [(label, arrears), ("Less: Advance adjusted", -taken)]
+        return [(label, -taken), *credits]
+    return [(label, arrears), ("Less: Advance adjusted", -taken), *credits]
 
 
 ADVANCE_BILLS_SHOWN = 12     # a long-running advance totals its earlier bills on one line, to keep the bill short
@@ -763,7 +765,7 @@ def _layout_story(
     foot.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
                               ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
     block = [foot]
-    if advance:
+    if advance and advance.rows:
         block += [Spacer(1, 3 * mm), advance_table(advance, width)]
     if last_payment is not None:
         block += [Spacer(1, 3 * mm), _receipts_table(last_payment, width)]
@@ -998,7 +1000,7 @@ def classic_bill_story(
 
     # ── The last receipt's slip, and the signature line ──
     block: List = []
-    if advance:
+    if advance and advance.rows:
         block += [advance_table(advance, width), Spacer(1, 3 * mm)]
     if last_payment is not None:
         block += [_receipt_slip(last_payment, flat, bill.resident, width), Spacer(1, 3 * mm)]
@@ -1297,7 +1299,7 @@ def boxed_bill_story(
         ]
         return frame(rows, [width])
 
-    if advance:
+    if advance and advance.rows:
         story += [Spacer(1, 1.5 * mm), advance_table(advance, width)]
     if last_payment is not None:
         against = f"Against Ref No Bill /{escape(last_payment.bill.invoice_number)}" \
@@ -1487,7 +1489,7 @@ def adda_bill_story(
                             ("LINEABOVE", (1, 0), (1, 0), 0.5, colors.HexColor("#CCCCCC")),
                             ("LINEABOVE", (1, len(trows) - 1), (1, len(trows) - 1), 0.5, colors.HexColor("#CCCCCC"))]))
     story += [tt, P(escape(amount_in_words(payable)), "small_r"), Spacer(1, 8 * mm)]
-    if advance:
+    if advance and advance.rows:
         story += [advance_table(advance, width), Spacer(1, 4 * mm)]
 
     working = _interest_working_table(bill, width)

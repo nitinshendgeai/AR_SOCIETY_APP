@@ -2446,6 +2446,81 @@ class MaintenanceBillingApi {
     final r = await _dio.post('/billing/interest-waivers/$id/cancel', data: {'reason': reason});
     return InterestWaiver.fromJson(r.data as Map<String, dynamic>);
   }
+
+  Future<List<CreditNote>> listCreditNotes(String societyId) async =>
+      _list((await _dio.get('/billing/credit-notes/society/$societyId')).data, CreditNote.fromJson);
+
+  /// The charges billed to the flat, and how much of each can still be credited.
+  Future<List<CreditableCharge>> creditableCharges(String societyId, String flatId) async => _list(
+        (await _dio.get('/billing/credit-notes/society/$societyId/creditable', queryParameters: {'flat_id': flatId})).data,
+        CreditableCharge.fromJson,
+      );
+
+  Future<CreditNote> createCreditNote({
+    required String societyId,
+    required String flatId,
+    required CreditableCharge charge,
+    required String amount,
+    required String reason,
+    String? billReference,
+  }) async {
+    final r = await _dio.post('/billing/credit-notes', data: {
+      'society_id': societyId,
+      'flat_id': flatId,
+      'head': charge.head,
+      'ledger_id': charge.ledgerId,
+      'amount': amount,
+      'reason': reason,
+      if ((billReference ?? '').isNotEmpty) 'bill_reference': billReference,
+    });
+    return CreditNote.fromJson(r.data as Map<String, dynamic>);
+  }
+
+  Future<void> approveCreditNote(String id) => _dio.post('/billing/credit-notes/$id/approve');
+
+  Future<void> rejectCreditNote(String id, String reason) =>
+      _dio.post('/billing/credit-notes/$id/reject', data: {'reason': reason});
+
+  Future<void> cancelCreditNote(String id, String reason) =>
+      _dio.post('/billing/credit-notes/$id/cancel', data: {'reason': reason});
+}
+
+/// A credit to one flat against a charge already billed to it. Nothing changes until a second person approves it.
+class CreditNote {
+  final String id, number, flatLabel, head, amount, remaining, reason, status;
+  final String? billReference, createdBy, decidedBy, closeReason, approveBlocked;
+  final bool canApprove;
+  final List<({String invoiceNumber, String amount})> adjustments;
+
+  CreditNote.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        number = j['number'] as String,
+        flatLabel = '${j['wing_name'] ?? ''} / ${j['flat_number'] ?? ''}',
+        head = j['head'] as String,
+        amount = _str(j['amount']),
+        remaining = _str(j['remaining']),
+        reason = j['reason'] as String,
+        status = j['status'] as String,
+        billReference = j['bill_reference'] as String?,
+        createdBy = j['created_by_name'] as String?,
+        decidedBy = j['decided_by_name'] as String?,
+        closeReason = j['close_reason'] as String?,
+        approveBlocked = j['approve_blocked'] as String?,
+        canApprove = j['can_approve'] == true,
+        adjustments = [
+          for (final e in (j['adjustments'] as List? ?? const []))
+            (invoiceNumber: (e as Map)['invoice_number'] as String, amount: _str(e['amount']))
+        ];
+}
+
+class CreditableCharge {
+  final String head, ledgerId, billed, available;
+
+  CreditableCharge.fromJson(Map<String, dynamic> j)
+      : head = j['head'] as String,
+        ledgerId = j['ledger_id'] as String,
+        billed = _str(j['billed']),
+        available = _str(j['available']);
 }
 
 /// A concession on the interest charged on one flat's arrears: none at all

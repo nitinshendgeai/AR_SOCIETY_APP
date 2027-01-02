@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
 
 /// The kinds of request the Approvals page counts.
-enum ApprovalKind { residentChanges, certificates, amenities, domesticHelp, shifting, attendance, leave }
+enum ApprovalKind { residentChanges, certificates, amenities, domesticHelp, shifting, attendance, leave, creditNotes }
 
 class LeaveRequestItem {
   final String id, staffId, type, from, to;
@@ -49,6 +49,11 @@ class ApprovalsApi {
             (await _list('/staff/attendance/pending-checkout/$societyId')).length;
       case ApprovalKind.leave:
         return (await _list('/staff/leaves/pending/$societyId')).length;
+      case ApprovalKind.creditNotes:
+        // only those this person may approve: never one they raised, or for their own flat
+        return (await _list('/billing/credit-notes/society/$societyId?status=pending'))
+            .where((r) => r['can_approve'] == true)
+            .length;
     }
   }
 

@@ -111,7 +111,7 @@ class Line:
 MEMBER_VOUCHER_SOURCES = (
     "maintenance_bill", "payment_receipt", "online_payment", "advance_allocation",
     "amenity_deposit", "amenity_deposit_refund", "amenity_booking", "amenity_booking_extra", "parking_violation",
-    "shifting_payment",
+    "shifting_payment", "credit_note",
 )
 
 # Vouchers the app posts that can still wait for approval, and so are approved or rejected here. Editing and

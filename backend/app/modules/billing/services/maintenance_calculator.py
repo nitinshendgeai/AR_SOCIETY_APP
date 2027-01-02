@@ -582,6 +582,7 @@ class MaintenanceCalculator:
         """What working out interest reads from each earlier bill, fetched for all of them together rather than one
         bill at a time (which made a preview slower with every unpaid month)."""
         return (selectinload(MaintenanceBill.line_items), selectinload(MaintenanceBill.receipts),
+                selectinload(MaintenanceBill.credit_adjustments),
                 selectinload(MaintenanceBill.allocations).selectinload(PaymentAllocation.payment))
 
     SETTLED_LOOKBACK_DAYS = 366
@@ -957,6 +958,8 @@ class MaintenanceCalculator:
         events += [(a.payment.payment_date, money(a.amount)) for a in b.allocations
                    if a.released_at is None and a.payment is not None and a.payment.is_active
                    and a.payment.status != ReconciliationStatus.REJECTED]
+        # a credit note lowers what the interest runs on from the day it was set off
+        events += [(c.adjusted_on, money(c.amount)) for c in b.credit_adjustments if c.reversed_at is None]
         return sorted(events)
 
     @staticmethod
