@@ -1,8 +1,12 @@
 """All the bills of a cycle in one PDF: the print-everything step a society does each month."""
 import re
 import uuid
+from datetime import timedelta
+
+from sqlalchemy import event
 
 from app.modules.billing.services.billing_service import _flat_sort_key
+from tests.billing.periods import next_period
 from tests.billing.test_maintenance_billing import _generated_cycle
 from tests.conftest import make_society, make_user
 
@@ -110,3 +114,36 @@ def test_bill_file_names_are_wing_flat_cycle(db):
     odd = SimpleNamespace(flat=SimpleNamespace(flat_number="B/12 ", wing=SimpleNamespace(name="Tower 2")))
     hindi = SimpleNamespace(name="अक्टूबर / 2026")
     assert BillingService.bill_file_name(odd, hindi) == "Tower-2_B-12_अक्टूबर-2026.pdf"
+
+
+def test_earlier_unpaid_bills_are_not_read_one_by_one(client, db):
+    society, flat1, flat2, manager, resident, other, first = _generated_cycle(client, db, "all5")
+    h = manager["headers"]
+
+    def reads() -> int:
+        seen = []
+
+        def note(conn, cursor, statement, *args):
+            if "FROM invoice_line_items" in statement:
+                seen.append(statement)
+
+        db.commit()
+        db.expire_all()
+        event.listen(db.get_bind(), "before_cursor_execute", note)
+        try:
+            assert client.get(f"{B}/cycles/{latest}/bills.pdf", headers=h).status_code == 200
+        finally:
+            event.remove(db.get_bind(), "before_cursor_execute", note)
+        return len(seen)
+
+    counts = []
+    latest = first
+    for month in range(3):                                   # each round leaves one more unpaid bill behind
+        assert client.post(f"{B}/cycles/{latest}/issue-all", headers=h).status_code == 200
+        start, end = next_period(client, h, society.id)
+        latest = client.post(f"{B}/cycles", headers=h, json={
+            "society_id": str(society.id), "name": f"Month {month}", "cycle_start": str(start),
+            "cycle_end": str(end), "due_date": str(start + timedelta(days=15))}).json()["id"]
+        assert client.post(f"{B}/cycles/{latest}/generate-bills", headers=h).status_code == 200
+        counts.append(reads())
+    assert counts[0] == counts[-1], counts

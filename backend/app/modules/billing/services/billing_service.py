@@ -18,7 +18,7 @@ from app.utils.local_time import society_today
 from app.utils.date_sanity import check_payment_date
 from sqlalchemy import func, or_
 from sqlalchemy import inspect
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.modules.billing.services.categories import apply_category
 from app.modules.billing.models.billing import (
@@ -1590,10 +1590,26 @@ class BillingService:
         names = self._element_names(cycle.society_id)
         order = self._element_order(cycle.society_id)
         area_based = self._area_based_heads(cycle.society_id)
+        # The lines of these bills and of every unpaid bill of the same flats, read together: reading them bill by
+        # bill costs one query for each earlier bill of each flat, which grows with every month billed.
+        held = self._with_lines(bills)                           # noqa: F841 — held so the session keeps them
         items = [{"bill": b, "settings": settings,
                   **self._bill_print_context(b, heads, with_receipts, names, order, area_based)}
                  for b in bills]
         return cycle, items
+
+    def _with_lines(self, bills: List[MaintenanceBill]) -> list:
+        """Load, in a few queries, the charge lines of `bills` and of their flats' bills that still have a balance."""
+        found: list = []
+        query = self.db.query(MaintenanceBill).options(selectinload(MaintenanceBill.line_items))
+        people = (selectinload(MaintenanceBill.flat).selectinload(Flat.wing), selectinload(MaintenanceBill.resident),
+                  selectinload(MaintenanceBill.flat).selectinload(Flat.residents))
+        for chunk in self._chunks([b.id for b in bills]):
+            found += self.db.query(MaintenanceBill).options(*people).filter(MaintenanceBill.id.in_(chunk)).all()
+            found += query.filter(MaintenanceBill.id.in_(chunk)).all()
+        for chunk in self._chunks(list({b.flat_id for b in bills})):
+            found += query.filter(MaintenanceBill.flat_id.in_(chunk), MaintenanceBill.outstanding > 0).all()
+        return found
 
     def generate_cycle_bills_pdf(self, cycle_id: UUID, wing_id: Optional[UUID] = None,
                                  status: Optional[str] = None, with_receipts: bool = True) -> tuple:
