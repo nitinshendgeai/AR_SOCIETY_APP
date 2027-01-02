@@ -971,6 +971,23 @@ void main() {
     });
   });
 
+  group('ID proof type outside the list', () {
+    testWidgets('edit resident shows the saved value instead of failing', (tester) async {
+      await tester.pumpWidget(_wrap(
+        const ResidentFormScreen(
+            resident: ResidentModel(
+                id: 'res-1', flatId: 'flat-1', fullName: 'John Owner', residentType: ResidentType.owner,
+                isPrimary: true, isActive: true, idProofType: 'Aadhar Card')),
+        overrides: [residentMasterRepositoryProvider.overrideWithValue(ResidentMasterRepository(ds: _FakeDataSource()))],
+      ));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Aadhar Card'), 300, scrollable: find.byType(Scrollable).first);
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Aadhar Card'), findsOneWidget);
+    });
+  });
+
   // ── Family members and vehicles on the forms ─────────────────────────────
 
   group('Family members and vehicles on the forms', () {
