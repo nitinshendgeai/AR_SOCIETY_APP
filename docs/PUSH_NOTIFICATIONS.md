@@ -39,6 +39,9 @@ refreshed every 15 seconds).
 A visitor at the gate is an **urgent** push (`NotificationService.send(..., urgent=True)`), which the app answers
 differently from the ordinary chime:
 
+- **Who is alerted:** every app login of the flat's household (all current tenants of a rented flat, otherwise all
+  residents of the flat), on every phone or browser each has registered, plus anyone the guard named. All of them see
+  the visitor as waiting, and the first to approve or reject decides. The owner of a rented flat is not alerted.
 - **App closed or in the background (Android):** the push goes to the `visitor_alerts_v3` notification channel at top
   priority (a heads-up notification) with the app's own **loud ring** (`res/raw/visitor_loud.wav`, about 20 seconds),
   played as an incoming ring at the phone's **ring volume**, with a long vibration, and shown on the lock screen. The
