@@ -345,6 +345,9 @@ class ResidentMasterRemoteDataSource {
     return VehicleModel.fromJson(r.data as Map<String, dynamic>);
   }
 
+  /// POST /vehicles/{id}/primary
+  Future<void> setPrimaryVehicle(String id) => _dio.post('/vehicles/$id/primary');
+
   /// GET /vehicles/flat/{flat_id}
   Future<List<VehicleModel>> vehiclesByFlat(String flatId) async {
     final r = await _dio.get('/vehicles/flat/$flatId');

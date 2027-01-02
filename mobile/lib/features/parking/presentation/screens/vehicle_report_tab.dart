@@ -365,7 +365,7 @@ class _VehicleReportTabState extends ConsumerState<VehicleReportTab> {
         Text(without.join(', ') + ((s['flats_without_vehicle'] as int) > without.length ? ' …' : ''),
             style: const TextStyle(fontSize: 13)),
       ],
-      _heading('Flats with more than one bike (${s['flats_extra_bikes'] ?? 0}): only one is allowed'),
+      _heading('Flats with more than one bike (${s['flats_extra_bikes'] ?? 0}): only the primary one is allowed in'),
       if (extraBikes.isEmpty) _empty('No flat has more than one bike.'),
       for (final f in extraBikes)
         _RowCard(

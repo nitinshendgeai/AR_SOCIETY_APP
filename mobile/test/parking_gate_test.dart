@@ -13,6 +13,7 @@ void main() {
       GateStatus of(Map<String, dynamic> j) => GateVehicleLookupModel.fromJson(lookup(j)).toEntity().status;
       expect(of({'authorized': true, 'status': 'allowed'}), GateStatus.allowed);
       expect(of({'authorized': false, 'status': 'no_parking'}), GateStatus.noParking);
+      expect(of({'authorized': false, 'status': 'not_primary'}), GateStatus.notPrimary);
       expect(of({'authorized': false, 'status': 'unregistered', 'category': 'unregistered'}), GateStatus.unregistered);
     });
 

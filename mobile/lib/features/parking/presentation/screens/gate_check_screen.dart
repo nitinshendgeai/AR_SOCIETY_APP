@@ -164,9 +164,12 @@ class _LookupResultCard extends StatelessWidget {
       GateStatus.allowed => (
           AppTheme.success,
           Icons.check_circle_rounded,
-          lookup.category == GateVehicleCategory.visitor ? 'Allowed — approved visitor' : 'Allowed — has parking',
+          lookup.category == GateVehicleCategory.visitor
+              ? 'Allowed — approved visitor'
+              : lookup.parkingSlot == null ? 'Allowed — primary vehicle' : 'Allowed — has parking',
         ),
       GateStatus.noParking => (AppTheme.warning, Icons.warning_amber_rounded, 'Registered — no parking allotted'),
+      GateStatus.notPrimary => (AppTheme.error, Icons.block_rounded, 'Not the primary vehicle'),
       GateStatus.unregistered => (AppTheme.error, Icons.gpp_bad_rounded, 'Not registered'),
     };
 

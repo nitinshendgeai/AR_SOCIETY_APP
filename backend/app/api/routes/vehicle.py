@@ -18,7 +18,7 @@ from app.models.resident import Resident
 from app.models.tenant import Tenant
 from app.models.audit_log import AuditAction
 from app.services.audit_service import AuditService
-from app.services.vehicle_rules import assert_one_bike
+from app.services.vehicle_rules import choose_primary, mark_primary, vehicle_group
 from app.schemas.common import OrmBase, TimestampSchema
 from app.core.tenant_scope import assert_society_access, resolve_create_society_id
 from app.utils.vehicle_number import normalize_vehicle_number
@@ -139,6 +139,7 @@ class VehicleOut(TimestampSchema):
     rc_number:      Optional[str]
     fasttag_number: Optional[str]
     remarks:        Optional[str]
+    is_primary:     bool = False     # the flat's primary two-wheeler or four-wheeler
 
 
 def _own_flat_ids(db: Session, user: User) -> Optional[Set[UUID]]:
@@ -236,7 +237,6 @@ def register_vehicle(data: VehicleCreate, request: Request,
     if own is not None and data.flat_id not in own:
         raise HTTPException(status_code=403, detail="You can register vehicles only for your own flat")
     _assert_rfid_free(db, data.rfid_tag)
-    assert_one_bike(db, data.flat_id, data.vehicle_type)
 
     # Duplicate check
     existing = db.query(Vehicle).filter(
@@ -262,7 +262,7 @@ def register_vehicle(data: VehicleCreate, request: Request,
                      new_values={"number": data.vehicle_number, "type": data.vehicle_type.value})
     db.commit()
     db.refresh(vehicle)
-    return vehicle
+    return mark_primary(db, [vehicle])[0]
 
 
 def _vehicle_query(db: Session, user: User):
@@ -287,15 +287,30 @@ def update_vehicle(vehicle_id: UUID, data: VehicleUpdate,
     patch = {k: getattr(data, k) for k in data.model_fields_set
              if getattr(data, k) is not None or k not in _NOT_CLEARABLE}
     _assert_rfid_free(db, patch.get("rfid_tag"), exclude_id=v.id)
-    if "vehicle_type" in patch or patch.get("is_active"):
-        # becoming a bike, or a bike coming back into use: the flat must not already have one
-        if patch.get("is_active", v.is_active):
-            assert_one_bike(db, v.flat_id, patch.get("vehicle_type", v.vehicle_type), exclude_id=v.id)
+    if "vehicle_type" in patch and vehicle_group(patch["vehicle_type"]) != vehicle_group(v.vehicle_type):
+        v.chosen_primary = False          # it was chosen as a bike (or a car), which it no longer is
     for k, value in patch.items():
         setattr(v, k, value)
     db.commit()
     db.refresh(v)
-    return v
+    return mark_primary(db, [v])[0]
+
+
+@router.post("/{vehicle_id}/primary", response_model=VehicleOut)
+def set_primary_vehicle(vehicle_id: UUID, request: Request, db: Session = Depends(get_db),
+                        user: User = Depends(any_member)):
+    """Make this the flat's primary two-wheeler or four-wheeler: the office for any flat, a resident or tenant for
+    their own."""
+    v = _vehicle_query(db, user).filter(Vehicle.id == vehicle_id).first()
+    if not v: raise HTTPException(status_code=404, detail="Vehicle not found")
+    if v.flat_id is None or vehicle_group(v.vehicle_type) is None:
+        raise HTTPException(status_code=422, detail="Only a flat's two-wheeler or car can be its primary vehicle")
+    choose_primary(db, v)
+    AuditService.log(db=db, action=AuditAction.UPDATE, module="vehicle", entity_id=str(v.id), entity_type="Vehicle",
+                     user=user, request=request, new_values={"primary": v.vehicle_number})
+    db.commit()
+    db.refresh(v)
+    return mark_primary(db, [v])[0]
 
 
 @router.get("/society/{society_id}", response_model=List[VehicleOut])
@@ -306,13 +321,13 @@ def list_vehicles(society_id: UUID, db: Session = Depends(get_db),
     own = _own_flat_ids(db, user)
     if own is not None:
         q = q.filter(Vehicle.flat_id.in_(own))
-    return q.order_by(Vehicle.vehicle_number).all()
+    return mark_primary(db, q.order_by(Vehicle.vehicle_number).all())
 
 
 @router.get("/flat/{flat_id}", response_model=List[VehicleOut])
 def vehicles_by_flat(flat_id: UUID, db: Session = Depends(get_db),
                       user: User = Depends(any_member)):
-    return _vehicle_query(db, user).filter(Vehicle.flat_id == flat_id).all()
+    return mark_primary(db, _vehicle_query(db, user).filter(Vehicle.flat_id == flat_id).all())
 
 
 @router.get("/{vehicle_id}", response_model=VehicleOut)
@@ -320,7 +335,7 @@ def get_vehicle(vehicle_id: UUID, db: Session = Depends(get_db),
                  user: User = Depends(any_member)):
     v = _vehicle_query(db, user).filter(Vehicle.id == vehicle_id).first()
     if not v: raise HTTPException(status_code=404, detail="Vehicle not found")
-    return v
+    return mark_primary(db, [v])[0]
 
 
 @router.delete("/{vehicle_id}", status_code=204)

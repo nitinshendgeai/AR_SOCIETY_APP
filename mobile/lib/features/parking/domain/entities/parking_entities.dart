@@ -31,12 +31,14 @@ enum GateVehicleCategory {
 enum GateStatus {
   allowed,
   noParking,
+  notPrimary,
   unregistered;
 
   static GateStatus fromString(String? s, {required bool authorized}) {
     switch (s) {
       case 'allowed':      return GateStatus.allowed;
       case 'no_parking':   return GateStatus.noParking;
+      case 'not_primary':  return GateStatus.notPrimary;
       case 'unregistered': return GateStatus.unregistered;
     }
     return authorized ? GateStatus.allowed : GateStatus.unregistered;

@@ -130,6 +130,10 @@ class _FakeDataSource extends ResidentMasterRemoteDataSource {
   _FakeDataSource() : super(dio: Dio());
 
   final loginsAskedFor = <String>[];
+  final madePrimary = <String>[];
+
+  @override
+  Future<void> setPrimaryVehicle(String id) async => madePrimary.add(id);
 
   @override
   Future<String> createResidentLogin(String id) async {
@@ -1094,6 +1098,27 @@ void main() {
       await tester.pumpAndSettle();
       expect(ds.loginsAskedFor, ['res-2']);
       expect(find.textContaining('Temp-Pass-1'), findsOneWidget);
+    });
+
+    testWidgets('a vehicle that is not primary can be made primary', (tester) async {
+      bigScreen(tester);
+      final ds = _FakeDataSource()
+        ..residents = [_resident(id: 'res-1')]
+        ..vehicles = [
+          const VehicleModel(id: 'v1', societyId: 's', flatId: 'flat-1', residentId: 'res-1',
+              vehicleNumber: 'MH12AA0001', vehicleType: VehicleType.motorcycle, isPrimary: true),
+          const VehicleModel(id: 'v2', societyId: 's', flatId: 'flat-1', residentId: 'res-1',
+              vehicleNumber: 'MH12AA0002', vehicleType: VehicleType.scooter),
+        ];
+      await tester.pumpWidget(_wrap(
+        ResidentFormScreen(resident: ds.residents.first),
+        overrides: [residentMasterRepositoryProvider.overrideWithValue(ResidentMasterRepository(ds: ds))],
+      ));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('vehicle-primary-v1')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('vehicle-set-primary-v2')));
+      await tester.pumpAndSettle();
+      expect(ds.madePrimary, ['v2']);
     });
 
     testWidgets('Edit Tenant: adding a family member saves straight away', (tester) async {

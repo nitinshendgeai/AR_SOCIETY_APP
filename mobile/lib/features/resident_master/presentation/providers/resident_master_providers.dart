@@ -573,6 +573,18 @@ class VehiclesByFlatNotifier extends FamilyAsyncNotifier<List<VehicleModel>, Str
     state = await AsyncValue.guard(() => build(arg));
   }
 
+  /// Fetch again without blanking what is shown; on failure the list stays as it is.
+  Future<void> _reload() async {
+    final result = await ref.read(residentMasterRepositoryProvider).vehiclesByFlat(arg);
+    if (result case RmSuccess(:final data)) state = AsyncData(data);
+  }
+
+  Future<void> setPrimary(String id) async {
+    final result = await ref.read(residentMasterRepositoryProvider).setPrimaryVehicle(id);
+    if (result case RmFailure(:final message)) throw Exception(message);
+    await _reload();
+  }
+
   Future<VehicleModel> add(Map<String, dynamic> data) async {
     final repo = ref.read(residentMasterRepositoryProvider);
     final result = await repo.createVehicle(data);
@@ -591,6 +603,7 @@ class VehiclesByFlatNotifier extends FamilyAsyncNotifier<List<VehicleModel>, Str
     switch (result) {
       case RmSuccess(:final data):
         state = AsyncData(state.valueOrNull?.map((v) => v.id == id ? data : v).toList() ?? [data]);
+        await _reload();          // a change of type can move which one is primary
         return data;
       case RmFailure(:final message):
         throw Exception(message);
@@ -603,6 +616,7 @@ class VehiclesByFlatNotifier extends FamilyAsyncNotifier<List<VehicleModel>, Str
     switch (result) {
       case RmSuccess():
         state = AsyncData(state.valueOrNull?.where((v) => v.id != id).toList() ?? []);
+        await _reload();          // removing the primary passes it to another
       case RmFailure(:final message):
         throw Exception(message);
     }

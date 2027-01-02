@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:ar_society_app/features/resident_master/presentation/widgets/vehicle_primary.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:ar_society_app/features/resident_master/data/family_requests_api.dart';
@@ -221,6 +222,7 @@ class _Body extends ConsumerWidget {
                               ),
                             ]),
                           ),
+                          VehiclePrimaryControl(v),
                         ]),
                       ),
                   ]);

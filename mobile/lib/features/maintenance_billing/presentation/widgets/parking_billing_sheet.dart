@@ -151,7 +151,7 @@ class _ParkingBillingSheetState extends ConsumerState<ParkingBillingSheet> {
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(
                   prefixText: '₹ ',
-                  helperText: 'Only one bike is allowed per flat, so this is charged once per flat with a bike',
+                  helperText: 'Only the primary bike is allowed in, so this is charged once per flat with a bike',
                 ),
               ),
             ),

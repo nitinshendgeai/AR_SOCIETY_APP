@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ar_society_app/features/resident_master/presentation/widgets/vehicle_primary.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -406,6 +407,7 @@ class _VehicleTile extends StatelessWidget {
             ],
           ),
         ),
+        VehiclePrimaryControl(vehicle),
         if (canEdit) ...[
           IconButton(
             icon: const Icon(Icons.edit_outlined, size: 18),

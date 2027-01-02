@@ -44,6 +44,9 @@ class Vehicle(Base, TimestampMixin):
 
     remarks        = Column(Text, nullable=True)
 
+    # Someone picked this one as the flat's primary of its kind (see app/services/vehicle_rules.py).
+    chosen_primary = Column(Boolean, default=False, server_default=text("false"), nullable=False)
+
     # Phase M1.3: mirrors alembic/versions/d5e6f7a8b9c0_vehicle_constraints_with_preflight.py
     # here too, so the test suite's SQLite schema (Base.metadata.create_all(),
     # which doesn't run Alembic) actually enforces these as well — same
