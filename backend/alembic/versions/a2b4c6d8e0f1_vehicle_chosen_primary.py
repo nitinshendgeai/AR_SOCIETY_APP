@@ -13,6 +13,8 @@ depends_on = None
 
 
 def upgrade() -> None:
+    if "chosen_primary" in {c["name"] for c in sa.inspect(op.get_bind()).get_columns("vehicles")}:
+        return                          # a database built from the current models already has it
     op.add_column("vehicles", sa.Column("chosen_primary", sa.Boolean(), nullable=False, server_default=sa.false()))
 
 
