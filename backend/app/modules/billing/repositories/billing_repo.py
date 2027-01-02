@@ -1,7 +1,7 @@
 from typing import Dict, List, Optional
 from uuid import UUID
 from datetime import date
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from app.modules.billing.models.billing import (
     FinancialPeriod, MaintenanceChargeConfig, BillingCycle,
     MaintenanceBill, InvoiceLineItem, PaymentReceipt,
@@ -76,7 +76,13 @@ class ChargeConfigRepo(BaseRepository[MaintenanceChargeConfig]):
 class BillingCycleRepo(BaseRepository[BillingCycle]):
     def __init__(self, db): super().__init__(BillingCycle, db)
     def get_by_society(self, sid: UUID, skip=0, limit=20) -> List[BillingCycle]:
-        return self.db.query(BillingCycle).filter(
+        # Every cycle's bills are added up for the list: read them all at once, and only the columns that are summed
+        # (a bill also carries long text and the interest working, which the list never shows).
+        bills = selectinload(BillingCycle.bills).load_only(
+            MaintenanceBill.cycle_id, MaintenanceBill.flat_id, MaintenanceBill.is_active, MaintenanceBill.bill_status,
+            MaintenanceBill.invoice_number, MaintenanceBill.issued_at, MaintenanceBill.due_date,
+            MaintenanceBill.total_amount, MaintenanceBill.paid_amount, MaintenanceBill.outstanding)
+        return self.db.query(BillingCycle).options(bills).filter(
             BillingCycle.society_id==sid, BillingCycle.is_active==True
         ).order_by(BillingCycle.cycle_start.desc()).offset(skip).limit(limit).all()
 
