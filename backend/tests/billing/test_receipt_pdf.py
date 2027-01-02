@@ -1,7 +1,8 @@
 """Payment receipts — a document of their own, never part of the maintenance
-bill: receipt no. and date, member and flat, amount in words and figures,
-mode (cheque no. / reference and bank), what it was paid towards (a bill,
-or on account), "Subject to Realisation of Cheque", and the sign-off."""
+bill, in the society's own receipt format: receipt no. and date, member and
+flat, amount in figures and words, what it was paid towards (a bill, or on
+account), payment mode, cheque no. / reference and bank, "Subject to
+Realisation of Cheque", and the signature lines."""
 import re
 from datetime import date
 from decimal import Decimal
@@ -45,14 +46,14 @@ def test_receipt_on_billing_by_cheque(client, db):
 
     text = _receipt_text(db, rec["receipt_number"])
     for expected in [
-        "MB SOCIETY RC1", "Regn. No. BOM/WR/HSG/TC/10133/98-99",
-        f"Receipt No.: {rec['receipt_number']} RECEIPT ON BILLING Date : 28-Jul-2026",
-        "Received with thanks from ASHA RAO Tower A 101",
-        "Rs. Two Thousand Eight Hundred Fifty Four only.",
-        "Vide: Cheque No. 004512, UBI, Dahisar (E) Rs. 2,854.00",
-        f"Towards Bill No. {bill.invoice_number} Dated : {bill.bill_date:%d-%b-%Y}",
-        "Subject to Realisation of Cheque",
-        "For MB SOCIETY RC1", "HON. SECRETARY / TREASURER / CHAIRMAN",
+        "MB SOCIETY RC1", "Regn. No.: BOM/WR/HSG/TC/10133/98-99",
+        "RESIDENT COPY", "MAINTENANCE RECEIPT", f"Receipt No. {rec['receipt_number']} Date 28/07/2026",
+        "Received with thanks from Asha Rao", "Flat No. Tower A 101 Bill Period",
+        "Rs. 2,854", "Rupees Two Thousand Eight Hundred Fifty Four Only",
+        f"MAINTENANCE CHARGES - Bill No. {bill.invoice_number}",
+        "Cash GPay / UPI RTGS / NEFT Cheque", "Transaction / Cheque No. 004512",
+        "Remarks UBI, Dahisar (E) | Subject to Realisation of Cheque",
+        "Receiver / Office Authorised Signature",
     ]:
         assert expected in text, expected
 
@@ -61,11 +62,11 @@ def test_receipt_on_account(client, db):
     society, flat1, flat2, manager, resident, other, cycle_id = _generated_cycle(client, db, "rc2")
     rec = _record(client, manager["headers"], flat2.id, amount="1500.00", purpose="parking")
     text = _receipt_text(db, rec["receipt_number"])
-    for expected in ["RECEIPT ON ACCOUNT", "Received with thanks from VIK MEHTA Tower A 102",
-                     "Rs. One Thousand Five Hundred only.", "Vide: Cash Rs. 1,500.00",
-                     "On Account of Parking Charges, to be adjusted against the member's bills."]:
+    for expected in ["PARKING RECEIPT", "Received with thanks from Vik Mehta", "Flat No. Tower A 102",
+                     "Rs. 1,500", "Rupees One Thousand Five Hundred Only", "PARKING CHARGES - RECEIVED ON ACCOUNT",
+                     "Transaction / Cheque No. -"]:
         assert expected in text, expected
-    assert "Towards Bill" not in text and "Subject to Realisation" not in text
+    assert "Bill No." not in text and "Subject to Realisation" not in text and "Bill Period" not in text
 
 
 def test_returned_cheque_receipt_prints_cancelled(client, db):
@@ -78,7 +79,7 @@ def test_returned_cheque_receipt_prints_cancelled(client, db):
                           is_reversed=True, reversed_reason="Cheque returned unpaid"))
     db.commit()
     text = _receipt_text(db, "RC3-1")
-    assert "Cheque No. 7788, SBI" in text and "CANCELLED: Cheque returned unpaid" in text
+    assert "Transaction / Cheque No. 7788" in text and "SBI" in text and "CANCELLED: Cheque returned unpaid" in text
 
 
 def test_receipt_download_is_limited_to_the_flat(client, db):

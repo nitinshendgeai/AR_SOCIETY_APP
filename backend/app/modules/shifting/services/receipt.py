@@ -1,4 +1,4 @@
-"""A shifting payment as the society's receipt: the same layout as every other receipt, with its own particulars."""
+"""A shifting payment as the society's receipt: the same layout as every other receipt, with its own title and wording."""
 from sqlalchemy.orm import Session
 
 from app.modules.billing.models.billing import PaymentMode
@@ -16,7 +16,7 @@ _POSTING_MARK = {
 class ShiftingReceipt:
     """What `generate_payment_receipt_pdf` reads from a payment."""
     bill = None
-    kind_label = "SHIFTING"
+    title = "SHIFTING CHARGES RECEIPT"
     cheque_number = None
 
     def __init__(self, db: Session, payment: ShiftingPayment):
@@ -26,9 +26,12 @@ class ShiftingReceipt:
         self.amount, self.payment_mode = payment.amount, PaymentMode(payment.mode)
         self.transaction_ref, self.bank_name = payment.transaction_ref, payment.bank_name
         self.payer_name = req.owner_name
-        self.particulars = f"Towards {TYPE_LABELS[req.shifting_type]} Charges against Request No. {req.request_number}."
+        kind = TYPE_LABELS[req.shifting_type]
+        self.towards = f"{kind.upper()} CHARGES - Request No. {req.request_number}"
+        self.note = f"Amount received towards {kind} Charges of the society."
+        self.period_field = ("Shifting", kind.replace(" Shifting", ""))
         received = payment.receiver.full_name if payment.receiver else "-"
-        self.detail_lines = [f"Owner: {req.owner_name}  |  Tenant: {req.tenant_name}", f"Received by: {received}"]
+        self.remarks = [f"Tenant: {req.tenant_name}", f"Received by: {received}"]
         self.cancel_mark = (payment.cancel_reason or "Receipt cancelled") if payment.cancelled_at else None
         status = posting_status(payment, voucher_of(db, payment.id))
         self.posting_mark = _POSTING_MARK.get(status)

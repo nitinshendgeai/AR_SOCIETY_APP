@@ -79,20 +79,22 @@ Interest on arrears is simple interest at the society rate on the unpaid princip
 
 ## Payment receipt (`GET /billing/receipts/{receipt_no}/pdf`)
 Every amount received gets a receipt of its own (model bye-laws), built by
-`receipt_pdf.generate_payment_receipt_pdf` — A5 landscape, same letterhead as
-the bill:
+`receipt_pdf.generate_payment_receipt_pdf`, in the society's own format: one
+A5 portrait sheet marked "Resident Copy":
 
-- receipt no. and date; "RECEIPT — ON BILLING" or "ON ACCOUNT";
-- received with thanks from <member>, flat;
-- amount in words and figures;
-- "Vide Cash/Chq." — cash, cheque no. and bank, or UPI/NEFT reference;
-- **on billing**: "Towards Bill No. X Dated dd/mm/yyyy (Bill for the Month
-  of …)"; **on account**: "On Account of <head> Charges, to be adjusted
-  against the member's bills" (advance receipts say so);
-- "Subject to Realisation of Cheque" for cheques;
+- society name, address and Regn. No.;
+- a title band: Maintenance Receipt, Advance Maintenance Receipt, <Head>
+  Receipt (on account) or Shifting Charges Receipt;
+- receipt no. and date; received with thanks from <member>; flat and bill
+  period (or Inward / Outward for shifting);
+- amount in figures and words; what it was received towards (the bills it was
+  set off against and any advance, or the head paid on account);
+- payment mode tick boxes, transaction / cheque number, remarks (bank,
+  "Subject to Realisation of Cheque");
+- the online-copy statement, a note, Receiver / Office and Authorised
+  Signature lines, with a revenue stamp space above Rs. 5,000;
 - a reversed (returned cheque) or rejected payment prints "CANCELLED:
-  <reason>";
-- "For <Society>", Hon. Secretary / Treasurer / Chairman.
+  <reason>".
 
 Works for both payment records (PaymentReceipt, OnlinePaymentSubmission).
 Members can download the receipts of their own flats; managers and above,

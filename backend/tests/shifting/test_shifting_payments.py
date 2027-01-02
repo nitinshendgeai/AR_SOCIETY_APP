@@ -90,8 +90,9 @@ def test_the_receipt_says_who_what_and_how_and_reprinting_posts_nothing(client, 
     r = _set_up(client, db, "p3")
     p = pay(client, r, approved(client, r), payment_mode="cheque", transaction_ref="004512")["payments"][0]
     text = _receipt_text(db, p["id"])
-    for needle in (p["receipt_number"], "SHIFTING", "OWNER P3", "Tenant: Asha Tenant", "Outward Shifting",
-                   "Request No. SHF/", "Cheque No. 004512", "5,000.00", "Received by:", "Tower A 101"):
+    for needle in (p["receipt_number"], "SHIFTING CHARGES RECEIPT", "owner p3", "Tenant: Asha Tenant",
+                   "OUTWARD SHIFTING CHARGES - Request No. SHF/", "004512", "Rs. 5,000", "Received by:",
+                   "Tower A 101", "Subject to"):
         assert needle in text, needle
     assert "PENDING" not in text and "CANCELLED" not in text
     before = db.query(Voucher).count()

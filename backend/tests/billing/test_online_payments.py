@@ -220,7 +220,7 @@ def test_receipt_pdf_states_on_account_purpose(client, db):
     created = _submit(client, flat.id, manager["headers"], purpose="parking").json()
     r = client.get(f"/api/v1/billing/online-payments/{created['id']}/receipt", headers=manager["headers"])
     text = _pdf_text_stream(r.content)
-    assert b"ON ACCOUNT" in text and b"On Account of Parking Charges" in text
+    assert b"PARKING RECEIPT" in text and b"PARKING CHARGES - RECEIVED ON ACCOUNT" in text
 
 
 def test_export_csv(client, db):
@@ -368,8 +368,8 @@ def test_receipt_pdf_shows_bill_number_when_on_bill(client, db):
 
     r = client.get(f"/api/v1/billing/online-payments/{created['id']}/receipt", headers=manager["headers"])
     text = _pdf_text_stream(r.content)
-    assert b"ON BILLING" in text
-    assert f"Towards Bill No. {bill.invoice_number}".encode() in text
+    assert b"MAINTENANCE RECEIPT" in text
+    assert f"Bill No. {bill.invoice_number}".encode() in text
 
 
 def test_outstanding_only_filters_paid_bills(client, db):

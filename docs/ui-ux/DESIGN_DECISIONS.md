@@ -664,3 +664,12 @@ and 6 was added (an addition, not an assertion change).
 - **What:** a **Rented** tab in Parking Management: owner's wing and flat, renter's wing and flat, rent per month,
   from and to dates, optional parking number and notes; register with PDF and Excel. Admin and committee only.
 - **Record only:** no bill, no accounting entry, no change to slot allocation or the gate check.
+
+## DD-061 — Receipts follow the society's own format (2027-01-02, asked by the product owner)
+
+- **What:** maintenance and shifting receipts print on one A5 portrait sheet like the society's sample: "Resident
+  Copy", a dark title band, underlined fields, the amount box, payment-mode tick boxes, the online-copy statement, a
+  note and two signature lines. The title and wording change with the kind of receipt.
+- **Kept:** receipt numbers and amounts, the CANCELLED and pending marks, "Subject to Realisation of Cheque", the
+  revenue stamp space above Rs. 5,000 and the DuxOS line. Amounts read "Rs." (the PDF fonts have no rupee sign).
+- **Not included:** a printable Society Copy; a typed advance period (the payment record has none).
