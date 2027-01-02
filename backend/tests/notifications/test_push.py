@@ -124,20 +124,35 @@ def test_other_pushes_keep_the_default_chime(client, db, fcm):
     assert m["android"]["notification"] == {"sound": "default"}
 
 
-def test_the_visitor_channel_exists_in_the_android_app_with_the_standard_tone():
-    """The channel id the server names must be created by the app, with the phone's own notification tone as a
-    notification (not a bundled ring sound played as a ringtone), and the in-app sound must be the same tone."""
+def test_the_android_app_rings_loudly_on_the_channel_the_server_names():
+    """The app must create the channel the server sends a ringing phone to, with the bundled loud ring played as a
+    ringtone, and play the same ring while the app is open."""
     from pathlib import Path
-    from app.services.push_service import URGENT_CHANNEL_ID
-    android = Path(__file__).resolve().parents[3] / "mobile" / "android" / "app" / "src" / "main"
+    from app.services.push_service import RING_CHANNEL_ID, URGENT_CHANNEL_ID
+    mobile = Path(__file__).resolve().parents[3] / "mobile"
+    android = mobile / "android" / "app" / "src" / "main"
     activity = (android / "kotlin" / "in" / "duxos" / "society" / "MainActivity.kt").read_text()
-    assert URGENT_CHANNEL_ID == "visitor_alerts_v2" and f'"{URGENT_CHANNEL_ID}"' in activity
-    assert "Settings.System.DEFAULT_NOTIFICATION_URI" in activity                       # the phone's own tone
-    assert "RingtoneManager.TYPE_NOTIFICATION" in activity                              # in-app: the same tone
-    assert activity.count("USAGE_NOTIFICATION") >= 1 and "USAGE_NOTIFICATION_RINGTONE" not in activity
-    assert "R.raw." not in activity and "MediaPlayer" not in activity                   # nothing bundled is played
-    assert 'deleteNotificationChannel("visitor_alerts")' in activity                    # the old ring channel is removed
-    assert not (android / "res" / "raw" / "visitor_ring.wav").exists()
+    assert RING_CHANNEL_ID == "visitor_alerts_v3" and f'"{RING_CHANNEL_ID}"' in activity
+    assert "/raw/visitor_loud" in activity and "R.raw.visitor_loud" in activity
+    assert "USAGE_NOTIFICATION_RINGTONE" in activity                                    # at the ring volume
+    assert f'deleteNotificationChannel("{URGENT_CHANNEL_ID}")' in activity              # one visitor channel in settings
+    ring = android / "res" / "raw" / "visitor_loud.wav"
+    assert ring.read_bytes()[:4] == b"RIFF" and ring.stat().st_size < 900_000
+    assert "@raw/visitor_loud" in (android / "res" / "raw" / "keep.xml").read_text()
+    assert "'android-ring'" in (mobile / "lib" / "core" / "push" / "push_config.dart").read_text()
+
+
+def test_only_a_phone_with_the_loud_ring_is_sent_to_its_channel(client, db, fcm):
+    """An older install has only the v2 channel; naming a channel it lacks would leave it on a quiet fallback."""
+    sent, _ = fcm
+    security = make_user(db, "sec@push6.com", role="Security Staff")
+    society, flat, owner, _ = _flat_with_people(db, "push6")
+    _register(client, owner["headers"], "owner-old-phone-token")
+    _register(client, owner["headers"], "owner-new-phone-token", platform="android-ring")
+    r = client.post("/api/v1/visitors/", json=_visitor_payload(society.id, flat.id), headers=security["headers"])
+    assert r.status_code == 201, r.text
+    assert {m["token"]: m["android"]["notification"]["channel_id"] for m in sent} == {
+        "owner-old-phone-token": "visitor_alerts_v2", "owner-new-phone-token": "visitor_alerts_v3"}
 
 
 def test_guard_is_pushed_the_residents_decision(client, db, fcm):

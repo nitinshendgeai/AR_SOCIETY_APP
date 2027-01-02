@@ -6,12 +6,11 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
-import android.media.Ringtone
-import android.media.RingtoneManager
+import android.media.AudioManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -20,7 +19,7 @@ import io.flutter.plugin.common.MethodChannel
 // biometric prompt (androidx.biometric.BiometricPrompt) requires a
 // FragmentActivity host and throws at runtime otherwise.
 class MainActivity: FlutterFragmentActivity() {
-    private var tone: Ringtone? = null
+    private var ring: MediaPlayer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -28,7 +27,7 @@ class MainActivity: FlutterFragmentActivity() {
     }
 
     // While the app is open Android shows no notification for a push, so the app sounds it itself: Dart asks
-    // for the same tone the channel uses ("play") and stops it when the alert is answered ("stop").
+    // for the same ring the channel uses ("play") and stops it when the alert is answered ("stop").
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ar_society/visitor_ring")
@@ -56,25 +55,23 @@ class MainActivity: FlutterFragmentActivity() {
             }
     }
 
-    // The phone's own notification tone, played as a notification: at the volume the person set for notifications
-    // (silent and vibrate are respected), not forced louder and not a ringtone. It is whatever tone they chose in
-    // the phone's settings.
+    // The loud visitor ring (res/raw/visitor_loud, about 20 seconds), played as an incoming ring: it follows the
+    // phone's ring volume, and a silent or vibrate phone stays quiet. A call while it is still ringing changes nothing.
     private fun playRing() {
+        if (ring?.isPlaying == true) return
         stopRing()
-        val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION) ?: return
-        tone = RingtoneManager.getRingtone(applicationContext, uri)?.apply {
-            audioAttributes = notificationAudio()
-            play()
-        }
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+        ring = MediaPlayer.create(this, R.raw.visitor_loud, ringAudio(), audio.generateAudioSessionId())?.apply { start() }
     }
 
     private fun stopRing() {
-        tone?.stop()
-        tone = null
+        ring?.release()
+        ring = null
     }
 
-    private fun notificationAudio(): AudioAttributes = AudioAttributes.Builder()
-        .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+    private fun ringAudio(): AudioAttributes = AudioAttributes.Builder()
+        .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
         .build()
 
@@ -84,22 +81,23 @@ class MainActivity: FlutterFragmentActivity() {
     }
 
     // The channel an urgent push (a visitor at the gate) is sent to: the server names it in the message
-    // (URGENT_CHANNEL_ID in push_service.py) and Android takes the sound, importance and vibration from the
-    // channel, not from the message, so it has to exist before the push arrives. It uses the phone's default
-    // notification tone (following the phone's setting if the person changes it), heads-up, with the phone's
-    // standard vibration. Once a channel is created Android keeps the user's own settings for it, so changing
-    // the sound later needs a new channel id: this is "_v2", and the first one, which had a bundled ring sound,
-    // is removed.
+    // (RING_CHANNEL_ID in push_service.py) and Android takes the sound, importance and vibration from the
+    // channel, not from the message, so it has to exist before the push arrives. It rings the loud visitor ring
+    // at the ring volume, heads-up, with a long vibration. Once a channel is created Android keeps the user's own
+    // settings for it, so changing the sound later needs a new channel id: this is "_v3", and the earlier ones
+    // are removed. The sound is named, not numbered, because resource numbers change between releases.
     private fun createVisitorChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.deleteNotificationChannel("visitor_alerts")
+        manager.deleteNotificationChannel("visitor_alerts_v2")
         val channel = NotificationChannel(
-            "visitor_alerts_v2", "Visitor at the gate", NotificationManager.IMPORTANCE_HIGH
+            "visitor_alerts_v3", "Visitor at the gate", NotificationManager.IMPORTANCE_HIGH
         ).apply {
-            description = "Sounds when a visitor is waiting at the gate for your approval"
-            setSound(Settings.System.DEFAULT_NOTIFICATION_URI, notificationAudio())
+            description = "Rings loudly when a visitor is waiting at the gate for your approval"
+            setSound(Uri.parse("android.resource://$packageName/raw/visitor_loud"), ringAudio())
             enableVibration(true)
+            vibrationPattern = longArrayOf(0, 800, 400, 800, 400, 800, 400, 800)
             enableLights(true)
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         }

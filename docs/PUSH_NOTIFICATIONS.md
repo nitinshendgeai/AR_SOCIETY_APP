@@ -39,18 +39,17 @@ refreshed every 15 seconds).
 A visitor at the gate is an **urgent** push (`NotificationService.send(..., urgent=True)`), which the app answers
 differently from the ordinary chime:
 
-- **App closed or in the background (Android):** the push goes to the `visitor_alerts_v2` notification channel at top
-  priority (a heads-up notification) with **the phone's own default notification tone**, played as a notification at the
-  volume the person set for notifications, the phone's standard vibration, and lock-screen visibility. It is not a
-  bundled ring sound and not a ringtone: it follows whatever tone the person chose in the phone's settings. The channel is
-  created in `MainActivity.kt` when the app starts; Android takes sound and importance from the channel, so the id
-  (`URGENT_CHANNEL_ID` in `push_service.py`) must match. The user's own channel settings win once it exists (Settings → Apps →
-  DUX OS → Notifications → Visitor at the gate), so changing the sound later needs a new channel id; that is why the
-  first channel, `visitor_alerts`, which had a bundled 3.4 s ring, was replaced by `_v2` and is deleted at start-up. For
-  phones older than Android 8 (no channels) the push asks for the default sound. A phone on silent or Do Not Disturb
-  stays quiet; that is the phone's setting.
-- **App open:** Android shows nothing for a push in the foreground, so the app plays the same tone itself (repeated
-  up to 3 times, plus a buzz) and puts a blocking alert on screen with **Review** (opens the approvals) and **Later**.
+- **App closed or in the background (Android):** the push goes to the `visitor_alerts_v3` notification channel at top
+  priority (a heads-up notification) with the app's own **loud ring** (`res/raw/visitor_loud.wav`, about 20 seconds),
+  played as an incoming ring at the phone's **ring volume**, with a long vibration, and shown on the lock screen. The
+  channel is created in `MainActivity.kt` when the app starts; Android takes sound and importance from the channel, so
+  the id (`RING_CHANNEL_ID` in `push_service.py`) must match, and changing the sound later needs a new id. The user's
+  own channel settings win (Settings → Apps → DuxOS → Notifications → Visitor at the gate). A phone on silent or Do
+  Not Disturb stays quiet.
+- **Older installs** register as `android` and are still sent to `visitor_alerts_v2` (the phone's default notification
+  tone). An app with the loud ring registers as `android-ring`. Residents get the loud ring only after updating.
+- **App open:** Android shows nothing for a push in the foreground, so the app plays the same ring itself and puts a
+  blocking alert on screen with **Review** (opens the approvals) and **Later**; either one stops the ring.
 - **Web app (browser):** a browser cannot ring for a push notification, so the open page rings itself
   (`web/visitor_ring.wav`, played by `web_ring_web.dart`), with the same alert. This works while the tab is open,
   visible or in the background (the service worker, `web/firebase-messaging-sw.js`, tells the page when the tab is
