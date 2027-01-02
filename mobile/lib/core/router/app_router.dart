@@ -528,9 +528,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         // 0. Biometric re-confirmation for a restored session gates
         // everything else — set only by checkSession(), never by an
         // interactive login().
-        if (isBiometricLocked && !isOnBiometricLock) {
+        // While locked nothing else may redirect: any rule below that moved the person off the lock screen would be
+        // sent straight back, a redirect loop the app shows as "Route not found".
+        if (isBiometricLocked) {
           debugPrint('[ROUTE_REDIRECT] → biometric lock');
-          return AppRoutes.biometricLock;
+          return isOnBiometricLock ? null : AppRoutes.biometricLock;
         }
 
         // 1. Force password change before anything else.
