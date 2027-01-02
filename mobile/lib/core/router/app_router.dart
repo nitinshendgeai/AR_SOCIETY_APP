@@ -420,6 +420,11 @@ class AppRoutes {
 // splash hop below.
 String? _pendingDeepLink;
 
+/// A page whose record travels in `extra`. The browser (or phone) Back and Forward buttons bring a pushed page back
+/// without it, so [fallback] (its list) is shown instead of failing on the missing record with a grey screen.
+Widget pageWithRecord<T extends Object>(Object? extra, Widget Function(T) page, Widget Function() fallback) =>
+    extra is T ? page(extra) : fallback();
+
 final appRouterProvider = Provider<GoRouter>((ref) {
   var authState = ref.read(authProvider);
   var isBiometricLocked = ref.read(biometricLockProvider);
@@ -464,7 +469,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   }
 
   // Detail/edit pages receive their record through `extra`. Opened by URL or
-  // after a reload there is no record to show, so go back to its list.
+  // after a reload there is no record to show, so go back to its list. The
+  // browser's Back/Forward skip this for a pushed page: see [pageWithRecord].
   String? backToListWithoutRecord(GoRouterState state, String list) =>
       state.extra == null ? list : null;
 
@@ -603,10 +609,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: AppRoutes.trialSuccess,
-        builder: (_, state) {
-          final result = state.extra as RegistrationResult;
-          return TrialSuccessScreen(result: result);
-        },
+        builder: (_, state) => pageWithRecord<RegistrationResult>(
+            state.extra, (result) => TrialSuccessScreen(result: result), () => const LoginScreen()),
       ),
       // Every signed-in page renders inside AppShell, which adds the
       // desktop sidebar and top bar on wide screens (web ERP layout) and is
@@ -742,10 +746,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoutes.staffDetail,
             redirect: (_, state) => backToListWithoutRecord(state, AppRoutes.staffList),
-            builder: (_, state) {
-              final staff = state.extra as StaffEntity;
-              return StaffDetailScreen(staff: staff);
-            },
+            builder: (_, state) => pageWithRecord<StaffEntity>(
+                state.extra, (staff) => StaffDetailScreen(staff: staff), () => const StaffListScreen()),
           ),
           GoRoute(
             path: AppRoutes.staffEdit,
@@ -757,10 +759,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               }
               return null;
             },
-            builder: (_, state) {
-              final staff = state.extra as StaffEntity;
-              return StaffEditScreen(staff: staff);
-            },
+            builder: (_, state) => pageWithRecord<StaffEntity>(
+                state.extra, (staff) => StaffEditScreen(staff: staff), () => const StaffListScreen()),
           ),
           GoRoute(
             path: AppRoutes.staffAttendance,
@@ -931,19 +931,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: AppRoutes.usersEdit,
             redirect: (_, state) => backToListWithoutRecord(
                 state, AppRoutes.usersDetail.replaceFirst(':userId', state.pathParameters['userId']!)),
-            builder: (_, state) {
-              final user = state.extra as AdminUserModel;
-              return EditUserScreen(user: user);
-            },
+            builder: (_, state) => pageWithRecord<AdminUserModel>(state.extra, (user) => EditUserScreen(user: user),
+                () => UserDetailScreen(userId: state.pathParameters['userId']!)),
           ),
           GoRoute(
             path: AppRoutes.usersRoles,
             redirect: (_, state) => backToListWithoutRecord(
                 state, AppRoutes.usersDetail.replaceFirst(':userId', state.pathParameters['userId']!)),
-            builder: (_, state) {
-              final user = state.extra as AdminUserModel;
-              return RoleAssignmentScreen(user: user);
-            },
+            builder: (_, state) => pageWithRecord<AdminUserModel>(state.extra, (user) => RoleAssignmentScreen(user: user),
+                () => UserDetailScreen(userId: state.pathParameters['userId']!)),
           ),
           GoRoute(
             path: AppRoutes.usersDetail,
@@ -1237,19 +1233,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoutes.floorsByWing,
             redirect: (_, state) => backToListWithoutRecord(state, AppRoutes.wingsList),
-            builder: (_, state) =>
-                FloorListScreen(wing: state.extra as WingModel),
+            builder: (_, state) => pageWithRecord<WingModel>(
+                state.extra, (wing) => FloorListScreen(wing: wing), () => const WingListScreen()),
           ),
           GoRoute(
             path: AppRoutes.floorForm,
             redirect: (_, state) => backToListWithoutRecord(state, AppRoutes.wingsList),
-            builder: (_, state) {
-              final extra = state.extra as Map<String, dynamic>;
-              return FloorFormScreen(
-                wing:  extra['wing'] as WingModel,
-                floor: extra['floor'] as FloorModel?,
-              );
-            },
+            builder: (_, state) => pageWithRecord<Map<String, dynamic>>(
+                state.extra,
+                (extra) => FloorFormScreen(wing: extra['wing'] as WingModel, floor: extra['floor'] as FloorModel?),
+                () => const WingListScreen()),
           ),
           // Society Structure — Flats
           GoRoute(
@@ -1269,8 +1262,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoutes.flatDetail,
             redirect: (_, state) => backToListWithoutRecord(state, AppRoutes.flatsList),
-            builder: (_, state) =>
-                FlatDetailScreen(flat: state.extra as FlatModel),
+            builder: (_, state) => pageWithRecord<FlatModel>(
+                state.extra, (flat) => FlatDetailScreen(flat: flat), () => const FlatListScreen()),
           ),
           GoRoute(
             path: AppRoutes.flatForm,
@@ -1301,7 +1294,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoutes.residentDetail,
             redirect: (_, state) => backToListWithoutRecord(state, AppRoutes.residentsList),
-            builder: (_, state) => ResidentDetailScreen(resident: state.extra as ResidentModel),
+            builder: (_, state) => pageWithRecord<ResidentModel>(state.extra,
+                (resident) => ResidentDetailScreen(resident: resident), () => const ResidentListScreen()),
           ),
           GoRoute(
             path: AppRoutes.residentForm,
@@ -1355,7 +1349,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: AppRoutes.tenantDetail,
             redirect: (_, state) => backToListWithoutRecord(state, AppRoutes.tenantsList),
-            builder: (_, state) => TenantDetailScreen(tenant: state.extra as TenantModel),
+            builder: (_, state) => pageWithRecord<TenantModel>(
+                state.extra, (tenant) => TenantDetailScreen(tenant: tenant), () => const TenantListScreen()),
           ),
           GoRoute(
             path: AppRoutes.tenantForm,
