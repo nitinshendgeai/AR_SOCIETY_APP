@@ -198,3 +198,38 @@ class VehicleParkingOut(OrmBase):
     allocation_type: Optional[str] = None
     end_date: Optional[date] = None
     monthly_charge: Optional[int] = None
+
+
+# ── Rented parking register ───────────────────────────────────────────────────
+class ParkingRentIn(BaseModel):
+    owner_flat_id:  UUID
+    renter_flat_id: UUID
+    monthly_rent:   Decimal = Field(ge=0, le=10_000_000, decimal_places=2)
+    start_date:     date
+    end_date:       Optional[date] = None
+    parking_number: Optional[str] = Field(None, max_length=30)
+    owner_name:     Optional[str] = Field(None, max_length=200)
+    renter_name:    Optional[str] = Field(None, max_length=200)
+    notes:          Optional[str] = Field(None, max_length=1000)
+
+
+class ParkingRentCreate(ParkingRentIn):
+    society_id: Optional[UUID] = None
+
+
+class ParkingRentOut(BaseModel):
+    id: UUID
+    owner_flat_id: UUID
+    owner_wing: str
+    owner_flat: str
+    owner_name: Optional[str] = None
+    renter_flat_id: UUID
+    renter_wing: str
+    renter_flat: str
+    renter_name: Optional[str] = None
+    parking_number: Optional[str] = None
+    monthly_rent: float
+    start_date: date
+    end_date: Optional[date] = None
+    status: str                      # upcoming | active | ended
+    notes: Optional[str] = None

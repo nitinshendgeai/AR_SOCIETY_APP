@@ -283,3 +283,27 @@ class ParkingAccessLog(Base, TimestampMixin):
 
     def __repr__(self):
         return f"<ParkingAccessLog {self.vehicle_number} {self.access_type} {self.access_time}>"
+
+
+# ── ParkingRent (an owner's parking rented to another resident; a register only) ─
+
+class ParkingRent(Base, TimestampMixin):
+    """One flat letting its parking to another flat. Recorded for the society's information: it raises no bill,
+    posts nothing to the accounts and changes no slot allocation or gate check."""
+    __tablename__ = "parking_rents"
+
+    society_id     = Column(UUID(as_uuid=True), ForeignKey("societies.id", ondelete="CASCADE"), nullable=False, index=True)
+    owner_flat_id  = Column(UUID(as_uuid=True), ForeignKey("flats.id", ondelete="CASCADE"), nullable=False, index=True)
+    renter_flat_id = Column(UUID(as_uuid=True), ForeignKey("flats.id", ondelete="CASCADE"), nullable=False, index=True)
+    # The people at the time of entry, so an old line still says who it was after someone moves out.
+    owner_name     = Column(String(200), nullable=True)
+    renter_name    = Column(String(200), nullable=True)
+    parking_number = Column(String(30), nullable=True)
+    monthly_rent   = Column(Numeric(10, 2), nullable=False)
+    start_date     = Column(Date, nullable=False)
+    end_date       = Column(Date, nullable=True)     # empty = until further notice
+    notes          = Column(Text, nullable=True)
+    created_by     = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+
+    owner_flat  = relationship("Flat", foreign_keys=[owner_flat_id])
+    renter_flat = relationship("Flat", foreign_keys=[renter_flat_id])

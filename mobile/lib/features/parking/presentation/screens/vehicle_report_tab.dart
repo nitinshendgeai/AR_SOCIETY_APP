@@ -99,7 +99,10 @@ class _VehicleReportTabState extends ConsumerState<VehicleReportTab> {
 
   Future<void> _download() => showAppSheet<void>(
         context: context,
-        builder: (_) => _DownloadSheet(
+        builder: (_) => ReportDownloadSheet(
+          title: 'Print or download the vehicle report',
+          subtitle: 'All four parts, in full, for the month, wing and flat chosen on the screen.',
+          fileStem: 'Vehicle-Report',
           load: (format) => ref
               .read(vehicleReportApiProvider)
               .file(widget.societyId, format, month: _month, wingId: _wingId, flatId: _flatId),
@@ -544,22 +547,23 @@ class _RowCard extends StatelessWidget {
 }
 
 /// Print, share or download the report in full, for the month and the wing or flat chosen on the screen.
-class _DownloadSheet extends StatefulWidget {
+class ReportDownloadSheet extends StatefulWidget {
   final Future<Uint8List> Function(String format) load;
-  const _DownloadSheet({required this.load});
+  final String title, subtitle, fileStem;
+  const ReportDownloadSheet({super.key, required this.load, required this.title, required this.subtitle, required this.fileStem});
 
   @override
-  State<_DownloadSheet> createState() => _DownloadSheetState();
+  State<ReportDownloadSheet> createState() => _ReportDownloadSheetState();
 }
 
-class _DownloadSheetState extends State<_DownloadSheet> {
+class _ReportDownloadSheetState extends State<ReportDownloadSheet> {
   String? _busy;
 
   Future<void> _run(String tag, String format, {required bool share}) async {
     setState(() => _busy = tag);
     try {
       final bytes = await widget.load(format);
-      final name = 'Vehicle-Report-${DateTime.now().toIso8601String().substring(0, 10)}.$format';
+      final name = '${widget.fileStem}-${DateTime.now().toIso8601String().substring(0, 10)}.$format';
       final mime = format == 'pdf' ? 'application/pdf' : _xlsxMime;
       if (format == 'pdf' && !share && await openFileBytes(() async => bytes, mimeType: mime)) {
         if (mounted) Navigator.of(context).pop();
@@ -567,7 +571,7 @@ class _DownloadSheetState extends State<_DownloadSheet> {
       }
       if (share || format == 'pdf') {
         await Share.shareXFiles([XFile.fromData(bytes, name: name, mimeType: mime)],
-            fileNameOverrides: [name], subject: 'Vehicle report');
+            fileNameOverrides: [name], subject: widget.fileStem.replaceAll('-', ' '));
       } else if (await saveFileBytes(bytes, name, mimeType: mime) && mounted) {
         AppToast.success(context, '$name downloaded');
       }
@@ -591,8 +595,8 @@ class _DownloadSheetState extends State<_DownloadSheet> {
           label: Text(label),
         );
     return AppSheetFrame(
-      title: 'Print or download the vehicle report',
-      subtitle: 'All four parts, in full, for the month, wing and flat chosen on the screen.',
+      title: widget.title,
+      subtitle: widget.subtitle,
       child: Wrap(spacing: 8, runSpacing: 8, children: [
         action('pdf-open', Icons.print_rounded, 'Print / open PDF', 'pdf', share: false),
         action('pdf-share', Icons.ios_share_rounded, 'Share PDF', 'pdf', share: true),

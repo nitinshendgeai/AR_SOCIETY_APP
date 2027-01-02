@@ -134,7 +134,7 @@ from app.modules.staff.models.payroll_readiness import (
 # Parking module models
 from app.modules.parking.models.parking import (
     ParkingZone, ParkingFloor, ParkingSlot, ParkingAllocation,
-    VisitorParking, ParkingViolation, ParkingAccessLog,
+    VisitorParking, ParkingViolation, ParkingAccessLog, ParkingRent,
     SlotType, SlotStatus, AllocationStatus, VisitorParkingStatus,
     ViolationType, AccessType, AccessMethod,
 )
