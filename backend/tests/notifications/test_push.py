@@ -124,35 +124,35 @@ def test_other_pushes_keep_the_default_chime(client, db, fcm):
     assert m["android"]["notification"] == {"sound": "default"}
 
 
-def test_the_android_app_rings_loudly_on_the_channel_the_server_names():
-    """The app must create the channel the server sends a ringing phone to, with the bundled loud ring played as a
-    ringtone, and play the same ring while the app is open."""
+def test_the_android_app_rings_the_phones_ringtone_on_the_channel_the_server_names():
+    """The app must create the channel the server sends it to, ringing the phone's own ringtone, and play the same
+    ringtone while the app is open."""
     from pathlib import Path
-    from app.services.push_service import RING_CHANNEL_ID, URGENT_CHANNEL_ID
+    from app.services.push_service import RING_CHANNEL_ID, RINGTONE_CHANNEL_ID
     mobile = Path(__file__).resolve().parents[3] / "mobile"
-    android = mobile / "android" / "app" / "src" / "main"
-    activity = (android / "kotlin" / "in" / "duxos" / "society" / "MainActivity.kt").read_text()
-    assert RING_CHANNEL_ID == "visitor_alerts_v3" and f'"{RING_CHANNEL_ID}"' in activity
-    assert "/raw/visitor_loud" in activity and "R.raw.visitor_loud" in activity
+    activity = (mobile / "android" / "app" / "src" / "main" / "kotlin" / "in" / "duxos" / "society"
+                / "MainActivity.kt").read_text()
+    assert RINGTONE_CHANNEL_ID == "visitor_alerts_v4" and f'"{RINGTONE_CHANNEL_ID}"' in activity
+    assert "setSound(Settings.System.DEFAULT_RINGTONE_URI" in activity                  # the notification
+    assert "getRingtone(applicationContext, Settings.System.DEFAULT_RINGTONE_URI)" in activity   # the open app
     assert "USAGE_NOTIFICATION_RINGTONE" in activity                                    # at the ring volume
-    assert f'deleteNotificationChannel("{URGENT_CHANNEL_ID}")' in activity              # one visitor channel in settings
-    ring = android / "res" / "raw" / "visitor_loud.wav"
-    assert ring.read_bytes()[:4] == b"RIFF" and ring.stat().st_size < 900_000
-    assert "@raw/visitor_loud" in (android / "res" / "raw" / "keep.xml").read_text()
-    assert "'android-ring'" in (mobile / "lib" / "core" / "push" / "push_config.dart").read_text()
+    assert f'deleteNotificationChannel("{RING_CHANNEL_ID}")' in activity                # one visitor channel in settings
+    assert "'android-ringtone'" in (mobile / "lib" / "core" / "push" / "push_config.dart").read_text()
 
 
-def test_only_a_phone_with_the_loud_ring_is_sent_to_its_channel(client, db, fcm):
-    """An older install has only the v2 channel; naming a channel it lacks would leave it on a quiet fallback."""
+def test_each_app_version_is_sent_to_the_channel_it_has(client, db, fcm):
+    """An older install has only its own channel; naming a channel it lacks would leave it on a quiet fallback."""
     sent, _ = fcm
     security = make_user(db, "sec@push6.com", role="Security Staff")
     society, flat, owner, _ = _flat_with_people(db, "push6")
     _register(client, owner["headers"], "owner-old-phone-token")
     _register(client, owner["headers"], "owner-new-phone-token", platform="android-ring")
+    _register(client, owner["headers"], "owner-latest-phone-token", platform="android-ringtone")
     r = client.post("/api/v1/visitors/", json=_visitor_payload(society.id, flat.id), headers=security["headers"])
     assert r.status_code == 201, r.text
     assert {m["token"]: m["android"]["notification"]["channel_id"] for m in sent} == {
-        "owner-old-phone-token": "visitor_alerts_v2", "owner-new-phone-token": "visitor_alerts_v3"}
+        "owner-old-phone-token": "visitor_alerts_v2", "owner-new-phone-token": "visitor_alerts_v3",
+        "owner-latest-phone-token": "visitor_alerts_v4"}
 
 
 def test_guard_is_pushed_the_residents_decision(client, db, fcm):

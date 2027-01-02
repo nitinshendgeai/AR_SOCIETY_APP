@@ -14,7 +14,7 @@ class DeviceToken(Base, TimestampMixin):
 
     user_id      = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     token        = Column(String(512), nullable=False, unique=True, index=True)
-    platform     = Column(String(20), nullable=False)   # web | android | android-ring | ios
+    platform     = Column(String(20), nullable=False)   # web | android | android-ring | android-ringtone | ios
     last_seen_at = Column(DateTime, nullable=True)
     # The sign-in that registered this token: once that device is signed out, nothing more is sent to it.
     # Empty for tokens registered before this column, which keep receiving until they register again.

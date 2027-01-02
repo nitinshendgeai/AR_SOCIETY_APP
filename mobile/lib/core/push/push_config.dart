@@ -34,8 +34,8 @@ class PushConfig {
 
   static String get appId => kIsWeb ? webAppId : androidAppId;
 
-  /// 'android-ring': this app has the loud visitor ring's notification channel, so the server may send to it.
-  static String get platform => kIsWeb ? 'web' : 'android-ring';
+  /// 'android-ringtone': this app has the visitor channel that rings the phone's ringtone, so the server sends to it.
+  static String get platform => kIsWeb ? 'web' : 'android-ringtone';
 
   static bool get isConfigured =>
       (kIsWeb || _android) &&
