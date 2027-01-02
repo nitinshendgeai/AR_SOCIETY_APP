@@ -52,7 +52,7 @@ def mark_notification_read(
 
 class DeviceIn(OrmBase):
     token:    str = Field(min_length=10, max_length=512)
-    platform: Literal["web", "android", "android-ring", "ios"]     # android-ring: has the loud visitor ring
+    platform: Literal["web", "android", "android-ring", "android-ringtone", "ios"]   # which visitor channel the app has
 
 
 class DeviceTokenIn(OrmBase):
@@ -96,7 +96,7 @@ def push_status(
         q = q.filter(User.society_id == current_user.society_id)
     platforms: dict = {}
     for (platform,) in q.with_entities(DeviceToken.platform).all():
-        kind = "android" if platform == "android-ring" else platform
+        kind = "android" if platform.startswith("android") else platform
         platforms[kind] = platforms.get(kind, 0) + 1
     mine = db.query(DeviceToken).filter(DeviceToken.user_id == current_user.id,
                                         DeviceToken.is_active == True).count()          # noqa: E712

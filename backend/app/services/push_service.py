@@ -35,13 +35,13 @@ FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 DEAD_TOKEN_ERRORS = {"UNREGISTERED", "NOT_FOUND"}
 # The Android notification channels an urgent push (a visitor at the gate) goes to. The app creates its channel at
 # start-up (MainActivity.kt); Android reads sound and importance from the channel, not from the message, and keeps a
-# channel's settings once created, so a new sound means a new id. An app that has the loud ring registers as
-# RING_PLATFORM and is sent to RING_CHANNEL_ID; an older install has only URGENT_CHANNEL_ID (the phone's own
-# notification tone), and naming a channel it lacks would ring it on Android's quiet fallback channel instead.
-# A test keeps RING_CHANNEL_ID and the one in MainActivity.kt the same.
-URGENT_CHANNEL_ID = "visitor_alerts_v2"
-RING_CHANNEL_ID = "visitor_alerts_v3"
-RING_PLATFORM = "android-ring"
+# channel's settings once created, so a new sound means a new id. Each app version has only its own channel and says
+# which by the platform it registers with; naming a channel it lacks would ring it on Android's quiet fallback.
+# A test keeps RINGTONE_CHANNEL_ID and the one in MainActivity.kt the same.
+URGENT_CHANNEL_ID = "visitor_alerts_v2"        # "android": the phone's notification tone
+RING_CHANNEL_ID = "visitor_alerts_v3"          # "android-ring": the app's own bundled ring (build 7)
+RINGTONE_CHANNEL_ID = "visitor_alerts_v4"      # "android-ringtone": the phone's ringtone
+CHANNEL_BY_PLATFORM = {"android-ring": RING_CHANNEL_ID, "android-ringtone": RINGTONE_CHANNEL_ID}
 
 
 class PushService:
@@ -85,7 +85,7 @@ class PushService:
         """Push to every active device of `user_id`. `route` is the app
         screen a tap opens (e.g. "/visitors/pending"). `urgent` is for
         someone waiting right now (a visitor at the gate): on Android it uses
-        the visitor channel (a loud ring) at top priority, and the app, if open, shows
+        the visitor channel (the phone's ringtone) at top priority, and the app, if open, shows
         an alert and plays the same ring instead of waiting for the user to notice.
         Returns how many devices it was sent to. Never raises."""
         try:
@@ -103,7 +103,7 @@ class PushService:
             if urgent:
                 payload["urgent"] = "1"
             messages = [cls._message(t, title, body, route, payload, urgent,
-                                     RING_CHANNEL_ID if platform == RING_PLATFORM else URGENT_CHANNEL_ID)
+                                     CHANNEL_BY_PLATFORM.get(platform, URGENT_CHANNEL_ID))
                         for t, platform in devices]
             if cls.run_in_background:
                 threading.Thread(target=cls._deliver, args=(messages,), daemon=True).start()
