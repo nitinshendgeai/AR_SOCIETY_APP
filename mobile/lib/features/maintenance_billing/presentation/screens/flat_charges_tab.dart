@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:ar_society_app/core/motion/loading.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:ar_society_app/core/router/app_router.dart';
+import 'package:go_router/go_router.dart';
 import 'package:ar_society_app/core/api/api_client.dart';
 import 'package:ar_society_app/core/l10n/app_locale.dart';
 import 'package:ar_society_app/core/layout/app_sheet.dart';
@@ -268,6 +270,17 @@ class _FlatChargesTabState extends ConsumerState<FlatChargesTab> {
                     ),
                   ),
                 InterestWaiversSection(societyId: societyId),
+                const Divider(height: 32),
+                Card(
+                  child: ListTile(
+                    key: const Key('open-credit-notes'),
+                    leading: Icon(Icons.receipt_long_rounded, color: AppTheme.primary),
+                    title: Text(context.tr('Credit notes'), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(context.tr('Give a flat credit for a charge billed by mistake')),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => context.push(AppRoutes.creditNotes),
+                  ),
+                ),
               ],
             ),
           );

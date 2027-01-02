@@ -295,7 +295,8 @@ class AdjustmentEngine:
         adjusted = sum((money(a.amount) for a in adjustments), ZERO)
         demand = money(bill.total_amount) + money(bill.penalty_amount)
         paid_total = money(bill.paid_amount)
-        paid_direct = max(paid_total - adjusted, ZERO)
+        from app.modules.billing.services.credit_notes import CreditNoteService
+        paid_direct = max(paid_total - adjusted - CreditNoteService(self.db).on_bill(bill.id), ZERO)
         outstanding = money(bill.outstanding)
         if bill.bill_status == BillStatus.CANCELLED:
             state = "CANCELLED"

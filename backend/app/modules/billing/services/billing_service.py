@@ -39,6 +39,7 @@ from app.models.society import Society
 from app.models.wing import Wing
 from app.models.resident import Resident
 from app.modules.billing.services.advance_on_bill import advance_on_bill
+from app.modules.billing.services.credit_notes import CreditNoteService
 from app.modules.billing.services.bill_pdf import generate_bills_pdf, generate_maintenance_bill_pdf
 from app.modules.billing.services.receipt_pdf import generate_payment_receipt_pdf
 from app.modules.billing.services.maintenance_calculator import MaintenanceCalculator, default_settings
@@ -1238,6 +1239,7 @@ class BillingService:
         # Maintenance the flat's resident paid the developer before handover settles the new bill first (approved and
         # posted advances whose period covers it), then an advance the member paid the society is set off.
         self._adjust_developer_advance(bill, user)
+        CreditNoteService(self.db).adjust_bill(bill, user)
         self.allocator.apply_credit(bill.flat_id, user)
 
         # Every active resident of the flat with an app login is notified,
@@ -1447,9 +1449,13 @@ class BillingService:
         from app.modules.developer_advance.services.adjustment import AdjustmentEngine
         engine = AdjustmentEngine(self.db)
         by_advance = sum((a.amount for a in engine.live_for_bill(bill.id)), Decimal("0.00"))
-        if bill.bill_status == BillStatus.PAID and bill.paid_amount - by_advance >= bill.total_amount + bill.penalty_amount:
+        credit_notes = CreditNoteService(self.db)
+        by_credit = credit_notes.on_bill(bill.id)
+        if (bill.bill_status == BillStatus.PAID
+                and bill.paid_amount - by_advance - by_credit >= bill.total_amount + bill.penalty_amount):
             raise HTTPException(409, "Cannot cancel a paid bill")
         engine.reverse_for_bill(bill, f"Bill {bill.invoice_number} cancelled: {reason}", user)
+        credit_notes.reverse_for_bill(bill, f"Bill {bill.invoice_number} cancelled: {reason}", user)
 
         # Payments set off against it go back to the member's credit
         self.allocator.release_bill(bill, f"Bill {bill.invoice_number} cancelled: {reason}", user)
@@ -1471,6 +1477,7 @@ class BillingService:
         bill.cancellation_reason = reason
         self._post("cancel_bill", bill, user)
         self.db.flush()
+        credit_notes.apply_to_open(bill.flat_id, user)        # what came back settles the flat's other bills
         self.allocator.apply_credit(bill.flat_id, user)
         self.db.commit()
         self.db.refresh(bill)

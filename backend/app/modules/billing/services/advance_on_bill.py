@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.billing.models.billing import BillStatus, MaintenanceBill, PaymentAllocation
 from app.modules.billing.services.allocations import PaymentAllocator, payment_counts, unapplied
+from app.modules.billing.services.credit_notes import CreditNoteService
 
 ZERO = Decimal("0.00")
 
@@ -37,6 +38,7 @@ class Advance(NamedTuple):
     amount: Decimal
     projected: bool                  # the bill is not issued yet: this is what issuing it will set off
     rows: list
+    credits: tuple = ()              # (label, amount) of each credit note taken off this bill; part of `amount`
 
 
 def _money(v) -> Decimal:
@@ -45,6 +47,10 @@ def _money(v) -> Decimal:
 
 def _when(bill: MaintenanceBill):
     return bill.bill_date, bill.created_at
+
+
+def _credit_label(note) -> str:
+    return f"Less: Credit Note {note.number} ({note.head})"
 
 
 def _history(p, bill: MaintenanceBill) -> list:
@@ -97,8 +103,9 @@ def advance_on_bill(db: Session, bill: MaintenanceBill) -> Optional[Advance]:
     if developer > 0:
         rows.append(AdvanceRow("Paid to developer", None, None, developer, None))
 
-    amount = sum((r.adjusted for r in rows), ZERO)
-    return Advance(amount, False, rows) if amount > 0 else None
+    credits = tuple((_credit_label(a.note), _money(a.amount)) for a in CreditNoteService(db).live_on_bill(bill.id))
+    amount = sum((r.adjusted for r in rows), ZERO) + sum((c[1] for c in credits), ZERO)
+    return Advance(amount, False, rows, credits) if amount > 0 else None
 
 
 def _projected(db: Session, bill: MaintenanceBill) -> Optional[Advance]:
@@ -109,6 +116,18 @@ def _projected(db: Session, bill: MaintenanceBill) -> Optional[Advance]:
                      MaintenanceBill.bill_status == BillStatus.GENERATED).all())
     waiting = [[b, _money(b.total_amount)] for b in sorted(older, key=_when) if _when(b) < _when(bill)]
     want = _money(bill.total_amount)
+    # Credit notes are set off before the member's own advance: the older unissued bills first, then this one.
+    credits = []
+    for note, left in CreditNoteService(db).unused(bill.flat_id):
+        for w in waiting:
+            gone = min(left, w[1])
+            if gone > 0:
+                left -= gone
+                w[1] -= gone
+        take = min(left, want)
+        if take > 0:
+            want -= take
+            credits.append((_credit_label(note), take))
     rows = []
     for p in PaymentAllocator(db).credits(bill.flat_id):
         left = unapplied(p)
@@ -124,5 +143,5 @@ def _projected(db: Session, bill: MaintenanceBill) -> Optional[Advance]:
             want -= take
             rows.append(AdvanceRow(p.receipt_number, p.payment_date, _money(p.amount), take, left - take,
                                    _uses(history + [[bill, take]], bill)))
-    amount = sum((r.adjusted for r in rows), ZERO)
-    return Advance(amount, True, rows) if amount > 0 else None
+    amount = sum((r.adjusted for r in rows), ZERO) + sum((c[1] for c in credits), ZERO)
+    return Advance(amount, True, rows, tuple(credits)) if amount > 0 else None

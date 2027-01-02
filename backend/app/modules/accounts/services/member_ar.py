@@ -244,6 +244,8 @@ class MemberARService:
             .group_by(_Adj.bill_id).all()
         ):
             collected_by_bill[bill_id] = collected_by_bill.get(bill_id, ZERO) + _money(amount)
+        for bill_id, amount in self._credit_notes_on(society_id, bill_ids, as_of).items():
+            collected_by_bill[bill_id] = collected_by_bill.get(bill_id, ZERO) + amount
 
         out: Dict[UUID, list] = {}
         for bill in bills:
@@ -256,6 +258,15 @@ class MemberARService:
             row[2] += outstanding
 
         return {k: tuple(_money(v) for v in vals) for k, vals in out.items()}
+
+    def _credit_notes_on(self, society_id: UUID, bill_ids, as_of: date) -> Dict[UUID, Decimal]:
+        """What credit notes had taken off each bill by `as_of` (a reversed one counts until the day it was reversed)."""
+        from app.modules.billing.models.billing import CreditNoteAdjustment as C
+        rows = (self.db.query(C.bill_id, func.coalesce(func.sum(C.amount), 0))
+                .filter(C.society_id == society_id, C.bill_id.in_(bill_ids), C.adjusted_on <= as_of,
+                        (C.reversed_at.is_(None)) | (func.date(C.reversed_at) > as_of))
+                .group_by(C.bill_id).all())
+        return {bill_id: _money(amount) for bill_id, amount in rows}
 
     def _operational(self, society_id: UUID, flat_id: UUID,
                      date_from: Optional[date], date_to: Optional[date]):
@@ -414,6 +425,8 @@ class MemberARService:
             _Adj.society_id == society_id, _Adj.bill_id.in_(bill_ids), _Adj.adjusted_on <= as_of,
             (_Adj.reversed_at.is_(None)) | (func.date(_Adj.reversed_at) > as_of),
         ).group_by(_Adj.bill_id).all())
+        for bill_id, amount in self._credit_notes_on(society_id, bill_ids, as_of).items():
+            advance_rows[bill_id] = _money(advance_rows.get(bill_id, 0)) + amount
         out = []
         for b in bills:
             demand = _money(b.total_amount) + _money(b.penalty_amount)

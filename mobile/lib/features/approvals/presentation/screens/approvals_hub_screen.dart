@@ -45,7 +45,10 @@ class ApprovalsHubScreen extends ConsumerWidget {
       if (office)
         const _Row(ApprovalKind.domesticHelp, 'Domestic help', 'New passes', 'domestic_help', AppRoutes.domesticHelp,
             Icons.cleaning_services_rounded),
-      // not in the field APK, which has no shifting screens
+      // not in the field APK, which has no billing or shifting screens
+      if (office && !AppEdition.isField)
+        const _Row(ApprovalKind.creditNotes, 'Credit notes', 'Credits to a flat\'s bill', 'maintenance_billing',
+            AppRoutes.creditNotes, Icons.receipt_long_rounded),
       if (office && !AppEdition.isField)
         const _Row(ApprovalKind.shifting, 'Shifting requests', 'Move-in and move-out', 'shifting',
             '${AppRoutes.shifting}?tab=waiting', Icons.fire_truck_rounded),

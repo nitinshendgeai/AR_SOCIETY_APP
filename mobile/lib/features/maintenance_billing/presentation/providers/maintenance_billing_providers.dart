@@ -103,6 +103,10 @@ final interestWaiversProvider = FutureProvider.autoDispose.family<List<InterestW
   (ref, societyId) => ref.watch(maintenanceBillingApiProvider).listInterestWaivers(societyId),
 );
 
+final creditNotesProvider = FutureProvider.autoDispose.family<List<CreditNote>, String>(
+  (ref, societyId) => ref.watch(maintenanceBillingApiProvider).listCreditNotes(societyId),
+);
+
 final flatChargesOfFlatProvider = FutureProvider.autoDispose.family<List<FlatCharge>, String>(
   (ref, flatId) => ref.watch(maintenanceBillingApiProvider).flatChargesOfFlat(flatId),
 );

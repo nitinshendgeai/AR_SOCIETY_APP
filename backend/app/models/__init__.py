@@ -153,7 +153,7 @@ from app.modules.billing.models.billing import (
     MaintenanceBill, InvoiceLineItem, PaymentReceipt,
     DueTracker, PenaltyRule, OnlinePaymentSubmission,
     ChargeType, BillStatus, PaymentMode, PenaltyCalculationType, CycleFrequency,
-    ReconciliationStatus,
+    ReconciliationStatus, CreditNote, CreditNoteAdjustment,
 )
 
 # Vendor module models

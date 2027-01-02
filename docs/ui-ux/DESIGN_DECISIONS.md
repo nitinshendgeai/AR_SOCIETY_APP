@@ -673,3 +673,11 @@ and 6 was added (an addition, not an assertion change).
 - **Kept:** receipt numbers and amounts, the CANCELLED and pending marks, "Subject to Realisation of Cheque", the
   revenue stamp space above Rs. 5,000 and the DuxOS line. Amounts read "Rs." (the PDF fonts have no rupee sign).
 - **Not included:** a printable Society Copy; a typed advance period (the payment record has none).
+
+## DD-062 — Credit notes on a flat (2027-01-02, approved by the product owner)
+
+- **What:** a "Credit notes" page (from Fines & Charges and from Approvals). A manager or admin raises one on the
+  computer against a charge already billed to the flat; a different admin or committee member approves it, also on the
+  phone. The bill prints "Less: Credit Note CN-0001 (head)".
+- **Order:** the flat's oldest unpaid bill first, then the next bill issued.
+- **Not included:** several flats at once; paying a credit back in cash; crediting a bill of a closed financial year.

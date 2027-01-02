@@ -39,6 +39,7 @@ from app.modules.billing.services.credit_ledger import (
     ledger_kind, needs_choice, selectable_ledgers, still_open_to_choice,
 )
 from app.modules.billing.services.interest_waivers import InterestWaiverService
+from app.modules.billing.services.credit_notes import CreditNoteService
 from app.modules.billing.services.payment_claims import PaymentClaimService
 from app.modules.billing.services.advance_import import AdvanceImportRequest, import_advances
 from app.modules.billing.services.allocations import PaymentAllocator, allocated, payment_counts, unapplied
@@ -1153,7 +1154,7 @@ def _bill_detail_out(b, db: Session) -> dict:
     ctx = BillingService(db)._bill_print_context(b, with_receipts=False)
     out["summary"] = bill_summary(b, ctx["element_codes"], ctx["accumulated_interest"], ctx["advance"])
     advance = ctx["advance"]
-    out["advance"] = None if advance is None else {
+    out["advance"] = None if advance is None or not advance.rows else {
         "projected": advance.projected,
         "receipts": [{
             "reference": r.reference,
@@ -1958,6 +1959,18 @@ def cancel_flat_charge(charge_id: UUID, data: FlatChargeCancel, request: Request
 
 # ── Interest waivers ──────────────────────────────────────────────────────────
 
+class CreditNoteCreate(OrmBase):
+    society_id: UUID
+    flat_id: UUID
+    head: str = Field(min_length=1, max_length=200)
+    ledger_id: UUID
+    amount: Decimal = Field(gt=0, **MONEY)
+    reason: str
+    bill_reference: Optional[str] = Field(default=None, max_length=60)
+
+    _reason = field_validator("reason", mode="before")(val.note_max(1000, required=True))
+
+
 class InterestWaiverCreate(OrmBase):
     society_id: UUID
     flat_id: UUID
@@ -1977,6 +1990,78 @@ class InterestWaiverCreate(OrmBase):
         if self.to_date and self.to_date < self.from_date:
             raise ValueError("The end date can't be before the start date")
         return self
+
+
+def _credit_note_out(n, user: User, db: Session) -> dict:
+    live = [a for a in n.adjustments if a.reversed_at is None]
+    used = sum((a.amount for a in live), Decimal("0.00"))
+    refused = CreditNoteService(db).may_decide(n, user) if n.status == "pending" else None
+    return {
+        "id": str(n.id), "society_id": str(n.society_id), "flat_id": str(n.flat_id),
+        "flat_number": n.flat_number, "wing_name": n.wing_name, "number": n.number, "head": n.head,
+        "ledger_name": n.ledger.name if n.ledger else None,
+        "amount": str(n.amount), "tax_amount": str(n.tax_amount),
+        "reason": n.reason, "bill_reference": n.bill_reference, "status": n.status,
+        "adjusted": str(used),
+        "remaining": str(n.amount - used) if n.status == "approved" else "0.00",
+        "adjustments": [{"invoice_number": a.bill.invoice_number, "amount": str(a.amount),
+                         "adjusted_on": a.adjusted_on.isoformat()} for a in live],
+        "created_by_name": n.creator.full_name if n.creator else None,
+        "decided_by_name": n.decider.full_name if n.decider else None,
+        "approved_on": n.approved_on.isoformat() if n.approved_on else None,
+        "close_reason": n.close_reason,
+        "can_approve": n.status == "pending" and refused is None and _user_has_permission(user, "admin_committee"),
+        "approve_blocked": refused,
+        "created_at": n.created_at.isoformat() + "Z" if n.created_at else None,
+    }
+
+
+@router.get("/credit-notes/society/{society_id}")
+def list_credit_notes(society_id: UUID, status: Optional[str] = Query(None, pattern="^(pending|approved|rejected|cancelled)$"),
+                      flat_id: Optional[UUID] = None, db: Session = Depends(get_db),
+                      user: User = Depends(manager_above)):
+    assert_society_access(user, society_id)
+    return [_credit_note_out(n, user, db) for n in CreditNoteService(db).list_for_society(society_id, status, flat_id)]
+
+
+@router.get("/credit-notes/society/{society_id}/creditable")
+def creditable_charges(society_id: UUID, flat_id: UUID, db: Session = Depends(get_db),
+                       user: User = Depends(manager_above)):
+    """The charges billed to the flat and how much of each can still be credited."""
+    assert_society_access(user, society_id)
+    service = CreditNoteService(db)
+    service._flat(society_id, flat_id)
+    rows = service.creditable(society_id, flat_id)
+    db.commit()           # a standard ledger added while reading is kept
+    return [{"head": r["head"], "ledger_id": str(r["ledger_id"]), "ledger_name": r["ledger_name"],
+             "billed": str(r["billed"]), "credited": str(r["credited"]), "available": str(r["available"]),
+             "bills": sorted(set(r["bills"]))} for r in rows]
+
+
+@router.post("/credit-notes", status_code=201)
+def create_credit_note(data: CreditNoteCreate, request: Request, db: Session = Depends(get_db),
+                       user: User = Depends(manager_above)):
+    """Raise a credit note. Nothing changes until a different admin or committee member approves it."""
+    assert_society_access(user, data.society_id)
+    return _credit_note_out(CreditNoteService(db).create(data.model_dump(), user, request), user, db)
+
+
+@router.post("/credit-notes/{note_id}/approve")
+def approve_credit_note(note_id: UUID, request: Request, db: Session = Depends(get_db),
+                        user: User = Depends(require_admin_committee)):
+    return _credit_note_out(CreditNoteService(db).approve(note_id, user, request), user, db)
+
+
+@router.post("/credit-notes/{note_id}/reject")
+def reject_credit_note(note_id: UUID, data: FlatChargeCancel, request: Request, db: Session = Depends(get_db),
+                       user: User = Depends(require_admin_committee)):
+    return _credit_note_out(CreditNoteService(db).reject(note_id, data.reason, user, request), user, db)
+
+
+@router.post("/credit-notes/{note_id}/cancel")
+def cancel_credit_note(note_id: UUID, data: FlatChargeCancel, request: Request, db: Session = Depends(get_db),
+                       user: User = Depends(require_admin_committee)):
+    return _credit_note_out(CreditNoteService(db).cancel(note_id, data.reason, user, request), user, db)
 
 
 def _waiver_out(w) -> dict:
